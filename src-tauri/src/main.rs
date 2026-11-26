@@ -15,7 +15,7 @@ use litedock_core::protocol::Input;
 use litedock_core::render::{self, FontArc, Overlay, Rendered};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex};
@@ -178,6 +178,7 @@ fn show_window(app: &AppHandle) {
         .title("LiteDock")
         .inner_size(1360.0, 860.0)
         .min_inner_size(1080.0, 680.0)
+        .on_new_window(popup_handler(app.clone()))
         .build();
 }
 
@@ -292,8 +293,25 @@ fn set_location(app: AppHandle, s: S, scene_id: String, page: usize) -> AppState
     s.engine.lock().unwrap().state.clone()
 }
 
-#[tauri::command]
-fn test_action(app: AppHandle, s: S, action: Action) {
+#[tauri::command(async)]
+fn test_action(app: AppHandle, s: S, action: Action, context: Option<String>) {
+    if let (Action::Plugin(pr), Some(ctx)) = (&action, context) {
+        // Press and release the key, like on the keyboard.
+        use litedock_core::engine::{PluginEvent, PluginEventKind};
+        let index = ctx.rsplit_once(":k").and_then(|(_, i)| i.parse::<usize>().ok()).unwrap_or(0);
+        for kind in [PluginEventKind::KeyDown, PluginEventKind::KeyUp] {
+            let ev = PluginEvent {
+                context: ctx.clone(),
+                action: pr.clone(),
+                coords: litedock_core::engine::key_coords(index),
+                controller: "Keypad",
+                kind,
+            };
+            s.host().input(&ev);
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        return;
+    }
     let out = s.engine.lock().unwrap().perform(&action);
     if out.moved {
         after_move(&app);
@@ -431,7 +449,7 @@ fn install_plugin_link(app: AppHandle, s: S, url: String) -> Result<LinkResult, 
 }
 
 /// Open a plugin store inside LiteDock. Its Get/Download buttons install straight into LiteDock.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_store(app: AppHandle, store: String) -> Result<(), String> {
     let url = match store.as_str() {
         "elgato" => "https://marketplace.elgato.com/stream-deck/plugins",
@@ -904,19 +922,32 @@ impl plugins::HostApp for AppHost {
         if self.app.get_webview_window(&label).is_some() {
             return;
         }
-        if let Ok(u) = url.parse() {
-            let _ = WebviewWindowBuilder::new(&self.app, label, WebviewUrl::CustomProtocol(u))
-                .title(format!("LiteDock plugin – {}", plugin.name))
+        let Ok(u) = url.parse() else { return };
+        let app = self.app.clone();
+        let title = format!("LiteDock plugin – {}", plugin.name);
+        // Never build a window on the caller's thread: callers include synchronous
+        // commands, where creating a window deadlocks WebView2 (the whole app froze).
+        std::thread::spawn(move || {
+            if app.get_webview_window(&label).is_some() {
+                return;
+            }
+            let _ = WebviewWindowBuilder::new(&app, label, WebviewUrl::CustomProtocol(u))
+                .title(title)
                 .visible(false)
                 .skip_taskbar(true)
+                .on_new_window(popup_handler(app.clone()))
                 .build();
-        }
+        });
     }
 
     fn stop_html(&self, plugin_uuid: &str) {
-        if let Some(w) = self.app.get_webview_window(&html_label(plugin_uuid)) {
-            let _ = w.destroy();
-        }
+        let app = self.app.clone();
+        let label = html_label(plugin_uuid);
+        std::thread::spawn(move || {
+            if let Some(w) = app.get_webview_window(&label) {
+                let _ = w.destroy();
+            }
+        });
     }
 
     fn log(&self, msg: &str) {
@@ -930,6 +961,40 @@ impl plugins::HostApp for AppHost {
             let _ = writeln!(f, "{msg}");
         }
     }
+}
+
+static POPUP_IDS: AtomicU64 = AtomicU64::new(1);
+
+/// `window.open` from plugin pages and settings pages. Stream Dock settings pages open
+/// their sign-in / authorization screens as child windows that talk to their opener,
+/// so plugin pages get a real LiteDock window; web links go to the default browser.
+fn popup_handler(app: AppHandle) -> Box<dyn Fn(tauri::Url, tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<tauri::Wry> + Send> {
+    Box::new(move |url, features| {
+        use tauri::webview::NewWindowResponse;
+        let plugin_page = url.scheme() == "plugin" || url.host_str() == Some("plugin.localhost");
+        if plugin_page || url.as_str() == "about:blank" {
+            let label = format!("popup-{}", POPUP_IDS.fetch_add(1, Ordering::Relaxed));
+            let built = WebviewWindowBuilder::new(&app, label, WebviewUrl::External("about:blank".parse().unwrap()))
+                .title("LiteDock")
+                .inner_size(560.0, 560.0)
+                .window_features(features)
+                .on_new_window(popup_handler(app.clone()))
+                .on_document_title_changed(|w, t| {
+                    if !t.trim().is_empty() {
+                        let _ = w.set_title(&t);
+                    }
+                })
+                .build();
+            return match built {
+                Ok(window) => NewWindowResponse::Create { window },
+                Err(_) => NewWindowResponse::Deny,
+            };
+        }
+        if matches!(url.scheme(), "http" | "https" | "discord" | "spotify" | "mailto") {
+            os::open_url(url.as_str());
+        }
+        NewWindowResponse::Deny
+    })
 }
 
 fn html_label(uuid: &str) -> String {

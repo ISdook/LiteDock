@@ -568,7 +568,7 @@ function renderInspector() {
     const context = contextOf("key", i);
     const head = h("div", { class: "insp-head" },
       h("h3", {}, `Key ${i + 1}`), h("span", { class: "muted ellipsis" }, actionName(k.action)), h("div", { class: "spacer" }),
-      k.action.type !== "none" ? h("button", { class: "small", onclick: () => call("test_action", { action: k.action }) }, "▶ Test") : null,
+      k.action.type !== "none" ? h("button", { class: "small", onclick: async () => { await flushSave(); call("test_action", { action: k.action, context }); } }, "▶ Test") : null,
       h("button", { class: "small ghost danger", onclick: () => { pg.keys[i] = null; save(); renderAll(); } }, "Clear key"));
 
     const prev = h("img", { class: "preview", src: previews[i] || "" });
