@@ -162,15 +162,16 @@ mod imp {
         on_status: &StatusFn,
     ) -> bool {
         // Packet size from the device itself; the report id the firmware accepts by trying.
-        let payload = report_len.map(|l| l - 1).unwrap_or(PAYLOAD_LEN);
-        let Some(f) = REPORT_IDS.iter().map(|id| Framing::new(*id, payload)).find(|f| w.write(&f.wake()).is_ok()) else {
+        let len = report_len.unwrap_or(REPORT_LEN);
+        let Some(f) = REPORT_IDS.iter().map(|id| Framing::new(*id, len)).find(|f| w.write(&f.wake()).is_ok()) else {
             log(&format!("{name}: no report id accepted (output report length {report_len:?})"));
             std::thread::sleep(RETRY);
             return false;
         };
         log(&format!(
-            "{name} connected: output report length {report_len:?}, report id {}, {} data bytes per packet",
-            f.report_id, f.payload
+            "{name} connected: output report length {report_len:?}, report id {}, {} image bytes per packet",
+            f.report_id,
+            f.chunk()
         ));
 
         let alive = Arc::new(AtomicBool::new(true));
