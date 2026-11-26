@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LiteDock</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="update-banner" class="banner hidden">
+    <span id="update-text"></span>
+    <button id="update-notes" class="link">Release notes</button>
+    <button id="update-install" class="primary small">Install now</button>
+  </div>
+
+  <header class="topbar">
+    <div class="brand"><span class="logo"></span>LiteDock</div>
+    <div id="device-pill" class="pill off"><span class="dot"></span><span id="device-text">Keyboard not found</span></div>
+    <div class="spacer"></div>
+    <button id="btn-import" class="ghost">Import from Stream Dock</button>
+    <button id="btn-check-update" class="ghost">Check for updates</button>
+    <button id="btn-settings" class="icon" title="Settings">⚙</button>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="side-head">
+        <span>Scenes</span>
+        <button id="add-scene" class="icon small" title="Add scene">＋</button>
+      </div>
+      <ul id="scene-list" class="scene-list"></ul>
+      <p class="hint">Turn knob 1 on the keyboard to switch scenes, knob 3 to switch pages (default setup).</p>
+    </aside>
+
+    <section class="center">
+      <div class="pages">
+        <div id="page-tabs" class="tabs"></div>
+        <button id="add-page" class="icon small" title="Add page">＋</button>
+        <div class="spacer"></div>
+        <span class="live">● Showing on keyboard</span>
+      </div>
+
+      <div class="deck">
+        <div id="keys" class="keys"></div>
+        <div id="knobs" class="knobs"></div>
+      </div>
+      <p class="hint center-hint">Click a key or knob to edit it. Drag keys to swap them. Changes are saved automatically.</p>
+    </section>
+
+    <aside id="inspector" class="inspector"></aside>
+  </main>
+
+  <!-- Settings -->
+  <dialog id="settings-dlg">
+    <h2>Settings</h2>
+    <label class="row">Key brightness <input id="set-brightness" type="range" min="0" max="100" /> <span id="set-brightness-val"></span></label>
+    <label class="row check"><input id="set-animations" type="checkbox" /> Play animated GIFs on keys</label>
+    <label class="row check"><input id="set-autostart" type="checkbox" /> Start with Windows (in the tray)</label>
+    <label class="row check"><input id="set-autoupdate" type="checkbox" /> Install updates automatically</label>
+    <div class="row buttons">
+      <button id="btn-export">Save backup…</button>
+      <button id="btn-restore">Restore backup…</button>
+      <button id="btn-datadir" class="ghost">Open data folder</button>
+    </div>
+    <p class="muted" id="about"></p>
+    <div class="dlg-foot"><button id="btn-github" class="link">GitHub page</button><div class="spacer"></div><button class="primary" data-close>Done</button></div>
+  </dialog>
+
+  <!-- Import -->
+  <dialog id="import-dlg">
+    <h2>Import from Stream Dock</h2>
+    <div id="import-form">
+      <p class="muted">Brings your scenes, pages, key images, hotkeys, apps, websites and knob setup over from the Mirabox Stream Dock app.</p>
+      <label class="row check"><input type="radio" name="src" value="auto" checked /> Stream Dock on this PC <span id="sd-found" class="muted"></span></label>
+      <label class="row check"><input type="radio" name="src" value="archive" /> From an exported / backup file (.zip, .streamDockProfile)…</label>
+      <label class="row check"><input type="radio" name="src" value="folder" /> From a copied StreamDock folder…</label>
+      <hr />
+      <label class="row check"><input type="radio" name="mode" value="replace" checked /> Replace my LiteDock scenes</label>
+      <label class="row check"><input type="radio" name="mode" value="append" /> Add to my LiteDock scenes</label>
+      <label class="row check"><input id="only-k1" type="checkbox" checked /> Only K1 Pro scenes</label>
+    </div>
+    <div id="import-result" class="hidden"></div>
+    <div class="dlg-foot"><div class="spacer"></div><button data-close>Close</button><button id="btn-do-import" class="primary">Import</button></div>
+  </dialog>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

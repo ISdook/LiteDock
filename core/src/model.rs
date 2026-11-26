@@ -1,0 +1,321 @@
+//! Configuration and runtime state.
+
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+use crate::protocol::{KEY_COUNT, KNOB_COUNT};
+
+pub fn new_id() -> String {
+    let mut b = [0u8; 8];
+    let _ = getrandom::getrandom(&mut b);
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Combo {
+    #[serde(default)]
+    pub ctrl: bool,
+    #[serde(default)]
+    pub shift: bool,
+    #[serde(default)]
+    pub alt: bool,
+    #[serde(default)]
+    pub win: bool,
+    /// Windows virtual-key code, 0 = modifiers only.
+    #[serde(default)]
+    pub vk: u16,
+}
+
+impl Combo {
+    pub fn is_empty(&self) -> bool {
+        self.vk == 0 && !self.ctrl && !self.shift && !self.alt && !self.win
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaKey {
+    PlayPause,
+    Next,
+    Prev,
+    Stop,
+    VolumeUp,
+    VolumeDown,
+    Mute,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Action {
+    #[default]
+    None,
+    Hotkey {
+        combos: Vec<Combo>,
+    },
+    Open {
+        path: String,
+        #[serde(default)]
+        args: String,
+    },
+    Website {
+        url: String,
+    },
+    Text {
+        text: String,
+    },
+    Media {
+        key: MediaKey,
+    },
+    Command {
+        command: String,
+    },
+    NextPage,
+    PrevPage,
+    NextScene,
+    PrevScene,
+    #[serde(rename_all = "camelCase")]
+    GoToScene {
+        scene_id: String,
+    },
+    GoToPage {
+        page: usize,
+    },
+    Brightness {
+        delta: i32,
+    },
+    /// Imported Stream Dock action we can't run (plugins etc.). Kept so the user sees it.
+    Unsupported {
+        uuid: String,
+        name: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TitlePos {
+    Top,
+    Middle,
+    #[default]
+    Bottom,
+}
+
+fn white() -> String {
+    "#ffffff".into()
+}
+fn black() -> String {
+    "#000000".into()
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Button {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default = "white")]
+    pub title_color: String,
+    #[serde(default)]
+    pub title_pos: TitlePos,
+    /// File name inside the app's images folder.
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default = "black")]
+    pub bg_color: String,
+    #[serde(default)]
+    pub action: Action,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Knob {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub left: Action,
+    #[serde(default)]
+    pub right: Action,
+    #[serde(default)]
+    pub press: Action,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Page {
+    #[serde(default = "new_id")]
+    pub id: String,
+    #[serde(default)]
+    pub keys: Vec<Option<Button>>,
+    #[serde(default)]
+    pub knobs: Vec<Option<Knob>>,
+}
+
+impl Default for Page {
+    fn default() -> Self {
+        Page { id: new_id(), keys: vec![None; KEY_COUNT], knobs: vec![None; KNOB_COUNT] }
+    }
+}
+
+impl Page {
+    pub fn normalize(&mut self) {
+        self.keys.resize(KEY_COUNT, None);
+        self.knobs.resize(KNOB_COUNT, None);
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scene {
+    #[serde(default = "new_id")]
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub pages: Vec<Page>,
+}
+
+fn default_brightness() -> u8 {
+    80
+}
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    #[serde(default = "default_brightness")]
+    pub brightness: u8,
+    /// Play animated GIFs on the keys.
+    #[serde(default = "yes")]
+    pub animations: bool,
+    #[serde(default = "yes")]
+    pub auto_update: bool,
+    #[serde(default = "yes")]
+    pub start_with_windows: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { brightness: 80, animations: true, auto_update: true, start_with_windows: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Config {
+    #[serde(default = "one")]
+    pub version: u32,
+    #[serde(default)]
+    pub settings: Settings,
+    #[serde(default)]
+    pub scenes: Vec<Scene>,
+}
+
+fn one() -> u32 {
+    1
+}
+
+/// Knobs the K1 Pro ships with: scenes / volume / pages.
+pub fn default_knobs() -> Vec<Option<Knob>> {
+    vec![
+        Some(Knob { title: "Scenes".into(), left: Action::PrevScene, right: Action::NextScene, press: Action::None }),
+        Some(Knob {
+            title: "Volume".into(),
+            left: Action::Media { key: MediaKey::VolumeDown },
+            right: Action::Media { key: MediaKey::VolumeUp },
+            press: Action::Media { key: MediaKey::Mute },
+        }),
+        Some(Knob { title: "Pages".into(), left: Action::PrevPage, right: Action::NextPage, press: Action::None }),
+    ]
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let mut page = Page::default();
+        page.knobs = default_knobs();
+        Config {
+            version: 1,
+            settings: Settings::default(),
+            scenes: vec![Scene { id: new_id(), name: "Main".into(), pages: vec![page] }],
+        }
+    }
+}
+
+impl Config {
+    /// Makes sure every scene has at least one page and every page has 6 keys / 3 knobs.
+    pub fn normalize(&mut self) {
+        if self.scenes.is_empty() {
+            *self = Config { settings: self.settings.clone(), ..Config::default() };
+        }
+        for s in &mut self.scenes {
+            if s.pages.is_empty() {
+                let mut p = Page::default();
+                p.knobs = default_knobs();
+                s.pages.push(p);
+            }
+            for p in &mut s.pages {
+                p.normalize();
+            }
+        }
+    }
+
+    pub fn load(path: &Path) -> Config {
+        let mut c = std::fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Config>(&b).ok())
+            .unwrap_or_default();
+        c.normalize();
+        c
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        write_atomic(path, &serde_json::to_vec_pretty(self).unwrap())
+    }
+
+    pub fn scene_index(&self, id: &str) -> Option<usize> {
+        self.scenes.iter().position(|s| s.id == id)
+    }
+}
+
+/// Where the user is. Saved on every change so the app reopens on the same scene/page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppState {
+    #[serde(default)]
+    pub scene_id: String,
+    #[serde(default)]
+    pub page: usize,
+    /// Scene before the last scene switch (for "previous scene" style actions).
+    #[serde(default)]
+    pub last_scene_id: String,
+}
+
+impl AppState {
+    pub fn load(path: &Path) -> AppState {
+        std::fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        write_atomic(path, &serde_json::to_vec_pretty(self).unwrap())
+    }
+
+    /// Clamp to something that exists in `cfg`.
+    pub fn fix(&mut self, cfg: &Config) {
+        let si = cfg.scene_index(&self.scene_id).unwrap_or(0);
+        self.scene_id = cfg.scenes[si].id.clone();
+        let n = cfg.scenes[si].pages.len();
+        if self.page >= n {
+            self.page = n - 1;
+        }
+    }
+}
+
+pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, data)?;
+    std::fs::rename(&tmp, path)
+}
