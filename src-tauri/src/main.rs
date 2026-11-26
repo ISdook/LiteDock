@@ -3,6 +3,7 @@
 mod device;
 mod os;
 mod plugins;
+mod store;
 mod updater;
 
 use base64::Engine as _;
@@ -359,9 +360,200 @@ fn install_plugin(app: AppHandle, s: S, folder: bool) -> Result<Option<String>, 
             .blocking_pick_file()
     };
     let Some(f) = picked else { return Ok(None) };
-    let name = plugins::install(&f.into_path().map_err(|e| e.to_string())?, &s.paths.plugins)?;
-    reload_plugins(&s);
-    Ok(Some(name))
+    let names = install_files(&s, &[f.into_path().map_err(|e| e.to_string())?])?;
+    Ok(names.into_iter().next())
+}
+
+/// Download each file and install it; returns the installed plugin folder names.
+fn install_items(s: &Shared, items: &[store::Item]) -> Result<Vec<String>, String> {
+    let tmp = s.paths.data.join("downloads");
+    let mut files = Vec::new();
+    for it in items {
+        let f = store::download(&it.url, &tmp).map_err(|e| if items.len() > 1 { format!("{}: {e}", it.name) } else { e })?;
+        files.push(f);
+    }
+    install_files(s, &files)
+}
+
+fn install_files(s: &Shared, files: &[PathBuf]) -> Result<Vec<String>, String> {
+    // Running plugins keep their files open; stop them so an update can overwrite them.
+    s.host().stop_all();
+    let mut names = Vec::new();
+    let mut err = None;
+    for f in files {
+        match plugins::install(f, &s.paths.plugins) {
+            Ok(n) => names.push(n),
+            Err(e) => err = Some(e),
+        }
+        if f.starts_with(s.paths.data.join("downloads")) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+    reload_plugins(s);
+    // Show the plugins' own names ("Discord") rather than folder names.
+    let list = s.host().list();
+    let names = names
+        .into_iter()
+        .map(|folder| {
+            let dir = s.paths.plugins.join(&folder);
+            list.iter().find(|p| p.dir == dir).map(|p| p.name.clone()).unwrap_or_else(|| folder.trim_end_matches(".sdPlugin").to_string())
+        })
+        .collect::<Vec<_>>();
+    match err {
+        Some(e) if names.is_empty() => Err(e),
+        _ => Ok(names),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LinkResult {
+    /// Plugins that were installed.
+    installed: Vec<String>,
+    /// The link needs a sign-in, so it was opened in the store window instead.
+    opened_store: bool,
+}
+
+/// Install from a pasted link: a Stream Dock store page, Elgato Marketplace page,
+/// GitHub repo/release, or a direct plugin file link.
+#[tauri::command(async)]
+fn install_plugin_link(app: AppHandle, s: S, url: String) -> Result<LinkResult, String> {
+    let items = match store::classify(&url)? {
+        store::Link::Elgato(u) => {
+            open_store_window(&app, &u)?;
+            return Ok(LinkResult { installed: vec![], opened_store: true });
+        }
+        store::Link::Mirabox(id) => store::resolve_mirabox(&id, false)?,
+        store::Link::GitHub { owner, repo } => vec![store::resolve_github(&owner, &repo)?],
+        store::Link::Direct(u) => vec![store::Item { name: u.clone(), url: u }],
+    };
+    Ok(LinkResult { installed: install_items(&s, &items)?, opened_store: false })
+}
+
+/// Open a plugin store inside LiteDock. Its Get/Download buttons install straight into LiteDock.
+#[tauri::command]
+fn open_store(app: AppHandle, store: String) -> Result<(), String> {
+    let url = match store.as_str() {
+        "elgato" => "https://marketplace.elgato.com/stream-deck/plugins",
+        _ => "https://space.key123.vip/StreamDock/plugins?lang=en",
+    };
+    #[cfg(debug_assertions)]
+    if let Ok(test_url) = std::env::var("LITEDOCK_STORE_URL") {
+        return open_store_window(&app, &test_url);
+    }
+    open_store_window(&app, url)
+}
+
+const STORE_LABEL: &str = "store";
+
+fn open_store_window(app: &AppHandle, url: &str) -> Result<(), String> {
+    let u: tauri::Url = url.parse().map_err(|_| "Bad link".to_string())?;
+    if let Some(w) = app.get_webview_window(STORE_LABEL) {
+        let _ = w.navigate(u);
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    let (a1, a2, a3) = (app.clone(), app.clone(), app.clone());
+    let tmp = shared(app).paths.data.join("downloads");
+    WebviewWindowBuilder::new(app, STORE_LABEL, WebviewUrl::External(u))
+        .title("LiteDock – plugin store")
+        .inner_size(1240.0, 860.0)
+        .initialization_script(store::STORE_SCRIPT)
+        .on_navigation(move |url| match url.scheme() {
+            "http" | "https" | "about" | "data" | "blob" => true,
+            _ => {
+                store_link(&a1, url.as_str());
+                false
+            }
+        })
+        .on_new_window(move |url, _features| match url.scheme() {
+            // Sign-in popups (Google, Discord, Twitch…).
+            "http" | "https" | "about" => tauri::webview::NewWindowResponse::Allow,
+            _ => {
+                store_link(&a2, url.as_str());
+                tauri::webview::NewWindowResponse::Deny
+            }
+        })
+        .on_download(move |_w, ev| {
+            let is_plugin_file = |p: &std::path::Path| {
+                let n = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+                n.ends_with(".streamdeckplugin") || n.ends_with(".sdplugin") || n.ends_with(".zip")
+            };
+            match ev {
+                tauri::webview::DownloadEvent::Requested { destination, .. } => {
+                    if is_plugin_file(destination) {
+                        if let Some(name) = destination.file_name().map(|n| n.to_owned()) {
+                            let _ = std::fs::create_dir_all(&tmp);
+                            *destination = tmp.join(name);
+                        }
+                    }
+                }
+                tauri::webview::DownloadEvent::Finished { path: Some(p), success: true, .. } if is_plugin_file(&p) => {
+                    let app = a3.clone();
+                    std::thread::spawn(move || {
+                        let r = install_files(&shared(&app), &[p]);
+                        store_result(&app, r);
+                    });
+                }
+                _ => {}
+            }
+            true
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// A store button handed us an app link (`StreamDock://…`, `streamdeck://…`).
+fn store_link(app: &AppHandle, link: &str) {
+    if let Some((event, id)) = store::parse_deeplink(link) {
+        let e = event.to_ascii_lowercase();
+        if !e.contains("plugin") {
+            store_result(app, Err("only plugins can be installed in LiteDock (not icons, scenes or backgrounds).".into()));
+            return;
+        }
+        store_toast(app, "installing…", false);
+        let app = app.clone();
+        std::thread::spawn(move || {
+            // The store only gives this link after its own free/owned check.
+            let r = store::resolve_mirabox(&id, true).and_then(|items| install_items(&shared(&app), &items));
+            store_result(&app, r);
+        });
+        return;
+    }
+    // Keep a note of app links we don't understand yet, to support them later.
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(shared(app).paths.data.join("store.log")) {
+        use std::io::Write;
+        let _ = writeln!(f, "{}", link.chars().take(600).collect::<String>());
+    }
+    let scheme = link.split(':').next().unwrap_or("").to_ascii_lowercase();
+    let msg = if scheme.starts_with("streamdeck") || scheme.starts_with("elgato") {
+        "this Elgato button only talks to Elgato's own Stream Deck app. If the plugin has a direct download (many link one on GitHub or their website), click it here or paste that link into LiteDock."
+    } else {
+        "that button opens another app, which LiteDock can't use."
+    };
+    store_result(app, Err(msg.into()));
+}
+
+fn store_result(app: &AppHandle, r: Result<Vec<String>, String>) {
+    match &r {
+        Ok(names) => store_toast(app, &format!("installed {} — its actions are in the editor's library.", names.join(", ")), false),
+        Err(e) => store_toast(app, e, true),
+    }
+    let _ = app.emit("store-install", r.map_err(|e| e.to_string()));
+}
+
+/// Show a message inside the store window (the editor may be closed).
+fn store_toast(app: &AppHandle, msg: &str, err: bool) {
+    let Some(w) = app.get_webview_window(STORE_LABEL) else { return };
+    let js = format!(
+        r#"(function(m,err){{var d=document.getElementById('__litedock_toast');if(!d){{d=document.createElement('div');d.id='__litedock_toast';d.style.cssText='position:fixed;z-index:2147483647;left:50%;bottom:28px;transform:translateX(-50%);max-width:640px;padding:12px 18px;border-radius:10px;font:14px/1.4 Segoe UI,sans-serif;color:#fff;box-shadow:0 8px 30px rgba(0,0,0,.45)';document.documentElement.appendChild(d);}}d.textContent=m;d.style.background=err?'#b3261e':'#1f6f43';clearTimeout(d._t);d._t=setTimeout(function(){{d.remove()}},err?9000:5000);}})({},{})"#,
+        serde_json::to_string(&format!("LiteDock: {msg}")).unwrap_or_default(),
+        err
+    );
+    let _ = w.eval(js);
 }
 
 /// Copy every plugin from Stream Dock's folder into LiteDock (so they survive uninstalling Stream Dock).
@@ -371,7 +563,7 @@ fn copy_streamdock_plugins(s: S) -> Result<usize, String> {
     let mut n = 0;
     for e in std::fs::read_dir(&src).map_err(|e| e.to_string())?.flatten() {
         let p = e.path();
-        if p.is_dir() && p.to_string_lossy().ends_with(".sdPlugin") && !s.paths.plugins.join(e.file_name()).exists() {
+        if p.is_dir() && p.to_string_lossy().to_ascii_lowercase().ends_with(".sdplugin") && !s.paths.plugins.join(e.file_name()).exists() {
             if plugins::install(&p, &s.paths.plugins).is_ok() {
                 n += 1;
             }
@@ -771,6 +963,8 @@ fn main() {
             inspector_url,
             plugin_action_defaults,
             install_plugin,
+            install_plugin_link,
+            open_store,
             copy_streamdock_plugins,
             remove_plugin,
             get_node,

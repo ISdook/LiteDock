@@ -86,15 +86,27 @@
   <dialog id="plugins-dlg" class="wide">
     <h2>Plugins</h2>
     <p class="muted">LiteDock runs Stream Dock and Stream Deck plugins. A plugin only starts when one of its actions is on your keyboard, so unused plugins cost nothing.</p>
-    <div class="row buttons">
-      <button id="pl-install">Install from file…</button>
-      <button id="pl-install-folder">Install from folder…</button>
-      <button id="pl-copy" class="ghost">Copy Stream Dock's plugins into LiteDock</button>
-      <button id="pl-folder" class="ghost">Open plugins folder</button>
+    <div class="pl-get">
+      <div class="pl-link">
+        <input id="pl-url" placeholder="Paste a plugin link (Stream Dock store, Elgato, GitHub or a .streamDeckPlugin file)" spellcheck="false" />
+        <button id="pl-url-go" class="primary">Install</button>
+      </div>
+      <p id="pl-url-msg" class="pl-msg hidden"></p>
+      <div class="row buttons">
+        <button id="pl-store-sd">Browse Stream Dock store</button>
+        <button id="pl-store-elgato">Browse Elgato Marketplace</button>
+        <span class="spacer"></span>
+        <button id="pl-install" class="ghost">From file…</button>
+        <button id="pl-install-folder" class="ghost">From folder…</button>
+      </div>
+      <p class="muted small-text">In the store windows, press a plugin's <b>Get</b> / <b>Download</b> button and LiteDock installs it straight away. Free Stream Dock plugins also install from a pasted link; paid ones are bought in the store window first. Elgato Marketplace needs you to sign in to your Elgato account.</p>
     </div>
     <div id="pl-node" class="note hidden"></div>
     <ul id="pl-list" class="pl-list"></ul>
-    <p class="muted small-text">Find more: <button class="link" data-url="https://space.key123.vip/">Mirabox Space (Stream Dock store)</button> · <button class="link" data-url="https://marketplace.elgato.com/stream-deck/plugins">Elgato Marketplace</button>. Download a plugin file there, then use “Install from file…”.</p>
+    <div class="row buttons">
+      <button id="pl-copy" class="ghost">Copy Stream Dock's plugins into LiteDock</button>
+      <button id="pl-folder" class="ghost">Open plugins folder</button>
+    </div>
     <div class="dlg-foot"><div class="spacer"></div><button class="primary" data-close>Done</button></div>
   </dialog>
 

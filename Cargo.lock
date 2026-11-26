@@ -2345,7 +2345,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "litedock"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "hidapi",
@@ -2361,6 +2361,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tungstenite",
  "ureq",
+ "url",
  "windows-sys 0.59.0",
  "winreg 0.52.0",
  "zip",

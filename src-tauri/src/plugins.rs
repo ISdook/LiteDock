@@ -279,7 +279,7 @@ pub fn discover(dirs: &[(PathBuf, &str)]) -> Vec<Plugin> {
         let mut entries: Vec<_> = rd.flatten().map(|e| e.path()).collect();
         entries.sort();
         for p in entries {
-            if p.is_dir() && p.to_string_lossy().ends_with(".sdPlugin") {
+            if p.is_dir() && p.to_string_lossy().to_ascii_lowercase().ends_with(".sdplugin") {
                 if let Some(pl) = load_plugin(&p, source) {
                     if seen.insert(pl.uuid.clone()) {
                         out.push(pl);
@@ -1042,7 +1042,7 @@ pub fn install(src: &Path, dest: &Path) -> Result<String, String> {
     std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
     if src.is_dir() {
         let name = src.file_name().ok_or("bad folder")?.to_string_lossy().to_string();
-        if !name.ends_with(".sdPlugin") || !src.join("manifest.json").is_file() {
+        if !name.to_ascii_lowercase().ends_with(".sdplugin") || !src.join("manifest.json").is_file() {
             return Err("That folder is not a plugin (*.sdPlugin with manifest.json).".into());
         }
         copy_dir(src, &dest.join(&name)).map_err(|e| e.to_string())?;
@@ -1050,16 +1050,52 @@ pub fn install(src: &Path, dest: &Path) -> Result<String, String> {
     }
     let f = std::fs::File::open(src).map_err(|e| e.to_string())?;
     let mut z = zip::ZipArchive::new(f).map_err(|_| "That file is not a plugin package.".to_string())?;
-    let mut root: Option<String> = None;
+    // Normal packages hold one `<uuid>.sdPlugin/` folder. Some store files instead keep
+    // manifest.json at the top (or inside one plain folder): wrap those in a folder.
+    let names: Vec<String> = z.file_names().map(|n| n.replace('\\', "/")).filter(|n| !n.starts_with("__MACOSX")).collect();
+    let has_root = names.iter().any(|n| n.split('/').next().is_some_and(|f| f.to_ascii_lowercase().ends_with(".sdplugin") && n.contains('/')));
+    let mut strip = String::new();
+    let mut wrap: Option<String> = None;
+    if !has_root {
+        let manifest = names
+            .iter()
+            .filter(|n| n.ends_with("manifest.json") && n.matches('/').count() <= 1)
+            .min_by_key(|n| n.len())
+            .cloned()
+            .ok_or("No plugin (manifest.json) inside that package.")?;
+        strip = manifest.trim_end_matches("manifest.json").to_string();
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut z.by_name(&manifest).map_err(|e| e.to_string())?, &mut text).map_err(|e| e.to_string())?;
+        let m: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "The plugin's manifest.json is broken.")?;
+        let uuid = m["UUID"]
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| m["Actions"][0]["UUID"].as_str().map(|u| u.rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or(u.to_string())))
+            .ok_or("The plugin's manifest.json has no UUID.")?;
+        let clean: String = uuid.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')).collect();
+        if clean.is_empty() {
+            return Err("The plugin's manifest.json has no UUID.".into());
+        }
+        wrap = Some(format!("{clean}.sdPlugin"));
+    }
+    let mut root: Option<String> = wrap.clone();
     for i in 0..z.len() {
         let mut e = z.by_index(i).map_err(|e| e.to_string())?;
         let Some(rel) = e.enclosed_name() else { continue };
-        let rel_s = rel.to_string_lossy().replace('\\', "/");
+        let mut rel_s = rel.to_string_lossy().replace('\\', "/");
         if rel_s.starts_with("__MACOSX") {
             continue;
         }
+        if let Some(w) = &wrap {
+            let Some(rest) = rel_s.strip_prefix(strip.as_str()) else { continue };
+            if rest.is_empty() {
+                continue;
+            }
+            rel_s = format!("{w}/{rest}");
+        }
+        let rel = PathBuf::from(&rel_s);
         let first = rel_s.split('/').next().unwrap_or("").to_string();
-        if first.ends_with(".sdPlugin") && root.is_none() {
+        if first.to_ascii_lowercase().ends_with(".sdplugin") && root.is_none() {
             root = Some(first);
         }
         let out = dest.join(&rel);
@@ -1131,6 +1167,44 @@ pub fn download_node(runtime_dir: &Path) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn make_zip(path: &Path, files: &[(&str, &str)]) {
+        let f = std::fs::File::create(path).unwrap();
+        let mut z = zip::ZipWriter::new(f);
+        for (n, body) in files {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(body.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    #[test]
+    fn installs_packages_with_and_without_a_root_folder() {
+        let tmp = std::env::temp_dir().join(format!("ld-inst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let dest = tmp.join("plugins");
+        // Normal package.
+        let a = tmp.join("a.streamDeckPlugin");
+        make_zip(&a, &[("com.a.sdPlugin/manifest.json", r#"{"UUID":"com.a"}"#), ("com.a.sdPlugin/bin/x.js", "1")]);
+        assert_eq!(install(&a, &dest).unwrap(), "com.a.sdPlugin");
+        assert!(dest.join("com.a.sdPlugin/bin/x.js").is_file());
+        // manifest.json at the top.
+        let b = tmp.join("b.zip");
+        make_zip(&b, &[("manifest.json", "\u{feff}{\"UUID\":\"com.b\"}"), ("img/i.png", "p")]);
+        assert_eq!(install(&b, &dest).unwrap(), "com.b.sdPlugin");
+        assert!(dest.join("com.b.sdPlugin/manifest.json").is_file() && dest.join("com.b.sdPlugin/img/i.png").is_file());
+        // One plain folder, UUID only on the actions.
+        let c = tmp.join("c.zip");
+        make_zip(&c, &[("plugin/manifest.json", r#"{"Actions":[{"UUID":"com.c.act"}]}"#), ("plugin/app.html", "h")]);
+        assert_eq!(install(&c, &dest).unwrap(), "com.c.sdPlugin");
+        assert!(dest.join("com.c.sdPlugin/app.html").is_file());
+        // Not a plugin.
+        let d = tmp.join("d.zip");
+        make_zip(&d, &[("readme.txt", "x")]);
+        assert!(install(&d, &dest).is_err());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn parses_streamdock_style_manifest() {

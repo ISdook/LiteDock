@@ -179,3 +179,13 @@ dialog hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
 
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; box-shadow: 0 10px 30px #0008; max-width: 70%; z-index: 60; }
 .toast.err { border-color: var(--bad); }
+
+/* Install from link */
+.pl-get { border: 1px solid var(--line, #333); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.pl-link { display: flex; gap: 8px; margin-bottom: 10px; }
+.pl-link input { flex: 1; min-width: 0; }
+.pl-get .row.buttons { margin: 0 0 6px; }
+.pl-get p { margin: 4px 0 0; }
+.pl-msg { margin: -4px 0 10px !important; font-size: 13px; padding: 6px 10px; border-radius: 8px; background: var(--panel3); }
+.pl-msg.ok { background: #1f4d36; }
+.pl-msg.err { background: #5a1f1f; }
