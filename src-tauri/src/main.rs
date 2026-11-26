@@ -141,6 +141,7 @@ struct Boot {
     device: Option<String>,
     update: Option<updater::UpdateInfo>,
     data_dir: String,
+    portable: bool,
     streamdock_found: bool,
 }
 
@@ -154,6 +155,7 @@ fn bootstrap(s: S) -> Boot {
         device: s.device_name.lock().unwrap().clone(),
         update: s.update.lock().unwrap().clone(),
         data_dir: s.paths.data.display().to_string(),
+        portable: updater::portable_dir().is_some(),
         streamdock_found: importer::default_streamdock_dir().map(|d| d.join("profiles").is_dir()).unwrap_or(false),
     }
 }
@@ -369,8 +371,8 @@ fn install_update(app: AppHandle, s: S) -> Result<(), String> {
     if !info.available {
         return Err("You already have the latest version.".into());
     }
-    let installer = updater::download_installer(&info)?;
-    updater::launch_installer(&installer, false)?;
+    let installer = updater::download_update(&info)?;
+    updater::launch_update(&installer, false)?;
     quit(&app);
     Ok(())
 }
@@ -389,7 +391,11 @@ fn open_data_folder(s: S) {
 
 // ---------------------------------------------------------------- startup
 
+/// Portable copies keep everything in a `data` folder next to LiteDock.exe.
 fn data_dir() -> PathBuf {
+    if let Some(dir) = updater::portable_dir() {
+        return dir.join("data");
+    }
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
@@ -410,8 +416,8 @@ fn auto_update_loop(app: AppHandle) {
                     if app.get_webview_window("main").is_some() {
                         // Editor open: the banner offers "Install now"; try again later.
                         wait = Duration::from_secs(10 * 60);
-                    } else if let Ok(path) = updater::download_installer(&info) {
-                        if updater::launch_installer(&path, true).is_ok() {
+                    } else if let Ok(path) = updater::download_update(&info) {
+                        if updater::launch_update(&path, true).is_ok() {
                             quit(&app);
                             return;
                         }
@@ -455,7 +461,12 @@ fn main() {
                 data,
             };
             let _ = std::fs::create_dir_all(&paths.images);
-            let cfg = Config::load(&paths.config);
+            let first_run = !paths.config.exists();
+            let mut cfg = Config::load(&paths.config);
+            if first_run && updater::portable_dir().is_some() {
+                // A portable copy shouldn't add itself to Windows startup unless asked.
+                cfg.settings.start_with_windows = false;
+            }
             let state = AppState::load(&paths.state);
             let engine = Engine::new(cfg, state);
             let settings = engine.cfg.settings.clone();
@@ -470,7 +481,7 @@ fn main() {
                 previews: Mutex::new(HashMap::new()),
                 update: Mutex::new(None),
             });
-            if !sh.paths.config.exists() {
+            if first_run {
                 sh.save_config();
             }
             app.manage(sh.clone());

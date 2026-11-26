@@ -450,7 +450,7 @@ function setupDialogs(boot) {
     $("#set-animations").checked = s.animations;
     $("#set-autostart").checked = s.startWithWindows;
     $("#set-autoupdate").checked = s.autoUpdate;
-    $("#about").textContent = `LiteDock v${version} · data in ${boot.dataDir}`;
+    $("#about").textContent = `LiteDock v${version}${boot.portable ? " (portable)" : ""} · data in ${boot.dataDir}`;
     sd.showModal();
   };
   $("#set-brightness").oninput = (e) => { cfg.settings.brightness = Number(e.target.value); $("#set-brightness-val").textContent = e.target.value + "%"; save(false); };

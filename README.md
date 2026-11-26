@@ -21,7 +21,9 @@ LiteDock fixes both:
 2. **Quit Stream Dock** (tray icon → Exit) and turn off its autostart (Task Manager → Startup apps). Only one app can drive the keyboard's screens at a time.
 3. Open LiteDock → **Import from Stream Dock** → *Stream Dock on this PC* → **Import**.
 
-LiteDock starts with Windows (in the tray) by default — you can change that in ⚙ Settings.
+**Portable version:** download `LiteDock_x.y.z_x64-portable.zip` instead, unzip it anywhere (e.g. a USB stick) and run `LiteDock.exe`. Nothing is installed; settings live in the `data` folder next to the exe, and updates replace the exe in place. Needs the WebView2 Runtime (built into Windows 11). The portable copy doesn't add itself to Windows startup unless you turn that on.
+
+The installed version starts with Windows (in the tray) by default — you can change that in ⚙ Settings.
 
 ## Using it
 
@@ -42,13 +44,13 @@ Stream Dock **plugins** (weather, OBS, Spotify, etc.) and the K1 Pro's **keyboar
 
 ⚙ Settings → **Save backup…** writes a `.zip` with all your scenes and images. **Restore backup…** loads it back (e.g. on a new PC).
 
-Your data lives in `%APPDATA%\LiteDock` (`config.json`, `state.json`, `images\`).
+Your data lives in `%APPDATA%\LiteDock` (`config.json`, `state.json`, `images\`). The portable version keeps it in the `data` folder next to `LiteDock.exe`.
 
 ## Updates
 
 - **Check for updates** (top bar or tray menu) looks at the latest GitHub release.
 - With *Install updates automatically* on (default), LiteDock checks every few hours and updates itself silently while the editor window is closed. If the window is open you get an **Install now** banner instead.
-- Installers are verified against `SHA256SUMS.txt` from the same release before they run.
+- Downloads (installer or portable zip) are verified against `SHA256SUMS.txt` from the same release before they run.
 
 ## Publishing a new version (maintainers)
 
