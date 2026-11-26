@@ -47,7 +47,7 @@ const defaultKnobs = () => [
   { title: "Volume", left: { type: "media", key: "volumeDown" }, right: { type: "media", key: "volumeUp" }, press: { type: "media", key: "mute" } },
   { title: "Pages", left: { type: "prevPage" }, right: { type: "nextPage" }, press: { type: "none" } },
 ];
-const newButton = () => ({ title: "", titleColor: "#ffffff", titlePos: "bottom", image: null, bgColor: "#000000", action: { type: "none" } });
+const newButton = () => ({ title: "", titleColor: "#ffffff", titlePos: "bottom", image: null, imageFit: "fit", bgColor: "#000000", action: { type: "none" } });
 
 let saveTimer = null;
 function save(refresh = true) {
@@ -337,6 +337,8 @@ function renderInspector() {
     tColor.oninput = () => { k.titleColor = tColor.value; changed(false); };
     const tPos = h("select", {}, [["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]].map(([v, n]) => h("option", { value: v, selected: k.titlePos === v }, n)));
     tPos.onchange = () => { k.titlePos = tPos.value; changed(false); };
+    const fit = h("select", {}, [["fit", "Fit (whole image)"], ["fill", "Fill (crop edges)"], ["stretch", "Stretch"]].map(([v, n]) => h("option", { value: v, selected: (k.imageFit || "fit") === v }, n)));
+    fit.onchange = () => { k.imageFit = fit.value; changed(false); };
     const bg = h("input", { type: "color", value: k.bgColor || "#000000" });
     bg.oninput = () => { k.bgColor = bg.value; changed(false); };
 
@@ -344,6 +346,7 @@ function renderInspector() {
       h("div", { class: "inline" },
         h("button", { onclick: async () => { const n = await call("pick_image"); if (n) { k.image = n; changed(false); } } }, "Choose image…"),
         k.image ? h("button", { class: "ghost", onclick: () => { k.image = null; changed(true); } }, "Remove image") : null),
+      ...(k.image ? [h("div", { class: "field" }, h("span", {}, "Image"), fit)] : []),
       h("div", { class: "field" }, h("span", {}, "Title"), title),
       h("div", { class: "inline" }, h("div", { class: "field" }, h("span", {}, "Text"), tColor), h("div", { class: "field" }, h("span", {}, "Position"), tPos), h("div", { class: "field" }, h("span", {}, "Background"), bg)),
       actionEditor(k.action, (a, rerender) => { k.action = a; save(false); if (rerender) renderInspector(); }, "When pressed"),

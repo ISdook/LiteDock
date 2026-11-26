@@ -9,7 +9,7 @@ use image::{AnimationDecoder, DynamicImage, ImageReader, Rgba, RgbaImage};
 use std::io::{BufReader, Cursor};
 use std::path::Path;
 
-use crate::model::{Button, TitlePos};
+use crate::model::{Button, ImageFit, TitlePos};
 use crate::protocol::KEY_SIZE;
 
 pub const MAX_FRAMES: usize = 150;
@@ -43,15 +43,56 @@ pub fn parse_color(s: &str) -> Rgba<u8> {
     Rgba([0, 0, 0, 255])
 }
 
+fn magic(path: &Path) -> [u8; 6] {
+    let mut b = [0u8; 6];
+    if let Ok(mut f) = std::fs::File::open(path) {
+        let _ = std::io::Read::read_exact(&mut f, &mut b);
+    }
+    b
+}
+
 fn is_gif(path: &Path) -> bool {
-    std::fs::File::open(path)
-        .ok()
-        .and_then(|mut f| {
-            let mut b = [0u8; 6];
-            std::io::Read::read_exact(&mut f, &mut b).ok()?;
-            Some(&b[..3] == b"GIF")
-        })
-        .unwrap_or(false)
+    &magic(path)[..3] == b"GIF"
+}
+
+/// Stream Dock's `.mbg` key animations are GIFs with a light scramble:
+/// magic `mbg89a` + 6 junk bytes, the 7 screen-descriptor bytes each +1,
+/// and a 64-char key string (the file's last 64 bytes) inserted in the data.
+pub fn unscramble_mbg(data: &[u8]) -> Option<Vec<u8>> {
+    if data.len() < 100 || &data[..3] != b"mbg" {
+        return None;
+    }
+    let key = &data[data.len() - 64..];
+    let mut body = Vec::with_capacity(data.len());
+    let mut i = 0;
+    while i < data.len() {
+        if data[i..].starts_with(key) {
+            i += key.len();
+        } else {
+            body.push(data[i]);
+            i += 1;
+        }
+    }
+    // Try the known layout first, then nearby junk lengths, and keep the first that parses.
+    for junk in std::iter::once(6).chain(0..=16) {
+        let start = 6 + junk;
+        if body.len() < start + 7 {
+            continue;
+        }
+        let mut gif = b"GIF89a".to_vec();
+        gif.extend(body[start..start + 7].iter().map(|b| b.wrapping_sub(1)));
+        gif.extend(&body[start + 7..]);
+        let ok = GifDecoder::new(Cursor::new(&gif))
+            .map(|d| {
+                let (w, h) = image::ImageDecoder::dimensions(&d);
+                w > 0 && h > 0 && w <= 2048 && h <= 2048 && d.into_frames().next().map(|f| f.is_ok()).unwrap_or(false)
+            })
+            .unwrap_or(false);
+        if ok {
+            return Some(gif);
+        }
+    }
+    None
 }
 
 /// Source frames (RGBA + delay). Static images give one frame.
@@ -176,8 +217,16 @@ fn draw_text(img: &mut RgbaImage, font: &FontArc, text: &str, color: Rgba<u8>, p
 fn compose(src: Option<&RgbaImage>, btn: &Button, font: Option<&FontArc>, size: u32) -> RgbaImage {
     let mut canvas = RgbaImage::from_pixel(size, size, parse_color(&btn.bg_color));
     if let Some(src) = src {
-        let scaled = DynamicImage::ImageRgba8(src.clone()).resize_to_fill(size, size, FilterType::Triangle);
-        imageops::overlay(&mut canvas, &scaled.to_rgba8(), 0, 0);
+        let img = DynamicImage::ImageRgba8(src.clone());
+        let scaled = match btn.image_fit {
+            ImageFit::Fit => img.resize(size, size, FilterType::Triangle),
+            ImageFit::Fill => img.resize_to_fill(size, size, FilterType::Triangle),
+            ImageFit::Stretch => img.resize_exact(size, size, FilterType::Triangle),
+        }
+        .to_rgba8();
+        let x = (size as i64 - scaled.width() as i64) / 2;
+        let y = (size as i64 - scaled.height() as i64) / 2;
+        imageops::overlay(&mut canvas, &scaled, x, y);
     }
     if let (Some(font), false) = (font, btn.title.trim().is_empty()) {
         draw_text(&mut canvas, font, btn.title.trim(), parse_color(&btn.title_color), btn.title_pos);
@@ -224,6 +273,13 @@ pub fn preview_png(btn: &Button, images_dir: &Path, font: Option<&FontArc>, size
 pub fn import_image(src: &Path, images_dir: &Path) -> Result<String, String> {
     std::fs::create_dir_all(images_dir).map_err(|e| e.to_string())?;
     let id = crate::model::new_id();
+    if &magic(src)[..3] == b"mbg" {
+        let data = std::fs::read(src).map_err(|e| e.to_string())?;
+        let gif = unscramble_mbg(&data).ok_or_else(|| format!("{}: unreadable Stream Dock animation", src.display()))?;
+        let name = format!("{id}.gif");
+        std::fs::write(images_dir.join(&name), gif).map_err(|e| e.to_string())?;
+        return Ok(name);
+    }
     if is_gif(src) {
         let name = format!("{id}.gif");
         std::fs::copy(src, images_dir.join(&name)).map_err(|e| e.to_string())?;
@@ -284,5 +340,46 @@ mod tests {
         assert_eq!(r.frames.len(), 1);
         assert!(!preview_png(&btn, &dir.join("images"), None, 96).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fit_keeps_whole_image() {
+        // 4:1 red banner on black: Fit letterboxes, Fill covers the key.
+        let src = RgbaImage::from_pixel(400, 100, Rgba([255, 0, 0, 255]));
+        let mut b = Button::default();
+        let fit = compose(Some(&src), &b, None, 64);
+        assert_eq!(fit.get_pixel(32, 2).0[0], 0); // black bar
+        assert_eq!(fit.get_pixel(32, 32).0[0], 255);
+        b.image_fit = ImageFit::Fill;
+        let fill = compose(Some(&src), &b, None, 64);
+        assert_eq!(fill.get_pixel(32, 2).0[0], 255);
+    }
+
+    #[test]
+    fn decodes_mbg() {
+        // Build an .mbg the way Stream Dock does from a real GIF, then decode it.
+        let mut gif = Vec::new();
+        {
+            let mut enc = image::codecs::gif::GifEncoder::new(&mut gif);
+            for c in [10u8, 200] {
+                enc.encode_frame(image::Frame::from_parts(
+                    RgbaImage::from_pixel(126, 126, Rgba([c, 0, 0, 255])),
+                    0,
+                    0,
+                    image::Delay::from_numer_denom_ms(40, 1),
+                ))
+                .unwrap();
+            }
+        }
+        let key = b"GosrSbuaqv7F927olP33M59Eo4fJz9m32WJ39WRhY7iGY4Jo59Lu9o01LE2BQPFY";
+        let mut mbg = b"mbg89aHJG9:b".to_vec();
+        mbg.extend(gif[6..13].iter().map(|b| b.wrapping_add(1)));
+        let rest = &gif[13..];
+        mbg.extend(&rest[..rest.len() / 2]);
+        mbg.extend(key);
+        mbg.extend(&rest[rest.len() / 2..]);
+        mbg.extend(key);
+        let out = unscramble_mbg(&mbg).expect("decodes");
+        assert_eq!(out, gif);
     }
 }

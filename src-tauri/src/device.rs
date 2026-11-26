@@ -22,6 +22,9 @@ pub enum DevCmd {
 }
 
 pub type InputFn = Arc<dyn Fn(Input) + Send + Sync>;
+
+/// Where device diagnostics are written.
+pub static LOG_PATH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 /// Some(name) = connected, None = disconnected.
 pub type StatusFn = Arc<dyn Fn(Option<String>) + Send + Sync>;
 
@@ -42,6 +45,16 @@ mod imp {
     use std::time::{Duration, Instant};
 
     const RETRY: Duration = Duration::from_secs(4);
+
+    /// Small diagnostics file next to config.json (overwritten each start).
+    pub fn log(msg: &str) {
+        use std::io::Write;
+        if let Some(p) = LOG_PATH.get() {
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+                let _ = writeln!(f, "{msg}");
+            }
+        }
+    }
     const KEEP_ALIVE: Duration = Duration::from_secs(10);
 
     struct Ctx {
@@ -51,7 +64,32 @@ mod imp {
         session: u64,
     }
 
-    fn open(api: &mut Option<HidApi>) -> Option<(HidDevice, HidDevice, String)> {
+    /// Bytes per output report including the report id, straight from Windows (HidP_GetCaps).
+    fn output_report_len(path: &std::ffi::CStr) -> Option<usize> {
+        use windows_sys::Win32::Devices::HumanInterfaceDevice::*;
+        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::Storage::FileSystem::*;
+        let wide: Vec<u16> = path.to_string_lossy().encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let h = CreateFileW(wide.as_ptr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut());
+            if h == INVALID_HANDLE_VALUE || h.is_null() {
+                return None;
+            }
+            let mut pp: PHIDP_PREPARSED_DATA = 0;
+            let mut len = None;
+            if HidD_GetPreparsedData(h, &mut pp) != 0 {
+                let mut caps: HIDP_CAPS = std::mem::zeroed();
+                if HidP_GetCaps(pp, &mut caps) == HIDP_STATUS_SUCCESS && caps.OutputReportByteLength > 1 {
+                    len = Some(caps.OutputReportByteLength as usize);
+                }
+                HidD_FreePreparsedData(pp);
+            }
+            CloseHandle(h);
+            len
+        }
+    }
+
+    fn open(api: &mut Option<HidApi>) -> Option<(HidDevice, HidDevice, String, Option<usize>)> {
         match api {
             Some(a) => {
                 a.refresh_devices().ok()?;
@@ -65,7 +103,8 @@ mod imp {
         let writer = info.open_device(api).ok()?;
         let reader = info.open_device(api).ok()?;
         let name = info.product_string().unwrap_or("K1 Pro").to_string();
-        Some((writer, reader, name))
+        let report_len = output_report_len(info.path());
+        Some((writer, reader, name, report_len))
     }
 
     pub fn run(tx: Sender<DevCmd>, rx: Receiver<DevCmd>, on_input: InputFn, on_status: StatusFn) {
@@ -73,9 +112,9 @@ mod imp {
         let mut api: Option<HidApi> = None;
         loop {
             match open(&mut api) {
-                Some((w, r, name)) => {
+                Some((w, r, name, report_len)) => {
                     ctx.session += 1;
-                    if session(&tx, &rx, w, r, name, &mut ctx, &on_input, &on_status) {
+                    if session(&tx, &rx, w, r, name, report_len, &mut ctx, &on_input, &on_status) {
                         return;
                     }
                 }
@@ -117,15 +156,22 @@ mod imp {
         w: HidDevice,
         r: HidDevice,
         name: String,
+        report_len: Option<usize>,
         ctx: &mut Ctx,
         on_input: &InputFn,
         on_status: &StatusFn,
     ) -> bool {
-        // Find the report id the firmware accepts.
-        let Some(rid) = REPORT_IDS.iter().copied().find(|id| w.write(&cmd_wake(*id)).is_ok()) else {
+        // Packet size from the device itself; the report id the firmware accepts by trying.
+        let payload = report_len.map(|l| l - 1).unwrap_or(PAYLOAD_LEN);
+        let Some(f) = REPORT_IDS.iter().map(|id| Framing::new(*id, payload)).find(|f| w.write(&f.wake()).is_ok()) else {
+            log(&format!("{name}: no report id accepted (output report length {report_len:?})"));
             std::thread::sleep(RETRY);
             return false;
         };
+        log(&format!(
+            "{name} connected: output report length {report_len:?}, report id {}, {} data bytes per packet",
+            f.report_id, f.payload
+        ));
 
         let alive = Arc::new(AtomicBool::new(true));
         {
@@ -159,8 +205,8 @@ mod imp {
         let send_key = |i: usize, k: &Option<Arc<Rendered>>, frame: usize| -> bool {
             let slot = slot_for_key(i);
             match k.as_ref().and_then(|r| r.frames.get(frame)) {
-                Some(f) => image_packets(rid, slot, &f.jpeg).iter().all(|p| send(p)),
-                None => send(&cmd_clear(rid, slot)),
+                Some(fr) => f.image(slot, &fr.jpeg).iter().all(|p| send(p)),
+                None => send(&f.clear(slot)),
             }
         };
 
@@ -177,11 +223,11 @@ mod imp {
                 .collect()
         };
 
-        let mut ok = send(&cmd_brightness(rid, ctx.brightness))
-            && send(&cmd_clear(rid, 0xFF))
-            && send(&cmd_commit(rid))
+        let mut ok = send(&f.brightness(ctx.brightness))
+            && send(&f.clear(0xFF))
+            && send(&f.commit())
             && ctx.keys.iter().enumerate().all(|(i, k)| send_key(i, k, 0))
-            && send(&cmd_commit(rid));
+            && send(&f.commit());
         if ok {
             on_status(Some(name));
             anims = reset_anims(&ctx.keys, ctx.animations);
@@ -205,10 +251,10 @@ mod imp {
                 }
             }
             if dirty {
-                ok &= send(&cmd_commit(rid));
+                ok &= send(&f.commit());
             }
             if now >= next_keep_alive {
-                ok &= send(&cmd_keep_alive(rid));
+                ok &= send(&f.keep_alive());
                 next_keep_alive = now + KEEP_ALIVE;
             }
             if !ok {
@@ -227,25 +273,25 @@ mod imp {
                             ok &= send_key(i, k, 0);
                         }
                     }
-                    ok &= send(&cmd_commit(rid));
+                    ok &= send(&f.commit());
                     ctx.keys = keys;
                     anims = reset_anims(&ctx.keys, ctx.animations);
                 }
                 Ok(DevCmd::Brightness(b)) => {
                     ctx.brightness = b;
-                    ok &= send(&cmd_brightness(rid, b));
+                    ok &= send(&f.brightness(b));
                 }
                 Ok(DevCmd::Animations(a)) => {
                     ctx.animations = a;
                     // back to first frames
-                    ok &= ctx.keys.iter().enumerate().all(|(i, k)| send_key(i, k, 0)) && send(&cmd_commit(rid));
+                    ok &= ctx.keys.iter().enumerate().all(|(i, k)| send_key(i, k, 0)) && send(&f.commit());
                     anims = reset_anims(&ctx.keys, a);
                 }
                 Ok(DevCmd::Lost(id)) if id == ctx.session => ok = false,
                 Ok(DevCmd::Lost(_)) => {}
                 Ok(DevCmd::Quit) | Err(RecvTimeoutError::Disconnected) => {
-                    let _ = send(&cmd_clear(rid, 0xFF));
-                    let _ = send(&cmd_commit(rid));
+                    let _ = send(&f.clear(0xFF));
+                    let _ = send(&f.commit());
                     quit = true;
                     break;
                 }

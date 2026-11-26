@@ -205,7 +205,7 @@ fn convert_page(manifest: &Value, page_id: &str, page_dir: &Path, scene_dir: &Pa
                 "middle" => TitlePos::Middle,
                 _ => TitlePos::Bottom,
             };
-            page.keys[idx] = Some(Button { title, title_color, title_pos, image, bg_color: "#000000".into(), action });
+            page.keys[idx] = Some(Button { title, title_color, title_pos, image, bg_color: "#000000".into(), action, ..Default::default() });
             report.buttons += 1;
         }
     }

@@ -18,72 +18,87 @@ pub const KEY_COUNT: usize = 6;
 pub const KNOB_COUNT: usize = 3;
 pub const KEY_SIZE: u32 = 64;
 
-/// Bytes of payload per output report (the report id byte comes in front).
+/// Default bytes of payload per output report (the report id byte comes in front).
+/// The real value is read from the device (OutputReportByteLength - 1) when possible.
 pub const PAYLOAD_LEN: usize = 1024;
 /// Report ids to try, in order. The SDK uses 0x04 for the K1 Pro.
 pub const REPORT_IDS: &[u8] = &[0x04, 0x00];
 /// Size of an input report buffer.
 pub const INPUT_LEN: usize = 513;
 
-fn packet(report_id: u8, body: &[u8]) -> Vec<u8> {
-    let mut v = vec![0u8; PAYLOAD_LEN + 1];
-    v[0] = report_id;
-    v[1..4].copy_from_slice(b"CRT");
-    // v[4], v[5] stay 0
-    let n = body.len().min(PAYLOAD_LEN - 5);
-    v[6..6 + n].copy_from_slice(&body[..n]);
-    v
+/// How packets are framed for this device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Framing {
+    pub report_id: u8,
+    /// Data bytes per packet, excluding the report id.
+    pub payload: usize,
 }
 
-/// Wakes the screen / switches the device to host-controlled display.
-pub fn cmd_wake(report_id: u8) -> Vec<u8> {
-    packet(report_id, b"DIS")
-}
-
-/// Brightness 0-100.
-pub fn cmd_brightness(report_id: u8, percent: u8) -> Vec<u8> {
-    packet(report_id, &[b'L', b'I', b'G', 0, 0, percent.min(100)])
-}
-
-/// Clear one key (slot 1..=6) or all keys (0xFF).
-pub fn cmd_clear(report_id: u8, slot: u8) -> Vec<u8> {
-    packet(report_id, &[b'C', b'L', b'E', 0, 0, 0, slot])
-}
-
-/// Commit / refresh the display after image or clear commands.
-pub fn cmd_commit(report_id: u8) -> Vec<u8> {
-    packet(report_id, b"STP")
-}
-
-/// Heartbeat so the device keeps showing our images.
-pub fn cmd_keep_alive(report_id: u8) -> Vec<u8> {
-    packet(report_id, b"CONNECT")
-}
-
-/// Screen off.
-pub fn cmd_sleep(report_id: u8) -> Vec<u8> {
-    packet(report_id, b"HAN")
-}
-
-/// Packets that upload one JPEG to a key slot (1..=6). Must be followed by [`cmd_commit`].
-pub fn image_packets(report_id: u8, slot: u8, jpeg: &[u8]) -> Vec<Vec<u8>> {
-    let len = jpeg.len();
-    let mut out = vec![packet(
-        report_id,
-        &[b'B', b'A', b'T', 0, 0, (len >> 8) as u8, len as u8, slot],
-    )];
-    for chunk in jpeg.chunks(PAYLOAD_LEN) {
-        let mut v = vec![0u8; PAYLOAD_LEN + 1];
-        v[0] = report_id;
-        v[1..1 + chunk.len()].copy_from_slice(chunk);
-        out.push(v);
+impl Framing {
+    pub fn new(report_id: u8, payload: usize) -> Framing {
+        Framing { report_id, payload: payload.clamp(64, 4096) }
     }
-    out
+
+    fn packet(&self, body: &[u8]) -> Vec<u8> {
+        let mut v = vec![0u8; self.payload + 1];
+        v[0] = self.report_id;
+        v[1..4].copy_from_slice(b"CRT");
+        // v[4], v[5] stay 0
+        let n = body.len().min(self.payload - 5);
+        v[6..6 + n].copy_from_slice(&body[..n]);
+        v
+    }
+
+    /// Wakes the screen / switches the device to host-controlled display.
+    pub fn wake(&self) -> Vec<u8> {
+        self.packet(b"DIS")
+    }
+
+    /// Brightness 0-100.
+    pub fn brightness(&self, percent: u8) -> Vec<u8> {
+        self.packet(&[b'L', b'I', b'G', 0, 0, percent.min(100)])
+    }
+
+    /// Clear one key slot (see [`slot_for_key`]) or all keys (0xFF).
+    pub fn clear(&self, slot: u8) -> Vec<u8> {
+        self.packet(&[b'C', b'L', b'E', 0, 0, 0, slot])
+    }
+
+    /// Commit / refresh the display after image or clear commands.
+    pub fn commit(&self) -> Vec<u8> {
+        self.packet(b"STP")
+    }
+
+    /// Heartbeat so the device keeps showing our images.
+    pub fn keep_alive(&self) -> Vec<u8> {
+        self.packet(b"CONNECT")
+    }
+
+    /// Screen off.
+    pub fn sleep(&self) -> Vec<u8> {
+        self.packet(b"HAN")
+    }
+
+    /// Packets that upload one JPEG to a key slot. Must be followed by [`Framing::commit`].
+    pub fn image(&self, slot: u8, jpeg: &[u8]) -> Vec<Vec<u8>> {
+        let len = jpeg.len();
+        let mut out = vec![self.packet(&[b'B', b'A', b'T', 0, 0, (len >> 8) as u8, len as u8, slot])];
+        for chunk in jpeg.chunks(self.payload) {
+            let mut v = vec![0u8; self.payload + 1];
+            v[0] = self.report_id;
+            v[1..1 + chunk.len()].copy_from_slice(chunk);
+            out.push(v);
+        }
+        out
+    }
 }
 
-/// Device slot number for logical key index 0..6 (row-major, top-left first).
+/// Device slot for a key, by position (0 = top-left, row by row, 5 = bottom-right).
+///
+/// The K1 Pro numbers its screens the same way it numbers key presses, which is
+/// not left-to-right: top row = 5, 3, 1 and bottom row = 6, 4, 2 (confirmed on a real K1 Pro).
 pub fn slot_for_key(index: usize) -> u8 {
-    (index + 1) as u8
+    [5, 3, 1, 6, 4, 2][index.min(5)]
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -177,15 +192,35 @@ mod tests {
 
     #[test]
     fn builds_packets() {
-        let p = cmd_brightness(4, 80);
+        let f = Framing::new(4, 1024);
+        let p = f.brightness(80);
         assert_eq!(p.len(), 1025);
         assert_eq!(&p[0..12], &[4, b'C', b'R', b'T', 0, 0, b'L', b'I', b'G', 0, 0, 80]);
         let img = vec![7u8; 2500];
-        let ps = image_packets(4, 3, &img);
+        let ps = f.image(3, &img);
         assert_eq!(ps.len(), 1 + 3);
         assert_eq!(&ps[0][6..14], &[b'B', b'A', b'T', 0, 0, 0x09, 0xC4, 3]);
         assert!(ps.iter().all(|p| p.len() == 1025 && p[0] == 4));
         assert_eq!(ps[3][1 + (2500 - 2048) - 1], 7);
         assert_eq!(ps[3][1 + (2500 - 2048)], 0);
+        // 1024-byte reports (report id included): 1023 data bytes per packet, nothing lost
+        let f = Framing::new(4, 1023);
+        let ps = f.image(1, &img);
+        assert!(ps.iter().all(|p| p.len() == 1024));
+        let data: Vec<u8> = ps[1..].iter().flat_map(|p| p[1..].to_vec()).take(2500).collect();
+        assert_eq!(data, img);
+    }
+
+    #[test]
+    fn slots_match_input_codes() {
+        // Pressing a key reports the same code that addresses its screen.
+        for code in 1u8..=6 {
+            let mut v = vec![0u8; 512];
+            v[0..3].copy_from_slice(b"ACK");
+            v[9] = code;
+            v[10] = 1;
+            let Some(Input::Key { index, .. }) = parse_input(&v) else { panic!() };
+            assert_eq!(slot_for_key(index), code);
+        }
     }
 }

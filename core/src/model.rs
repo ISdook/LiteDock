@@ -99,6 +99,19 @@ pub enum TitlePos {
     Bottom,
 }
 
+/// How an image fills the key.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageFit {
+    /// Whole image visible (letterboxed on the background colour).
+    #[default]
+    Fit,
+    /// Fill the key, cropping the edges.
+    Fill,
+    /// Stretch to the key.
+    Stretch,
+}
+
 fn white() -> String {
     "#ffffff".into()
 }
@@ -118,6 +131,8 @@ pub struct Button {
     /// File name inside the app's images folder.
     #[serde(default)]
     pub image: Option<String>,
+    #[serde(default)]
+    pub image_fit: ImageFit,
     #[serde(default = "black")]
     pub bg_color: String,
     #[serde(default)]
