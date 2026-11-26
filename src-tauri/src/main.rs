@@ -461,6 +461,9 @@ fn main() {
                 data,
             };
             let _ = std::fs::create_dir_all(&paths.images);
+            let log_path = paths.data.join("device.log");
+            let _ = std::fs::write(&log_path, format!("LiteDock {}\n", updater::CURRENT));
+            let _ = device::LOG_PATH.set(log_path);
             let first_run = !paths.config.exists();
             let mut cfg = Config::load(&paths.config);
             if first_run && updater::portable_dir().is_some() {
