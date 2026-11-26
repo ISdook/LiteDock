@@ -724,13 +724,50 @@ async function refreshPlugins() {
 }
 
 async function installPlugin(folder) {
-  const name = await call("install_plugin", { folder });
+  let name;
+  try { name = await invoke("install_plugin", { folder }); } catch (e) { linkMsg(String(e), "err"); toast(String(e), true); return; }
   if (name) {
     toast(`Installed ${name}`);
-    await refreshPlugins();
-    renderAll();
-    await loadPreviews();
+    await afterInstall([name]);
   }
+}
+
+function linkMsg(text, kind = "") {
+  const m = $("#pl-url-msg");
+  m.textContent = text;
+  m.className = "pl-msg" + (kind ? " " + kind : "") + (text ? "" : " hidden");
+}
+
+async function afterInstall(names) {
+  await refreshPlugins();
+  renderAll();
+  await loadPreviews();
+  linkMsg(`Installed ${names.join(", ")}. Its actions are in the library on the right.`, "ok");
+}
+
+async function installFromLink() {
+  const input = $("#pl-url");
+  const url = input.value.trim();
+  if (!url) return input.focus();
+  const go = $("#pl-url-go");
+  go.disabled = true;
+  linkMsg("Downloading…");
+  try {
+    const r = await invoke("install_plugin_link", { url });
+    if (r.openedStore) linkMsg("Opened in the store window — sign in there if asked, then press Get / Download.");
+    else { input.value = ""; await afterInstall(r.installed); }
+  } catch (e) {
+    linkMsg(String(e), "err");
+  } finally {
+    go.disabled = false;
+  }
+}
+
+function openPluginsDialog(focusLink = false) {
+  linkMsg("");
+  refreshPlugins();
+  $("#plugins-dlg").showModal();
+  if (focusLink) $("#pl-url").focus();
 }
 
 function renderPluginList() {
@@ -784,13 +821,17 @@ function setupDialogs(boot) {
   $("#btn-datadir").onclick = () => call("open_data_folder");
   $("#btn-github").onclick = () => call("open_url", { url: "https://github.com/ISdook/LiteDock" });
 
-  $("#btn-plugins").onclick = async () => { await refreshPlugins(); $("#plugins-dlg").showModal(); };
+  $("#btn-plugins").onclick = () => openPluginsDialog();
+  $("#pl-url-go").onclick = installFromLink;
+  $("#pl-url").onkeydown = (e) => { if (e.key === "Enter") installFromLink(); };
+  $("#pl-store-sd").onclick = () => call("open_store", { store: "streamdock" });
+  $("#pl-store-elgato").onclick = () => call("open_store", { store: "elgato" });
   $("#pl-install").onclick = () => installPlugin(false);
   $("#pl-install-folder").onclick = () => installPlugin(true);
   $("#pl-folder").onclick = () => call("open_plugins_folder");
   $("#pl-copy").onclick = async () => { const n = await call("copy_streamdock_plugins"); toast(n ? `Copied ${n} plugin(s) into LiteDock.` : "Nothing new to copy."); await refreshPlugins(); };
-  $("#lib-install").onclick = () => installPlugin(false);
-  $("#lib-more").onclick = async () => { await refreshPlugins(); $("#plugins-dlg").showModal(); };
+  $("#lib-install").onclick = () => openPluginsDialog(true);
+  $("#lib-more").onclick = () => call("open_store", { store: "streamdock" });
 
   const imp = $("#import-dlg");
   $("#sd-found").textContent = boot.streamdockFound ? "(found)" : "(not found on this PC)";
@@ -882,6 +923,11 @@ async function boot() {
   await listen("brightness", (e) => { cfg.settings.brightness = e.payload; });
   await listen("config", (e) => mergePluginState(e.payload));
   let refreshT = null;
+  await listen("store-install", async (e) => {
+    const r = e.payload;
+    if (r.Ok) { await afterInstall(r.Ok); toast("Plugin installed from the store."); }
+    else if (r.Err) linkMsg(r.Err, "err");
+  });
   await listen("plugin-refresh", () => { clearTimeout(refreshT); refreshT = setTimeout(loadPreviews, 120); });
   await listen("input", (e) => {
     const p = e.payload;

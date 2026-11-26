@@ -47,7 +47,12 @@ The editor is laid out like Stream Dock: scenes on the left, the keyboard in the
 LiteDock runs plugins made for Mirabox **Stream Dock** and Elgato **Stream Deck** (same SDK): Discord (mute, deafen, screen share, camera, channels…), OBS, Spotify, Twitch, Premiere, Soundpad, webcam control and so on.
 
 - Plugins you installed in Stream Dock are picked up automatically from its folder. **Plugins → Copy Stream Dock's plugins into LiteDock** keeps them even if you uninstall Stream Dock.
-- **Install from file…** takes `.streamDeckPlugin` / `.sdPlugin` / `.zip` packages, e.g. downloaded from the [Mirabox Space](https://space.key123.vip/) or [Elgato Marketplace](https://marketplace.elgato.com/stream-deck/plugins).
+- **Install from a link:** paste a link into **Plugins** and press Install. It understands
+  - Stream Dock store pages (`https://space.key123.vip/product/…`) — free plugins install straight away,
+  - GitHub repositories (installs the newest release's `.streamDeckPlugin`) and direct `.streamDeckPlugin` / `.zip` links,
+  - Elgato Marketplace pages (opened in the store window, see below).
+- **Browse Stream Dock store / Browse Elgato Marketplace** open the store inside LiteDock. Press a plugin's **Get** / **Download** there and LiteDock installs it — no Stream Dock app needed. Paid Stream Dock plugins are bought in that window first. Elgato's own "Open in Stream Deck" button only talks to Elgato's app, so for Elgato plugins use a direct download (many plugins link one on GitHub or their website).
+- **From file… / From folder…** take `.streamDeckPlugin` / `.sdPlugin` / `.zip` packages you already downloaded.
 - A plugin only starts when one of its actions is on your keyboard, and stops when you remove it — unused plugins cost no CPU.
 - Plugin settings pages open in the panel under the keyboard, just like in Stream Dock.
 - Plugins written in Node.js use Stream Dock's bundled Node if it's installed; otherwise LiteDock offers a one-click download of the official Node.js runtime.
