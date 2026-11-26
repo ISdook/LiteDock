@@ -18,33 +18,43 @@ pub const KEY_COUNT: usize = 6;
 pub const KNOB_COUNT: usize = 3;
 pub const KEY_SIZE: u32 = 64;
 
-/// Default bytes of payload per output report (the report id byte comes in front).
-/// The real value is read from the device (OutputReportByteLength - 1) when possible.
-pub const PAYLOAD_LEN: usize = 1024;
+/// Default output report size in bytes, including the report id (K1 Pro: 1025).
+pub const REPORT_LEN: usize = 1025;
 /// Report ids to try, in order. The SDK uses 0x04 for the K1 Pro.
 pub const REPORT_IDS: &[u8] = &[0x04, 0x00];
 /// Size of an input report buffer.
 pub const INPUT_LEN: usize = 513;
 
 /// How packets are framed for this device.
+///
+/// Every packet is `report_len` bytes: report id + payload. Image data is sent in
+/// chunks of `report_len - 1` bytes, minus one more when the report id is non-zero
+/// (the last byte of each packet is then padding). This mirrors Mirabox's own
+/// transport library (`TransportSession::chunkSize() - 1`); sending 1024 bytes per
+/// packet to a K1 Pro makes it drop one byte of every chunk and garbles images.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Framing {
     pub report_id: u8,
-    /// Data bytes per packet, excluding the report id.
-    pub payload: usize,
+    /// Total bytes per packet, including the report id.
+    pub report_len: usize,
 }
 
 impl Framing {
-    pub fn new(report_id: u8, payload: usize) -> Framing {
-        Framing { report_id, payload: payload.clamp(64, 4096) }
+    pub fn new(report_id: u8, report_len: usize) -> Framing {
+        Framing { report_id, report_len: report_len.clamp(65, 4097) }
+    }
+
+    /// Image bytes carried by each data packet.
+    pub fn chunk(&self) -> usize {
+        self.report_len - 1 - usize::from(self.report_id != 0)
     }
 
     fn packet(&self, body: &[u8]) -> Vec<u8> {
-        let mut v = vec![0u8; self.payload + 1];
+        let mut v = vec![0u8; self.report_len];
         v[0] = self.report_id;
         v[1..4].copy_from_slice(b"CRT");
         // v[4], v[5] stay 0
-        let n = body.len().min(self.payload - 5);
+        let n = body.len().min(self.report_len - 6);
         v[6..6 + n].copy_from_slice(&body[..n]);
         v
     }
@@ -83,8 +93,8 @@ impl Framing {
     pub fn image(&self, slot: u8, jpeg: &[u8]) -> Vec<Vec<u8>> {
         let len = jpeg.len();
         let mut out = vec![self.packet(&[b'B', b'A', b'T', 0, 0, (len >> 8) as u8, len as u8, slot])];
-        for chunk in jpeg.chunks(self.payload) {
-            let mut v = vec![0u8; self.payload + 1];
+        for chunk in jpeg.chunks(self.chunk()) {
+            let mut v = vec![0u8; self.report_len];
             v[0] = self.report_id;
             v[1..1 + chunk.len()].copy_from_slice(chunk);
             out.push(v);
@@ -192,23 +202,23 @@ mod tests {
 
     #[test]
     fn builds_packets() {
-        let f = Framing::new(4, 1024);
+        // K1 Pro: report id 4, 1025-byte reports -> 1023 image bytes per packet.
+        let f = Framing::new(4, 1025);
+        assert_eq!(f.chunk(), 1023);
         let p = f.brightness(80);
         assert_eq!(p.len(), 1025);
         assert_eq!(&p[0..12], &[4, b'C', b'R', b'T', 0, 0, b'L', b'I', b'G', 0, 0, 80]);
-        let img = vec![7u8; 2500];
+        let img: Vec<u8> = (0..2500u32).map(|i| (i % 251) as u8 + 1).collect();
         let ps = f.image(3, &img);
         assert_eq!(ps.len(), 1 + 3);
         assert_eq!(&ps[0][6..14], &[b'B', b'A', b'T', 0, 0, 0x09, 0xC4, 3]);
         assert!(ps.iter().all(|p| p.len() == 1025 && p[0] == 4));
-        assert_eq!(ps[3][1 + (2500 - 2048) - 1], 7);
-        assert_eq!(ps[3][1 + (2500 - 2048)], 0);
-        // 1024-byte reports (report id included): 1023 data bytes per packet, nothing lost
-        let f = Framing::new(4, 1023);
-        let ps = f.image(1, &img);
-        assert!(ps.iter().all(|p| p.len() == 1024));
-        let data: Vec<u8> = ps[1..].iter().flat_map(|p| p[1..].to_vec()).take(2500).collect();
+        // every data packet: id + 1023 data + zero pad
+        assert!(ps[1..3].iter().all(|p| p[1024] == 0));
+        let data: Vec<u8> = ps[1..].iter().flat_map(|p| p[1..1024].to_vec()).take(2500).collect();
         assert_eq!(data, img);
+        // Devices without a report id use the whole payload (mirajazz behaviour).
+        assert_eq!(Framing::new(0, 1025).chunk(), 1024);
     }
 
     #[test]
