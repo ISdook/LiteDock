@@ -3,3 +3,4 @@
 src-tauri/gen/schemas
 src-tauri/target
 *.tmp
+*.streamDeckPlugin
