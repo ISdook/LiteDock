@@ -1,0 +1,288 @@
+//! Renders buttons into the JPEG frames the K1 Pro wants (done once, then cached).
+
+pub use ab_glyph::FontArc;
+use ab_glyph::{Font, PxScale, ScaleFont};
+use image::codecs::gif::GifDecoder;
+use image::codecs::jpeg::JpegEncoder;
+use image::imageops::{self, FilterType};
+use image::{AnimationDecoder, DynamicImage, ImageReader, Rgba, RgbaImage};
+use std::io::{BufReader, Cursor};
+use std::path::Path;
+
+use crate::model::{Button, TitlePos};
+use crate::protocol::KEY_SIZE;
+
+pub const MAX_FRAMES: usize = 150;
+pub const MIN_DELAY_MS: u32 = 40;
+
+#[derive(Debug, Clone)]
+pub struct Frame {
+    pub jpeg: Vec<u8>,
+    pub delay_ms: u32,
+}
+
+/// Device-ready frames for one key (1 frame = static).
+#[derive(Debug, Clone, Default)]
+pub struct Rendered {
+    pub frames: Vec<Frame>,
+}
+
+impl Rendered {
+    pub fn is_animated(&self) -> bool {
+        self.frames.len() > 1
+    }
+}
+
+pub fn parse_color(s: &str) -> Rgba<u8> {
+    let h = s.trim().trim_start_matches('#');
+    if h.len() == 6 {
+        if let Ok(v) = u32::from_str_radix(h, 16) {
+            return Rgba([(v >> 16) as u8, (v >> 8) as u8, v as u8, 255]);
+        }
+    }
+    Rgba([0, 0, 0, 255])
+}
+
+fn is_gif(path: &Path) -> bool {
+    std::fs::File::open(path)
+        .ok()
+        .and_then(|mut f| {
+            let mut b = [0u8; 6];
+            std::io::Read::read_exact(&mut f, &mut b).ok()?;
+            Some(&b[..3] == b"GIF")
+        })
+        .unwrap_or(false)
+}
+
+/// Source frames (RGBA + delay). Static images give one frame.
+fn load_source(path: &Path, want_animation: bool) -> Vec<(RgbaImage, u32)> {
+    if is_gif(path) {
+        if let Ok(f) = std::fs::File::open(path) {
+            if let Ok(dec) = GifDecoder::new(BufReader::new(f)) {
+                let mut out = Vec::new();
+                for fr in dec.into_frames().take(if want_animation { MAX_FRAMES } else { 1 }) {
+                    let Ok(fr) = fr else { break };
+                    let (n, d) = fr.delay().numer_denom_ms();
+                    let ms = if d == 0 { 100 } else { n / d };
+                    let ms = if ms == 0 { 100 } else { ms.max(MIN_DELAY_MS) };
+                    out.push((fr.into_buffer(), ms));
+                }
+                if !out.is_empty() {
+                    return out;
+                }
+            }
+        }
+    }
+    match ImageReader::open(path).and_then(|r| r.with_guessed_format()) {
+        Ok(r) => match r.decode() {
+            Ok(img) => vec![(img.to_rgba8(), 0)],
+            Err(_) => vec![],
+        },
+        Err(_) => vec![],
+    }
+}
+
+/// Load the TTF used for titles (Segoe UI on Windows).
+pub fn load_system_font() -> Option<FontArc> {
+    let candidates = [
+        r"C:\Windows\Fonts\segoeuib.ttf",
+        r"C:\Windows\Fonts\segoeui.ttf",
+        r"C:\Windows\Fonts\arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ];
+    candidates
+        .iter()
+        .find_map(|p| std::fs::read(p).ok().and_then(|b| FontArc::try_from_vec(b).ok()))
+}
+
+fn draw_text(img: &mut RgbaImage, font: &FontArc, text: &str, color: Rgba<u8>, pos: TitlePos) {
+    let size = img.width() as f32;
+    let scale = PxScale::from(size * 0.19);
+    let sf = font.as_scaled(scale);
+    // Wrap into at most 2 lines that fit the width.
+    let max_w = size * 0.94;
+    let width_of = |s: &str| -> f32 {
+        let mut w = 0.0;
+        let mut prev = None;
+        for c in s.chars() {
+            let g = sf.glyph_id(c);
+            if let Some(p) = prev {
+                w += sf.kern(p, g);
+            }
+            w += sf.h_advance(g);
+            prev = Some(g);
+        }
+        w
+    };
+    let mut lines: Vec<String> = Vec::new();
+    for raw_line in text.split('\n') {
+        let mut cur = String::new();
+        for word in raw_line.split(' ') {
+            let trial = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+            if width_of(&trial) <= max_w || cur.is_empty() {
+                cur = trial;
+            } else {
+                lines.push(std::mem::take(&mut cur));
+                cur = word.to_string();
+            }
+        }
+        lines.push(cur);
+    }
+    lines.truncate(2);
+    let line_h = sf.height() + sf.line_gap();
+    let block_h = line_h * lines.len() as f32;
+    let top = match pos {
+        TitlePos::Top => size * 0.03,
+        TitlePos::Middle => (size - block_h) / 2.0,
+        TitlePos::Bottom => size - block_h - size * 0.03,
+    };
+    let black = Rgba([0, 0, 0, 255]);
+    for (i, line) in lines.iter().enumerate() {
+        let w = width_of(line);
+        let x0 = ((size - w) / 2.0).max(0.0);
+        let baseline = top + sf.ascent() + i as f32 * line_h;
+        for (dx, dy, col) in [(-1.0, 0.0, black), (1.0, 0.0, black), (0.0, -1.0, black), (0.0, 1.0, black), (0.0, 0.0, color)] {
+            let mut x = x0 + dx;
+            let mut prev = None;
+            for c in line.chars() {
+                let gid = sf.glyph_id(c);
+                if let Some(p) = prev {
+                    x += sf.kern(p, gid);
+                }
+                let g = gid.with_scale_and_position(scale, ab_glyph::point(x, baseline + dy));
+                x += sf.h_advance(gid);
+                prev = Some(gid);
+                if let Some(o) = font.outline_glyph(g) {
+                    let b = o.px_bounds();
+                    o.draw(|gx, gy, cov| {
+                        let px = b.min.x as i32 + gx as i32;
+                        let py = b.min.y as i32 + gy as i32;
+                        if px >= 0 && py >= 0 && (px as u32) < img.width() && (py as u32) < img.height() {
+                            let p = img.get_pixel_mut(px as u32, py as u32);
+                            let a = cov.clamp(0.0, 1.0);
+                            for k in 0..3 {
+                                p.0[k] = (p.0[k] as f32 * (1.0 - a) + col.0[k] as f32 * a) as u8;
+                            }
+                        }
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// Compose one frame at `size` px (unrotated).
+fn compose(src: Option<&RgbaImage>, btn: &Button, font: Option<&FontArc>, size: u32) -> RgbaImage {
+    let mut canvas = RgbaImage::from_pixel(size, size, parse_color(&btn.bg_color));
+    if let Some(src) = src {
+        let scaled = DynamicImage::ImageRgba8(src.clone()).resize_to_fill(size, size, FilterType::Triangle);
+        imageops::overlay(&mut canvas, &scaled.to_rgba8(), 0, 0);
+    }
+    if let (Some(font), false) = (font, btn.title.trim().is_empty()) {
+        draw_text(&mut canvas, font, btn.title.trim(), parse_color(&btn.title_color), btn.title_pos);
+    }
+    canvas
+}
+
+fn to_device_jpeg(img: &RgbaImage) -> Vec<u8> {
+    // PIL rotate(-90) in the SDK == 90° clockwise.
+    let rgb = DynamicImage::ImageRgba8(imageops::rotate90(img)).to_rgb8();
+    let mut buf = Vec::new();
+    let _ = JpegEncoder::new_with_quality(&mut buf, 90).encode_image(&rgb);
+    buf
+}
+
+pub fn render_button(btn: &Button, images_dir: &Path, font: Option<&FontArc>, animate: bool) -> Rendered {
+    let sources = btn
+        .image
+        .as_deref()
+        .map(|f| load_source(&images_dir.join(f), animate))
+        .unwrap_or_default();
+    if sources.is_empty() {
+        return Rendered { frames: vec![Frame { jpeg: to_device_jpeg(&compose(None, btn, font, KEY_SIZE)), delay_ms: 0 }] };
+    }
+    Rendered {
+        frames: sources
+            .iter()
+            .map(|(img, d)| Frame { jpeg: to_device_jpeg(&compose(Some(img), btn, font, KEY_SIZE)), delay_ms: *d })
+            .collect(),
+    }
+}
+
+/// PNG preview for the editor (unrotated, first frame).
+pub fn preview_png(btn: &Button, images_dir: &Path, font: Option<&FontArc>, size: u32) -> Vec<u8> {
+    let src = btn.image.as_deref().map(|f| load_source(&images_dir.join(f), false)).unwrap_or_default();
+    let img = compose(src.first().map(|(i, _)| i), btn, font, size);
+    let mut buf = Cursor::new(Vec::new());
+    let _ = img.write_to(&mut buf, image::ImageFormat::Png);
+    buf.into_inner()
+}
+
+/// Copy an image into the app's images folder, shrinking big stills so rendering stays cheap.
+/// Returns the new file name.
+pub fn import_image(src: &Path, images_dir: &Path) -> Result<String, String> {
+    std::fs::create_dir_all(images_dir).map_err(|e| e.to_string())?;
+    let id = crate::model::new_id();
+    if is_gif(src) {
+        let name = format!("{id}.gif");
+        std::fs::copy(src, images_dir.join(&name)).map_err(|e| e.to_string())?;
+        return Ok(name);
+    }
+    let img = ImageReader::open(src)
+        .and_then(|r| r.with_guessed_format())
+        .map_err(|e| e.to_string())?
+        .decode()
+        .map_err(|e| format!("{}: {e}", src.display()))?;
+    let img = if img.width() > 256 || img.height() > 256 { img.resize(256, 256, FilterType::Lanczos3) } else { img };
+    let name = format!("{id}.png");
+    img.save_with_format(images_dir.join(&name), image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    Ok(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renders_static_and_gif() {
+        let dir = std::env::temp_dir().join(format!("ld-test-{}", crate::model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // big PNG gets shrunk on import
+        let src = dir.join("src.png");
+        RgbaImage::from_pixel(600, 300, Rgba([255, 0, 0, 255])).save(&src).unwrap();
+        let name = import_image(&src, &dir.join("images")).unwrap();
+        let stored = image::open(dir.join("images").join(&name)).unwrap();
+        assert!(stored.width() <= 256);
+
+        let btn = Button { image: Some(name), title: "Hello world".into(), ..Default::default() };
+        let r = render_button(&btn, &dir.join("images"), load_system_font().as_ref(), true);
+        assert_eq!(r.frames.len(), 1);
+        let dec = image::load_from_memory(&r.frames[0].jpeg).unwrap();
+        assert_eq!((dec.width(), dec.height()), (64, 64));
+
+        // animated gif keeps its frames
+        let gif_path = dir.join("images").join("a.gif");
+        {
+            let f = std::fs::File::create(&gif_path).unwrap();
+            let mut enc = image::codecs::gif::GifEncoder::new(f);
+            for c in [0u8, 128, 255] {
+                let fr = image::Frame::from_parts(
+                    RgbaImage::from_pixel(32, 32, Rgba([c, c, 0, 255])),
+                    0,
+                    0,
+                    image::Delay::from_numer_denom_ms(80, 1),
+                );
+                enc.encode_frame(fr).unwrap();
+            }
+        }
+        let btn = Button { image: Some("a.gif".into()), ..Default::default() };
+        let r = render_button(&btn, &dir.join("images"), None, true);
+        assert_eq!(r.frames.len(), 3);
+        assert_eq!(r.frames[0].delay_ms, 80);
+        let r = render_button(&btn, &dir.join("images"), None, false);
+        assert_eq!(r.frames.len(), 1);
+        assert!(!preview_png(&btn, &dir.join("images"), None, 96).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
