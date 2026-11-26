@@ -1,15 +1,24 @@
 //! Updates from GitHub releases.
 //!
-//! The release workflow uploads `LiteDock_<ver>_x64-setup.exe` and `SHA256SUMS.txt`.
-//! We download the installer, verify its SHA-256, run it silently and restart.
+//! Every release has `LiteDock_<ver>_x64-setup.exe`, `LiteDock_<ver>_x64-portable.zip`
+//! and `SHA256SUMS.txt`. Installed copies run the installer silently; portable copies
+//! swap their own exe. Downloads are checked against SHA256SUMS.txt first.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const REPO: &str = "ISdook/LiteDock";
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
+/// A file with this name next to LiteDock.exe switches on portable mode.
+pub const PORTABLE_MARKER: &str = "LiteDock.portable";
+
+/// Folder of the running exe if this is a portable copy.
+pub fn portable_dir() -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    dir.join(PORTABLE_MARKER).is_file().then_some(dir)
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,8 +28,9 @@ pub struct UpdateInfo {
     pub available: bool,
     pub notes: String,
     pub page: String,
+    pub portable: bool,
     #[serde(skip)]
-    installer_url: Option<String>,
+    download_url: Option<String>,
     #[serde(skip)]
     sums_url: Option<String>,
 }
@@ -75,16 +85,19 @@ pub fn check() -> Result<UpdateInfo, String> {
     if rel.draft || rel.prerelease {
         return Err("No stable release found.".into());
     }
-    let installer = rel.assets.iter().find(|a| a.name.to_lowercase().ends_with("-setup.exe"));
+    let portable = portable_dir().is_some();
+    let suffix = if portable { "-portable.zip" } else { "-setup.exe" };
+    let download = rel.assets.iter().find(|a| a.name.to_lowercase().ends_with(suffix));
     let sums = rel.assets.iter().find(|a| a.name.eq_ignore_ascii_case("SHA256SUMS.txt"));
     let latest = rel.tag_name.trim_start_matches('v').to_string();
     Ok(UpdateInfo {
         current: CURRENT.into(),
-        available: is_newer(&latest, CURRENT) && installer.is_some(),
+        available: is_newer(&latest, CURRENT) && download.is_some(),
         latest,
         notes: rel.body.unwrap_or_default(),
         page: rel.html_url,
-        installer_url: installer.map(|a| a.browser_download_url.clone()),
+        portable,
+        download_url: download.map(|a| a.browser_download_url.clone()),
         sums_url: sums.map(|a| a.browser_download_url.clone()),
     })
 }
@@ -96,10 +109,11 @@ fn download(url: &str) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
-/// Downloads + verifies the installer. Returns its path.
-pub fn download_installer(info: &UpdateInfo) -> Result<PathBuf, String> {
-    let url = info.installer_url.as_deref().ok_or("This release has no Windows installer.")?;
-    let file_name = url.rsplit('/').next().unwrap_or("LiteDock-setup.exe").to_string();
+/// Downloads + verifies the update. Returns the installer (installed copy)
+/// or the new LiteDock.exe (portable copy).
+pub fn download_update(info: &UpdateInfo) -> Result<PathBuf, String> {
+    let url = info.download_url.as_deref().ok_or("This release has no download for this kind of install.")?;
+    let file_name = url.rsplit('/').next().unwrap_or("LiteDock-update").to_string();
     let bytes = download(url)?;
     let sums_url = info.sums_url.as_deref().ok_or("Release is missing SHA256SUMS.txt, refusing to install.")?;
     let sums = String::from_utf8_lossy(&download(sums_url)?).to_string();
@@ -111,29 +125,47 @@ pub fn download_installer(info: &UpdateInfo) -> Result<PathBuf, String> {
             let name = it.next()?.trim_start_matches('*');
             name.eq_ignore_ascii_case(&file_name).then(|| hash.to_lowercase())
         })
-        .ok_or("Installer is not listed in SHA256SUMS.txt.")?;
+        .ok_or("The download is not listed in SHA256SUMS.txt.")?;
     let actual: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
     if actual != expected {
-        return Err("Downloaded installer failed the checksum test.".into());
+        return Err("The download failed the checksum test.".into());
     }
-    let path = std::env::temp_dir().join(file_name);
-    std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
-    Ok(path)
+    let tmp = std::env::temp_dir().join(format!("litedock-update-{}", info.latest));
+    std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    if !info.portable {
+        let path = tmp.join(file_name);
+        std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+        return Ok(path);
+    }
+    // Portable: pull LiteDock.exe out of the zip.
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).map_err(|e| e.to_string())?;
+        let name = f.name().rsplit('/').next().unwrap_or("").to_string();
+        if name.eq_ignore_ascii_case("LiteDock.exe") {
+            let mut exe = Vec::new();
+            f.read_to_end(&mut exe).map_err(|e| e.to_string())?;
+            let path = tmp.join("LiteDock.exe");
+            std::fs::write(&path, exe).map_err(|e| e.to_string())?;
+            return Ok(path);
+        }
+    }
+    Err("LiteDock.exe was not found in the portable zip.".into())
 }
 
-/// Runs the installer silently after we exit, then starts the new version.
-pub fn launch_installer(installer: &PathBuf, start_hidden: bool) -> Result<(), String> {
+/// Applies the update after we exit, then starts the new version.
+pub fn launch_update(update: &Path, start_hidden: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let flag = if start_hidden { " --hidden" } else { "" };
-        let script = format!(
-            "ping -n 3 127.0.0.1 >nul & \"{}\" /S & start \"\" \"{}\"{}",
-            installer.display(),
-            exe.display(),
-            flag
-        );
+        let apply = if portable_dir().is_some() {
+            format!("move /Y \"{}\" \"{}\" >nul", update.display(), exe.display())
+        } else {
+            format!("\"{}\" /S", update.display())
+        };
+        let script = format!("ping -n 3 127.0.0.1 >nul & {apply} & start \"\" \"{}\"{flag}", exe.display());
         std::process::Command::new("cmd")
             .raw_arg(format!("/C \"{script}\""))
             .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
@@ -143,7 +175,7 @@ pub fn launch_installer(installer: &PathBuf, start_hidden: bool) -> Result<(), S
     }
     #[cfg(not(windows))]
     {
-        let _ = (installer, start_hidden);
+        let _ = (update, start_hidden);
         Err("Updating is only supported on Windows.".into())
     }
 }
