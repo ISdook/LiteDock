@@ -3,6 +3,11 @@
 use litedock_core::model::{Action, Combo, MediaKey};
 
 pub fn run(action: &Action) {
+    if let Action::Open { path, .. } = action {
+        if path.trim().is_empty() {
+            return;
+        }
+    }
     match action {
         Action::Hotkey { combos } => {
             for c in combos {
@@ -28,6 +33,41 @@ pub fn open_url(url: &str) {
 
 pub fn set_autostart(enabled: bool) {
     imp::set_autostart(enabled)
+}
+
+/// Lower-case names of running executables (e.g. "discord.exe").
+pub fn running_processes() -> std::collections::HashSet<String> {
+    imp::running_processes()
+}
+
+/// What dropping a file/app on a key should do.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DropEntry {
+    pub title: String,
+    pub action: Action,
+    /// Icon (PNG) to import, if one could be extracted.
+    #[serde(skip)]
+    pub icon: Option<image::RgbaImage>,
+}
+
+/// Turn a dropped path (.exe, .lnk, .url, folder, document) into an action + icon.
+pub fn drop_entry(path: &str) -> DropEntry {
+    let p = std::path::Path::new(path);
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if ext == "url" {
+        let url = std::fs::read_to_string(p)
+            .ok()
+            .and_then(|t| t.lines().find_map(|l| l.strip_prefix("URL=").map(|u| u.trim().to_string())))
+            .unwrap_or_default();
+        return DropEntry { title: stem, action: Action::Website { url }, icon: None };
+    }
+    let (target, args, icon_src) = if ext == "lnk" { imp::resolve_shortcut(path).unwrap_or((path.to_string(), String::new(), None)) } else { (path.to_string(), String::new(), None) };
+    let icon = icon_src.and_then(|(f, i)| imp::extract_icon(&f, i)).or_else(|| imp::extract_icon(&target, 0)).or_else(|| imp::associated_icon(path));
+    // Keep the shortcut itself as the thing to open: it carries arguments and working folder.
+    let _ = args;
+    DropEntry { title: stem, action: Action::Open { path: path.to_string(), args: String::new() }, icon }
 }
 
 #[cfg(windows)]
@@ -171,6 +211,128 @@ mod imp {
         let _ = std::process::Command::new("cmd").args(["/C", cmd]).creation_flags(CREATE_NO_WINDOW).spawn();
     }
 
+    pub fn running_processes() -> std::collections::HashSet<String> {
+        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
+        let mut out = std::collections::HashSet::new();
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snap == INVALID_HANDLE_VALUE {
+                return out;
+            }
+            let mut e: PROCESSENTRY32W = std::mem::zeroed();
+            e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut ok = Process32FirstW(snap, &mut e) != 0;
+            while ok {
+                let len = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+                out.insert(String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase());
+                ok = Process32NextW(snap, &mut e) != 0;
+            }
+            CloseHandle(snap);
+        }
+        out
+    }
+
+    /// 256 px icon from an .exe/.dll/.ico.
+    pub fn extract_icon(file: &str, index: i32) -> Option<image::RgbaImage> {
+        use windows_sys::Win32::Graphics::Gdi::*;
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let w = wide(file);
+        unsafe {
+            for size in [256, 128, 64, 48, 32] {
+                let mut hicon: HICON = std::ptr::null_mut();
+                let mut id = 0u32;
+                let n = PrivateExtractIconsW(w.as_ptr(), index, size, size, &mut hicon, &mut id, 1, 0);
+                if n == 0 || n == u32::MAX || hicon.is_null() {
+                    continue;
+                }
+                let mut info: ICONINFO = std::mem::zeroed();
+                let mut img = None;
+                if GetIconInfo(hicon, &mut info) != 0 && !info.hbmColor.is_null() {
+                    let mut bm: BITMAP = std::mem::zeroed();
+                    GetObjectW(info.hbmColor, std::mem::size_of::<BITMAP>() as i32, &mut bm as *mut _ as *mut _);
+                    let (bw, bh) = (bm.bmWidth.max(1) as u32, bm.bmHeight.max(1) as u32);
+                    let mut bi: BITMAPINFO = std::mem::zeroed();
+                    bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+                    bi.bmiHeader.biWidth = bw as i32;
+                    bi.bmiHeader.biHeight = -(bh as i32);
+                    bi.bmiHeader.biPlanes = 1;
+                    bi.bmiHeader.biBitCount = 32;
+                    bi.bmiHeader.biCompression = BI_RGB;
+                    let mut buf = vec![0u8; (bw * bh * 4) as usize];
+                    let dc = CreateCompatibleDC(std::ptr::null_mut());
+                    let lines = GetDIBits(dc, info.hbmColor, 0, bh, buf.as_mut_ptr() as *mut _, &mut bi, DIB_RGB_COLORS);
+                    DeleteDC(dc);
+                    if lines > 0 {
+                        for px in buf.chunks_mut(4) {
+                            px.swap(0, 2);
+                        }
+                        if buf.chunks(4).all(|p| p[3] == 0) {
+                            for px in buf.chunks_mut(4) {
+                                px[3] = 255;
+                            }
+                        }
+                        img = image::RgbaImage::from_raw(bw, bh, buf);
+                    }
+                }
+                if !info.hbmColor.is_null() {
+                    DeleteObject(info.hbmColor);
+                }
+                if !info.hbmMask.is_null() {
+                    DeleteObject(info.hbmMask);
+                }
+                DestroyIcon(hicon);
+                if img.is_some() {
+                    return img;
+                }
+            }
+        }
+        None
+    }
+
+    fn powershell(script: &str) -> Option<String> {
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
+    fn ps_quote(s: &str) -> String {
+        format!("'{}'", s.replace('\'', "''"))
+    }
+
+    /// (target, arguments, icon file + index) of a .lnk shortcut.
+    pub fn resolve_shortcut(lnk: &str) -> Option<(String, String, Option<(String, i32)>)> {
+        let out = powershell(&format!(
+            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut({}); Write-Output $s.TargetPath; Write-Output $s.Arguments; Write-Output $s.IconLocation",
+            ps_quote(lnk)
+        ))?;
+        let mut l = out.lines();
+        let target = l.next()?.trim().to_string();
+        let args = l.next().unwrap_or("").trim().to_string();
+        let icon = l.next().unwrap_or("").trim().to_string();
+        let icon = icon.rsplit_once(',').and_then(|(f, i)| {
+            let f = std::env::var("SystemRoot").map(|r| f.replace("%SystemRoot%", &r)).unwrap_or(f.to_string());
+            (!f.trim().is_empty()).then(|| (f.trim().to_string(), i.trim().parse().unwrap_or(0)))
+        });
+        Some((if target.is_empty() { lnk.to_string() } else { target }, args, icon))
+    }
+
+    /// Small (32 px) icon Windows associates with any file type.
+    pub fn associated_icon(path: &str) -> Option<image::RgbaImage> {
+        let tmp = std::env::temp_dir().join(format!("litedock-icon-{}.png", std::process::id()));
+        powershell(&format!(
+            "Add-Type -AssemblyName System.Drawing; $i=[System.Drawing.Icon]::ExtractAssociatedIcon({}); $i.ToBitmap().Save({}, [System.Drawing.Imaging.ImageFormat]::Png)",
+            ps_quote(path),
+            ps_quote(&tmp.to_string_lossy())
+        ))?;
+        let img = image::open(&tmp).ok().map(|i| i.to_rgba8());
+        let _ = std::fs::remove_file(&tmp);
+        img
+    }
+
     pub fn set_autostart(enabled: bool) {
         use winreg::enums::HKEY_CURRENT_USER;
         let Ok((run, _)) = winreg::RegKey::predef(HKEY_CURRENT_USER).create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run") else {
@@ -199,4 +361,16 @@ mod imp {
         let _ = std::process::Command::new("sh").args(["-c", c]).spawn();
     }
     pub fn set_autostart(_: bool) {}
+    pub fn running_processes() -> std::collections::HashSet<String> {
+        Default::default()
+    }
+    pub fn resolve_shortcut(_: &str) -> Option<(String, String, Option<(String, i32)>)> {
+        None
+    }
+    pub fn extract_icon(_: &str, _: i32) -> Option<image::RgbaImage> {
+        None
+    }
+    pub fn associated_icon(_: &str) -> Option<image::RgbaImage> {
+        None
+    }
 }

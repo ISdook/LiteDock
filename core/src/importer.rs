@@ -16,8 +16,8 @@ pub struct ImportReport {
     pub scenes: usize,
     pub pages: usize,
     pub buttons: usize,
-    /// Stream Dock actions that LiteDock can't run (mostly plugins).
-    pub unsupported: Vec<String>,
+    /// Plugin actions found (they work when that plugin is installed).
+    pub plugin_actions: Vec<String>,
     pub warnings: Vec<String>,
 }
 
@@ -57,9 +57,10 @@ fn combo_of(h: &Value) -> Option<Combo> {
 enum Conv {
     Key(Action),
     Knob(Action, Action, Action),
+    Dial(PluginRef),
 }
 
-fn convert(uuid: &str, name: &str, settings: &Value, on_knob: bool, report: &mut ImportReport) -> Conv {
+fn convert(uuid: &str, name: &str, settings: &Value, on_knob: bool, dial: bool, state: u32, report: &mut ImportReport) -> Conv {
     let short = uuid.strip_prefix("com.hotspot.streamdock.").unwrap_or(uuid);
     let key_or_press = |a: Action| if on_knob { Conv::Knob(Action::None, Action::None, a) } else { Conv::Key(a) };
     match short {
@@ -121,10 +122,16 @@ fn convert(uuid: &str, name: &str, settings: &Value, on_knob: bool, report: &mut
                 }
             }
             let label = if name.is_empty() { uuid.to_string() } else { format!("{name} ({uuid})") };
-            if !report.unsupported.contains(&label) {
-                report.unsupported.push(label);
+            if !report.plugin_actions.contains(&label) {
+                report.plugin_actions.push(label);
             }
-            key_or_press(Action::Unsupported { uuid: uuid.to_string(), name: name.to_string() })
+            let settings = if settings.is_object() { settings.clone() } else { Value::Object(Default::default()) };
+            let p = PluginRef { uuid: uuid.to_string(), name: name.to_string(), settings, state };
+            if on_knob && dial {
+                Conv::Dial(p)
+            } else {
+                key_or_press(Action::Plugin(p))
+            }
         }
     }
 }
@@ -175,17 +182,20 @@ fn convert_page(manifest: &Value, page_id: &str, page_dir: &Path, scene_dir: &Pa
         let states = a.get("States").and_then(|x| x.as_array()).cloned().unwrap_or_default();
         let st_i = a.get("State").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
         let state = states.get(st_i).or(states.first()).cloned().unwrap_or(Value::Null);
-        let conv = convert(uuid, name, &settings, is_knob, report);
+        let dial = s(a, "Controller").eq_ignore_ascii_case("knob") || s(a, "Controller").eq_ignore_ascii_case("encoder");
+        let conv = convert(uuid, name, &settings, is_knob, dial, st_i as u32, report);
         if is_knob {
-            let (left, right, press) = match conv {
-                Conv::Knob(l, r, p) => (l, r, p),
-                Conv::Key(a) => (Action::None, Action::None, a),
+            let knob = match conv {
+                Conv::Knob(left, right, press) => Knob { title: name.to_string(), left, right, press, plugin: None },
+                Conv::Key(press) => Knob { title: name.to_string(), press, ..Default::default() },
+                Conv::Dial(p) => Knob { title: name.to_string(), plugin: Some(p), ..Default::default() },
             };
-            page.knobs[idx] = Some(Knob { title: name.to_string(), left, right, press });
+            page.knobs[idx] = Some(knob);
         } else {
             let action = match conv {
                 Conv::Key(a) => a,
                 Conv::Knob(_, _, p) => p,
+                Conv::Dial(p) => Action::Plugin(p),
             };
             let mut image = None;
             if let Some(src) = resolve_image(s(&state, "Image"), page_dir, scene_dir) {
@@ -517,7 +527,7 @@ mod tests {
         // "1,1" = column 1, row 1 = index 4
         let k4 = anime.pages[0].keys[4].as_ref().unwrap();
         assert_eq!(k4.action, Action::Hotkey { combos: vec![Combo { ctrl: true, vk: 66, ..Default::default() }] });
-        assert!(matches!(anime.pages[0].keys[2].as_ref().unwrap().action, Action::Unsupported { .. }));
+        assert!(matches!(&anime.pages[0].keys[2].as_ref().unwrap().action, Action::Plugin(p) if p.uuid == "com.mirabox.streamdock.weather"));
         assert_eq!(anime.pages[0].knobs[0].as_ref().unwrap().right, Action::NextScene);
         assert_eq!(anime.pages[0].knobs[1].as_ref().unwrap().press, Action::Media { key: MediaKey::Mute });
         assert_eq!(anime.pages[0].knobs[2].as_ref().unwrap().left, Action::PrevPage);
@@ -525,7 +535,7 @@ mod tests {
         let word = &scenes[0].pages[0].knobs[1].as_ref().unwrap();
         assert_eq!(word.left, Action::Hotkey { combos: vec![Combo { ctrl: true, vk: 76, ..Default::default() }] });
         assert_eq!(word.press, Action::Hotkey { combos: vec![Combo { ctrl: true, vk: 69, ..Default::default() }] });
-        assert_eq!(rep.unsupported.len(), 1);
+        assert_eq!(rep.plugin_actions.len(), 1);
 
         // Backup round trip
         let cfg = Config { scenes: scenes.clone(), ..Config::default() };

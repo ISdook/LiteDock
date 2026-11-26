@@ -1,7 +1,49 @@
 //! Turns device input into actions and handles scene/page navigation.
 
-use crate::model::{Action, AppState, Config, Page};
+use crate::model::{Action, AppState, Config, Page, PluginRef};
 use crate::protocol::Input;
+
+/// Stream Deck SDK coordinates for each slot (knobs use Stream Dock's positions).
+pub fn key_coords(index: usize) -> (u32, u32) {
+    ((index % 3) as u32, (index / 3) as u32)
+}
+pub fn knob_coords(index: usize) -> (u32, u32) {
+    [(3, 0), (3, 1), (4, 1)][index.min(2)]
+}
+
+/// Stable id of a key/knob on a page, used as the SDK "context".
+pub fn context_id(page_id: &str, knob: bool, index: usize) -> String {
+    format!("{page_id}:{}{index}", if knob { 'n' } else { 'k' })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginEventKind {
+    KeyDown,
+    KeyUp,
+    DialRotate(i32),
+    DialDown,
+    DialUp,
+}
+
+/// Something a plugin should hear about.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginEvent {
+    pub context: String,
+    pub action: PluginRef,
+    pub coords: (u32, u32),
+    /// "Keypad" or "Knob".
+    pub controller: &'static str,
+    pub kind: PluginEventKind,
+}
+
+/// A plugin action that is currently visible on the keyboard.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Instance {
+    pub context: String,
+    pub action: PluginRef,
+    pub coords: (u32, u32),
+    pub controller: &'static str,
+}
 
 pub struct Engine {
     pub cfg: Config,
@@ -17,6 +59,8 @@ pub struct Outcome {
     pub run: Option<Action>,
     /// Brightness change requested.
     pub brightness: Option<u8>,
+    /// Events for plugins.
+    pub plugin: Vec<PluginEvent>,
 }
 
 impl Engine {
@@ -73,7 +117,7 @@ impl Engine {
     pub fn perform(&mut self, action: &Action) -> Outcome {
         let mut out = Outcome::default();
         match action {
-            Action::None | Action::Unsupported { .. } => {}
+            Action::None | Action::Unsupported { .. } | Action::Plugin(_) => {}
             Action::NextPage => out.moved = self.step_page(1),
             Action::PrevPage => out.moved = self.step_page(-1),
             Action::NextScene => out.moved = self.step_scene(1),
@@ -93,26 +137,102 @@ impl Engine {
         out
     }
 
+    /// Plugin actions on the page that is showing.
+    pub fn instances(&self) -> Vec<Instance> {
+        let page = self.page();
+        let mut out = Vec::new();
+        for (i, k) in page.keys.iter().enumerate() {
+            if let Some(Action::Plugin(p)) = k.as_ref().map(|b| &b.action) {
+                out.push(Instance { context: context_id(&page.id, false, i), action: p.clone(), coords: key_coords(i), controller: "Keypad" });
+            }
+        }
+        for (i, k) in page.knobs.iter().enumerate() {
+            let Some(k) = k else { continue };
+            if let Some(p) = &k.plugin {
+                out.push(Instance { context: context_id(&page.id, true, i), action: p.clone(), coords: knob_coords(i), controller: "Knob" });
+            } else if let Action::Plugin(p) = &k.press {
+                out.push(Instance { context: context_id(&page.id, true, i), action: p.clone(), coords: knob_coords(i), controller: "Keypad" });
+            }
+        }
+        out
+    }
+
+    /// Find a plugin action anywhere in the config by context id.
+    pub fn plugin_at_mut(&mut self, context: &str) -> Option<&mut PluginRef> {
+        let (page_id, slot) = context.rsplit_once(':')?;
+        let knob = slot.starts_with('n');
+        let idx: usize = slot.get(1..)?.parse().ok()?;
+        let page = self.cfg.scenes.iter_mut().flat_map(|s| s.pages.iter_mut()).find(|p| p.id == page_id)?;
+        if knob {
+            let k = page.knobs.get_mut(idx)?.as_mut()?;
+            if k.plugin.is_some() {
+                return k.plugin.as_mut();
+            }
+            match &mut k.press {
+                Action::Plugin(p) => Some(p),
+                _ => None,
+            }
+        } else {
+            match &mut page.keys.get_mut(idx)?.as_mut()?.action {
+                Action::Plugin(p) => Some(p),
+                _ => None,
+            }
+        }
+    }
+
     pub fn handle_input(&mut self, input: Input) -> Outcome {
         let page = self.page();
-        let action = match input {
-            Input::Key { index, pressed: true } => {
-                page.keys.get(index).and_then(|k| k.as_ref()).map(|b| b.action.clone())
-            }
-            Input::KnobPress { knob, pressed: true } => {
-                page.knobs.get(knob).and_then(|k| k.as_ref()).map(|k| k.press.clone())
-            }
-            Input::KnobTurn { knob, dir } => page
-                .knobs
-                .get(knob)
-                .and_then(|k| k.as_ref())
-                .map(|k| if dir < 0 { k.left.clone() } else { k.right.clone() }),
-            _ => None,
+        let page_id = page.id.clone();
+        let ev = |knob: bool, i: usize, p: &PluginRef, controller: &'static str, kind| PluginEvent {
+            context: context_id(&page_id, knob, i),
+            action: p.clone(),
+            coords: if knob { knob_coords(i) } else { key_coords(i) },
+            controller,
+            kind,
         };
-        match action {
-            Some(a) => self.perform(&a),
-            None => Outcome::default(),
+        let mut out = Outcome::default();
+        match input {
+            Input::Key { index, pressed } => match page.keys.get(index).and_then(|k| k.as_ref()).map(|b| &b.action) {
+                Some(Action::Plugin(p)) => {
+                    let kind = if pressed { PluginEventKind::KeyDown } else { PluginEventKind::KeyUp };
+                    out.plugin.push(ev(false, index, p, "Keypad", kind));
+                }
+                Some(a) if pressed => {
+                    let a = a.clone();
+                    return self.perform(&a);
+                }
+                _ => {}
+            },
+            Input::KnobPress { knob, pressed } => {
+                let Some(k) = page.knobs.get(knob).and_then(|k| k.as_ref()) else { return out };
+                if let Some(p) = &k.plugin {
+                    let kind = if pressed { PluginEventKind::DialDown } else { PluginEventKind::DialUp };
+                    out.plugin.push(ev(true, knob, p, "Knob", kind));
+                } else if let Action::Plugin(p) = &k.press {
+                    let kind = if pressed { PluginEventKind::KeyDown } else { PluginEventKind::KeyUp };
+                    out.plugin.push(ev(true, knob, p, "Keypad", kind));
+                } else if pressed {
+                    let a = k.press.clone();
+                    return self.perform(&a);
+                }
+            }
+            Input::KnobTurn { knob, dir } => {
+                let Some(k) = page.knobs.get(knob).and_then(|k| k.as_ref()) else { return out };
+                if let Some(p) = &k.plugin {
+                    out.plugin.push(ev(true, knob, p, "Knob", PluginEventKind::DialRotate(dir as i32)));
+                } else {
+                    let a = if dir < 0 { k.left.clone() } else { k.right.clone() };
+                    if let Action::Plugin(p) = &a {
+                        // A keypad plugin action on a knob turn: a quick press.
+                        out.plugin.push(ev(true, knob, p, "Keypad", PluginEventKind::KeyDown));
+                        out.plugin.push(ev(true, knob, p, "Keypad", PluginEventKind::KeyUp));
+                    } else {
+                        return self.perform(&a);
+                    }
+                }
+            }
         }
+        out
     }
 }
 
@@ -145,6 +265,29 @@ mod tests {
         // volume knob produces an OS action
         let o = e.handle_input(Input::KnobTurn { knob: 1, dir: 1 });
         assert_eq!(o.run, Some(Action::Media { key: MediaKey::VolumeUp }));
+        // plugin key: down + up reach the plugin, nothing runs locally
+        let pr = PluginRef { uuid: "x.y.mute".into(), ..Default::default() };
+        let pid = e.page().id.clone();
+        let si = e.scene_index();
+        let pg = e.state.page;
+        e.cfg.scenes[si].pages[pg].keys[2] = Some(Button { action: Action::Plugin(pr.clone()), ..Default::default() });
+        let o = e.handle_input(Input::Key { index: 2, pressed: true });
+        assert!(o.run.is_none());
+        assert_eq!(o.plugin[0].kind, PluginEventKind::KeyDown);
+        assert_eq!(o.plugin[0].context, format!("{pid}:k2"));
+        assert_eq!(o.plugin[0].coords, (2, 0));
+        let o = e.handle_input(Input::Key { index: 2, pressed: false });
+        assert_eq!(o.plugin[0].kind, PluginEventKind::KeyUp);
+        assert_eq!(e.instances().len(), 1);
+        e.plugin_at_mut(&format!("{pid}:k2")).unwrap().state = 1;
+        assert!(matches!(&e.page().keys[2].as_ref().unwrap().action, Action::Plugin(p) if p.state == 1));
+        // dial plugin on knob 1
+        e.cfg.scenes[si].pages[pg].knobs[1].as_mut().unwrap().plugin = Some(pr);
+        let o = e.handle_input(Input::KnobTurn { knob: 1, dir: -1 });
+        assert_eq!(o.plugin[0].kind, PluginEventKind::DialRotate(-1));
+        assert_eq!(o.plugin[0].coords, (3, 1));
+        assert!(o.run.is_none());
+        e.cfg.scenes[si].pages[pg].knobs[1].as_mut().unwrap().plugin = None;
         // state survives a restart
         let saved = serde_json::to_string(&e.state).unwrap();
         let e2 = Engine::new(e.cfg.clone(), serde_json::from_str(&saved).unwrap());

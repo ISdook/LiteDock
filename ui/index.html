@@ -18,6 +18,7 @@
     <div id="device-pill" class="pill off"><span class="dot"></span><span id="device-text">Keyboard not found</span></div>
     <div class="spacer"></div>
     <button id="btn-import" class="ghost">Import from Stream Dock</button>
+    <button id="btn-plugins" class="ghost">Plugins</button>
     <button id="btn-check-update" class="ghost">Check for updates</button>
     <button id="btn-settings" class="icon" title="Settings">⚙</button>
   </header>
@@ -29,25 +30,40 @@
         <button id="add-scene" class="icon small" title="Add scene">＋</button>
       </div>
       <ul id="scene-list" class="scene-list"></ul>
-      <p class="hint">Turn knob 1 on the keyboard to switch scenes, knob 3 to switch pages (default setup).</p>
+      <p class="hint">Knob 1 switches scenes and knob 3 switches pages (default setup). Double-click a scene to rename it.</p>
     </aside>
 
-    <section class="center">
-      <div class="pages">
-        <div id="page-tabs" class="tabs"></div>
-        <button id="add-page" class="icon small" title="Add page">＋</button>
-        <div class="spacer"></div>
-        <span class="live">● Showing on keyboard</span>
+    <section class="workspace">
+      <div class="stage">
+        <div class="pages">
+          <div id="page-tabs" class="tabs"></div>
+          <button id="add-page" class="icon small" title="Add page">＋</button>
+          <div class="spacer"></div>
+          <span class="live">● Showing on keyboard</span>
+        </div>
+        <div class="deck-wrap">
+          <div class="deck">
+            <div id="keys" class="keys"></div>
+            <div id="knobs" class="knobs"></div>
+          </div>
+        </div>
+        <p class="hint center-hint">Drag actions from the right onto a key or knob · drag apps or files from your desktop onto a key · drag keys to swap them</p>
       </div>
-
-      <div class="deck">
-        <div id="keys" class="keys"></div>
-        <div id="knobs" class="knobs"></div>
-      </div>
-      <p class="hint center-hint">Click a key or knob to edit it. Drag keys to swap them. Changes are saved automatically.</p>
+      <section id="inspector" class="inspector"></section>
     </section>
 
-    <aside id="inspector" class="inspector"></aside>
+    <aside class="library">
+      <input id="lib-search" class="search" placeholder="Search actions" />
+      <div class="seg" id="lib-tabs">
+        <button data-tab="key" class="on">Key</button>
+        <button data-tab="knob">Knob</button>
+      </div>
+      <div id="lib-groups" class="lib-groups"></div>
+      <div class="lib-foot">
+        <button id="lib-install" class="small">Install plugin…</button>
+        <button id="lib-more" class="small ghost">Get more plugins</button>
+      </div>
+    </aside>
   </main>
 
   <!-- Settings -->
@@ -66,11 +82,27 @@
     <div class="dlg-foot"><button id="btn-github" class="link">GitHub page</button><div class="spacer"></div><button class="primary" data-close>Done</button></div>
   </dialog>
 
+  <!-- Plugins -->
+  <dialog id="plugins-dlg" class="wide">
+    <h2>Plugins</h2>
+    <p class="muted">LiteDock runs Stream Dock and Stream Deck plugins. A plugin only starts when one of its actions is on your keyboard, so unused plugins cost nothing.</p>
+    <div class="row buttons">
+      <button id="pl-install">Install from file…</button>
+      <button id="pl-install-folder">Install from folder…</button>
+      <button id="pl-copy" class="ghost">Copy Stream Dock's plugins into LiteDock</button>
+      <button id="pl-folder" class="ghost">Open plugins folder</button>
+    </div>
+    <div id="pl-node" class="note hidden"></div>
+    <ul id="pl-list" class="pl-list"></ul>
+    <p class="muted small-text">Find more: <button class="link" data-url="https://space.key123.vip/">Mirabox Space (Stream Dock store)</button> · <button class="link" data-url="https://marketplace.elgato.com/stream-deck/plugins">Elgato Marketplace</button>. Download a plugin file there, then use “Install from file…”.</p>
+    <div class="dlg-foot"><div class="spacer"></div><button class="primary" data-close>Done</button></div>
+  </dialog>
+
   <!-- Import -->
   <dialog id="import-dlg">
     <h2>Import from Stream Dock</h2>
     <div id="import-form">
-      <p class="muted">Brings your scenes, pages, key images, hotkeys, apps, websites and knob setup over from the Mirabox Stream Dock app.</p>
+      <p class="muted">Brings your scenes, pages, key images, hotkeys, apps, websites, knob setup and plugin keys over from the Mirabox Stream Dock app.</p>
       <label class="row check"><input type="radio" name="src" value="auto" checked /> Stream Dock on this PC <span id="sd-found" class="muted"></span></label>
       <label class="row check"><input type="radio" name="src" value="archive" /> From an exported / backup file (.zip, .streamDockProfile)…</label>
       <label class="row check"><input type="radio" name="src" value="folder" /> From a copied StreamDock folder…</label>
@@ -83,7 +115,10 @@
     <div class="dlg-foot"><div class="spacer"></div><button data-close>Close</button><button id="btn-do-import" class="primary">Import</button></div>
   </dialog>
 
+  <div id="drag-ghost" class="drag-ghost hidden"></div>
   <div id="toast" class="toast hidden"></div>
+  <script src="icons.js"></script>
+  <script src="library.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

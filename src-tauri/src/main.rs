@@ -2,6 +2,7 @@
 
 mod device;
 mod os;
+mod plugins;
 mod updater;
 
 use base64::Engine as _;
@@ -10,9 +11,11 @@ use litedock_core::engine::Engine;
 use litedock_core::importer::{self, ImportReport};
 use litedock_core::model::*;
 use litedock_core::protocol::Input;
-use litedock_core::render::{self, FontArc, Rendered};
+use litedock_core::render::{self, FontArc, Overlay, Rendered};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
@@ -26,6 +29,15 @@ struct Paths {
     config: PathBuf,
     state: PathBuf,
     images: PathBuf,
+    plugins: PathBuf,
+}
+
+fn plugin_dirs(p: &Paths) -> Vec<(PathBuf, &'static str)> {
+    let mut v = vec![(p.plugins.clone(), "litedock")];
+    if let Some(sd) = importer::default_streamdock_dir() {
+        v.push((sd.join("plugins"), "streamdock"));
+    }
+    v
 }
 
 struct Shared {
@@ -37,41 +49,64 @@ struct Shared {
     cache: Mutex<HashMap<String, Arc<Rendered>>>,
     previews: Mutex<HashMap<String, String>>,
     update: Mutex<Option<updater::UpdateInfo>>,
+    host: OnceLock<Arc<plugins::Host>>,
 }
 
 type S<'a> = State<'a, Arc<Shared>>;
 
 impl Shared {
-    fn rendered(&self, b: &Button, animate: bool) -> Arc<Rendered> {
-        let key = format!("{animate}|{}", serde_json::to_string(b).unwrap_or_default());
+    fn host(&self) -> &Arc<plugins::Host> {
+        self.host.get().expect("plugin host")
+    }
+
+    fn overlay(&self, context: &str) -> Option<Overlay> {
+        self.host.get()?.overlays.lock().unwrap().get(context).cloned()
+    }
+
+    fn rendered(&self, b: &Button, animate: bool, ov: Option<&Overlay>) -> Arc<Rendered> {
+        let ver = ov.map(|o| o.version).unwrap_or(0);
+        let key = format!("{animate}|{ver}|{}", serde_json::to_string(b).unwrap_or_default());
         if let Some(r) = self.cache.lock().unwrap().get(&key) {
             return r.clone();
         }
-        let r = Arc::new(render::render_button(b, &self.paths.images, self.font.as_ref(), animate));
+        let r = Arc::new(render::render_button_with(b, &self.paths.images, self.font.as_ref(), animate, ov));
         let mut c = self.cache.lock().unwrap();
-        if c.len() > 96 {
+        if c.len() > 128 {
             c.clear();
         }
         c.insert(key, r.clone());
         r
     }
 
-    /// Send the current page to the keyboard.
+    /// Send the current page to the keyboard (and tell plugins what is showing).
     fn push_page(&self) {
-        let (page, animate) = {
+        let (page, animate, instances) = {
             let e = self.engine.lock().unwrap();
-            (e.page().clone(), e.cfg.settings.animations)
+            (e.page().clone(), e.cfg.settings.animations, e.instances())
         };
-        let keys = page.keys.iter().map(|k| k.as_ref().map(|b| self.rendered(b, animate))).collect();
+        if let Some(h) = self.host.get() {
+            h.set_visible(instances);
+        }
+        let keys = page
+            .keys
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                k.as_ref().map(|b| {
+                    let ov = self.overlay(&litedock_core::engine::context_id(&page.id, false, i));
+                    self.rendered(b, animate, ov.as_ref())
+                })
+            })
+            .collect();
         let _ = self.dev.send(DevCmd::Show(keys));
     }
 
-    fn preview(&self, b: &Button) -> String {
-        let key = serde_json::to_string(b).unwrap_or_default();
+    fn preview(&self, b: &Button, ov: Option<&Overlay>) -> String {
+        let key = format!("{}|{}", ov.map(|o| o.version).unwrap_or(0), serde_json::to_string(b).unwrap_or_default());
         if let Some(p) = self.previews.lock().unwrap().get(&key) {
             return p.clone();
         }
-        let png = render::preview_png(b, &self.paths.images, self.font.as_ref(), 128);
+        let png = render::preview_png_with(b, &self.paths.images, self.font.as_ref(), 128, ov);
         let url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png));
         let mut c = self.previews.lock().unwrap();
         if c.len() > 300 {
@@ -79,6 +114,29 @@ impl Shared {
         }
         c.insert(key, url.clone());
         url
+    }
+
+    fn used_plugin_actions(&self) -> HashSet<String> {
+        let e = self.engine.lock().unwrap();
+        let mut out = HashSet::new();
+        for p in e.cfg.scenes.iter().flat_map(|s| s.pages.iter()) {
+            for b in p.keys.iter().flatten() {
+                if let Action::Plugin(pr) = &b.action {
+                    out.insert(pr.uuid.clone());
+                }
+            }
+            for k in p.knobs.iter().flatten() {
+                for a in [&k.left, &k.right, &k.press] {
+                    if let Action::Plugin(pr) = a {
+                        out.insert(pr.uuid.clone());
+                    }
+                }
+                if let Some(pr) = &k.plugin {
+                    out.insert(pr.uuid.clone());
+                }
+            }
+        }
+        out
     }
 
     fn save_state(&self) {
@@ -117,8 +175,8 @@ fn show_window(app: &AppHandle) {
     }
     let _ = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("LiteDock")
-        .inner_size(1180.0, 740.0)
-        .min_inner_size(920.0, 620.0)
+        .inner_size(1360.0, 860.0)
+        .min_inner_size(1080.0, 680.0)
         .build();
 }
 
@@ -126,6 +184,9 @@ fn quit(app: &AppHandle) {
     let s = shared(app);
     s.save_state();
     let _ = s.dev.send(DevCmd::Quit);
+    if let Some(h) = s.host.get() {
+        h.stop_all();
+    }
     std::thread::sleep(Duration::from_millis(300));
     app.exit(0);
 }
@@ -172,14 +233,25 @@ fn previews(s: S, scene_id: String, page: usize) -> Vec<Option<String>> {
             .cloned()
     };
     match page {
-        Some(p) => p.keys.iter().map(|k| k.as_ref().map(|b| s.preview(b))).collect(),
+        Some(p) => p
+            .keys
+            .iter()
+            .enumerate()
+            .map(|(i, k)| {
+                k.as_ref().map(|b| {
+                    let ov = s.overlay(&litedock_core::engine::context_id(&p.id, false, i));
+                    s.preview(b, ov.as_ref())
+                })
+            })
+            .collect(),
         None => vec![],
     }
 }
 
 #[tauri::command(async)]
-fn preview_button(s: S, button: Button) -> String {
-    s.preview(&button)
+fn preview_button(s: S, button: Button, context: Option<String>) -> String {
+    let ov = context.and_then(|c| s.overlay(&c));
+    s.preview(&button, ov.as_ref())
 }
 
 fn apply_settings(s: &Shared, before: &Settings, after: &Settings) {
@@ -207,6 +279,8 @@ fn save_config(s: S, config: Config) -> AppState {
     s.save_state();
     apply_settings(&s, &before, &after);
     s.push_page();
+    let used = s.used_plugin_actions();
+    s.host().stop_unused(&used);
     state
 }
 
@@ -226,6 +300,153 @@ fn test_action(app: AppHandle, s: S, action: Action) {
     if let Some(a) = out.run {
         std::thread::spawn(move || os::run(&a));
     }
+}
+
+// ---------------------------------------------------------------- plugins
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PluginList {
+    plugins: Vec<plugins::Plugin>,
+    has_node: bool,
+    streamdock_plugins: bool,
+}
+
+#[tauri::command(async)]
+fn list_plugins(s: S) -> PluginList {
+    PluginList {
+        plugins: s.host().list().iter().map(|p| (**p).clone()).collect(),
+        has_node: s.host().has_node(),
+        streamdock_plugins: importer::default_streamdock_dir().map(|d| d.join("plugins").is_dir()).unwrap_or(false),
+    }
+}
+
+/// URL of the plugin's settings page for this key/knob (None = no settings page).
+#[tauri::command(async)]
+fn inspector_url(s: S, context: String) -> Option<String> {
+    s.host().inspector_url(&context)
+}
+
+/// Default settings + whether the plugin can start, used when an action is added.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ActionDefaults {
+    settings: serde_json::Value,
+    dial: bool,
+}
+
+#[tauri::command(async)]
+fn plugin_action_defaults(s: S, uuid: String) -> Option<ActionDefaults> {
+    s.host().find_action(&uuid).map(|(_, a)| ActionDefaults { settings: a.default_settings.clone(), dial: a.is_dial() })
+}
+
+fn reload_plugins(s: &Shared) {
+    s.host().reload(&plugin_dirs(&s.paths));
+    s.cache.lock().unwrap().clear();
+    s.push_page();
+}
+
+#[tauri::command(async)]
+fn install_plugin(app: AppHandle, s: S, folder: bool) -> Result<Option<String>, String> {
+    let picked = if folder {
+        app.dialog().file().set_title("Select a plugin folder (*.sdPlugin)").blocking_pick_folder()
+    } else {
+        app.dialog()
+            .file()
+            .set_title("Select a plugin package")
+            .add_filter("Stream Deck / Stream Dock plugin", &["streamDeckPlugin", "streamdeckplugin", "zip", "sdPlugin"])
+            .add_filter("All files", &["*"])
+            .blocking_pick_file()
+    };
+    let Some(f) = picked else { return Ok(None) };
+    let name = plugins::install(&f.into_path().map_err(|e| e.to_string())?, &s.paths.plugins)?;
+    reload_plugins(&s);
+    Ok(Some(name))
+}
+
+/// Copy every plugin from Stream Dock's folder into LiteDock (so they survive uninstalling Stream Dock).
+#[tauri::command(async)]
+fn copy_streamdock_plugins(s: S) -> Result<usize, String> {
+    let src = importer::default_streamdock_dir().map(|d| d.join("plugins")).ok_or("Stream Dock plugins folder not found")?;
+    let mut n = 0;
+    for e in std::fs::read_dir(&src).map_err(|e| e.to_string())?.flatten() {
+        let p = e.path();
+        if p.is_dir() && p.to_string_lossy().ends_with(".sdPlugin") && !s.paths.plugins.join(e.file_name()).exists() {
+            if plugins::install(&p, &s.paths.plugins).is_ok() {
+                n += 1;
+            }
+        }
+    }
+    reload_plugins(&s);
+    Ok(n)
+}
+
+#[tauri::command(async)]
+fn remove_plugin(s: S, uuid: String) -> Result<(), String> {
+    let p = s.host().plugin(&uuid).ok_or("Plugin not found")?;
+    if p.source != "litedock" {
+        return Err("This plugin lives in Stream Dock's folder; remove it there.".into());
+    }
+    s.host().stop_all();
+    std::fs::remove_dir_all(&p.dir).map_err(|e| e.to_string())?;
+    reload_plugins(&s);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn get_node(s: S) -> Result<(), String> {
+    plugins::download_node(&s.paths.data.join("runtime"))?;
+    s.push_page();
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn open_plugins_folder(s: S) {
+    let _ = std::fs::create_dir_all(&s.paths.plugins);
+    os::run(&Action::Open { path: s.paths.plugins.display().to_string(), args: String::new() });
+}
+
+/// Save an icon made in the editor (PNG data URL) into the images folder.
+#[tauri::command(async)]
+fn save_icon(s: S, data_url: String) -> Result<String, String> {
+    let img = plugins::decode_image(&data_url).ok_or("Bad image")?;
+    let name = format!("{}.png", new_id());
+    std::fs::create_dir_all(&s.paths.images).map_err(|e| e.to_string())?;
+    img.save(s.paths.images.join(&name)).map_err(|e| e.to_string())?;
+    Ok(name)
+}
+
+/// Copy a plugin's file (e.g. an action icon) into the images folder.
+#[tauri::command(async)]
+fn plugin_icon(s: S, uuid: String) -> Option<String> {
+    let (_, a) = s.host().find_action(&uuid)?;
+    let p = a.states.first().and_then(|st| st.image.clone()).or(a.icon)?;
+    if p.extension().map(|e| e.eq_ignore_ascii_case("svg")).unwrap_or(false) {
+        let img = plugins::render_svg(&std::fs::read(&p).ok()?, 144)?;
+        let name = format!("{}.png", new_id());
+        img.save(s.paths.images.join(&name)).ok()?;
+        return Some(name);
+    }
+    render::import_image(&p, &s.paths.images).ok()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DropResult {
+    title: String,
+    action: Action,
+    image: Option<String>,
+}
+
+/// Something was dragged from Explorer onto a key.
+#[tauri::command(async)]
+fn drop_path(s: S, path: String) -> DropResult {
+    let e = os::drop_entry(&path);
+    let image = e.icon.and_then(|img| {
+        let name = format!("{}.png", new_id());
+        img.save(s.paths.images.join(&name)).ok().map(|_| name)
+    });
+    DropResult { title: e.title, action: e.action, image }
 }
 
 #[tauri::command(async)]
@@ -429,6 +650,101 @@ fn auto_update_loop(app: AppHandle) {
     }
 }
 
+/// Bridges the plugin host to the app.
+struct AppHost {
+    app: AppHandle,
+    /// A redraw is already scheduled.
+    pending: Arc<AtomicBool>,
+    log: PathBuf,
+}
+
+impl plugins::HostApp for AppHost {
+    fn refresh(&self) {
+        // Coalesce bursts of setImage/setTitle into one redraw.
+        if self.pending.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let app = self.app.clone();
+        let pending = self.pending.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(40));
+            pending.store(false, Ordering::Release);
+            if let Some(s) = app.try_state::<Arc<Shared>>() {
+                s.push_page();
+            }
+            let _ = app.emit("plugin-refresh", ());
+        });
+    }
+
+    fn update_action(&self, context: &str, f: &dyn Fn(&mut PluginRef)) {
+        let s = shared(&self.app);
+        let changed = {
+            let mut e = s.engine.lock().unwrap();
+            match e.plugin_at_mut(context) {
+                Some(pr) => {
+                    f(pr);
+                    true
+                }
+                None => false,
+            }
+        };
+        if changed {
+            s.save_config();
+            let cfg = s.engine.lock().unwrap().cfg.clone();
+            let _ = self.app.emit("config", cfg);
+        }
+    }
+
+    fn settings_of(&self, context: &str) -> Option<PluginRef> {
+        let s = shared(&self.app);
+        let mut e = s.engine.lock().unwrap();
+        e.plugin_at_mut(context).map(|p| p.clone())
+    }
+
+    fn open_url(&self, url: &str) {
+        if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("discord:") || url.starts_with("spotify:") {
+            os::open_url(url);
+        }
+    }
+
+    fn start_html(&self, plugin: &plugins::Plugin, url: String) {
+        let label = html_label(&plugin.uuid);
+        if self.app.get_webview_window(&label).is_some() {
+            return;
+        }
+        if let Ok(u) = url.parse() {
+            let _ = WebviewWindowBuilder::new(&self.app, label, WebviewUrl::CustomProtocol(u))
+                .title(format!("LiteDock plugin – {}", plugin.name))
+                .visible(false)
+                .skip_taskbar(true)
+                .build();
+        }
+    }
+
+    fn stop_html(&self, plugin_uuid: &str) {
+        if let Some(w) = self.app.get_webview_window(&html_label(plugin_uuid)) {
+            let _ = w.destroy();
+        }
+    }
+
+    fn log(&self, msg: &str) {
+        if let Ok(meta) = std::fs::metadata(&self.log) {
+            if meta.len() > 512 * 1024 {
+                let _ = std::fs::remove_file(&self.log);
+            }
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&self.log) {
+            use std::io::Write;
+            let _ = writeln!(f, "{msg}");
+        }
+    }
+}
+
+fn html_label(uuid: &str) -> String {
+    let clean: String = uuid.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    format!("plg-{clean}")
+}
+
 fn main() {
     let hidden = std::env::args().any(|a| a == "--hidden");
 
@@ -450,14 +766,37 @@ fn main() {
             check_update,
             install_update,
             open_url,
-            open_data_folder
+            open_data_folder,
+            list_plugins,
+            inspector_url,
+            plugin_action_defaults,
+            install_plugin,
+            copy_streamdock_plugins,
+            remove_plugin,
+            get_node,
+            open_plugins_folder,
+            save_icon,
+            plugin_icon,
+            drop_path
         ])
+        .register_uri_scheme_protocol("plugin", |ctx, req| {
+            let app = ctx.app_handle();
+            let file = app.try_state::<Arc<Shared>>().and_then(|s| s.host.get().and_then(|h| h.file_for_url_path(req.uri().path())));
+            match file {
+                Some(f) => {
+                    let (body, mime) = plugins::serve_file(&f);
+                    tauri::http::Response::builder().header("Content-Type", mime).header("Access-Control-Allow-Origin", "*").body(body).unwrap()
+                }
+                None => tauri::http::Response::builder().status(404).body(Vec::new()).unwrap(),
+            }
+        })
         .setup(move |app| {
             let data = data_dir();
             let paths = Paths {
                 config: data.join("config.json"),
                 state: data.join("state.json"),
                 images: data.join("images"),
+                plugins: data.join("plugins"),
                 data,
             };
             let _ = std::fs::create_dir_all(&paths.images);
@@ -483,11 +822,22 @@ fn main() {
                 cache: Mutex::new(HashMap::new()),
                 previews: Mutex::new(HashMap::new()),
                 update: Mutex::new(None),
+                host: OnceLock::new(),
             });
             if first_run {
                 sh.save_config();
             }
             app.manage(sh.clone());
+            let host = plugins::Host::new(
+                Arc::new(AppHost { app: app.handle().clone(), pending: Arc::new(AtomicBool::new(false)), log: sh.paths.data.join("plugins.log") }),
+                plugin_dirs(&sh.paths),
+                &sh.paths.data,
+            );
+            let _ = sh.host.set(host.clone());
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(5));
+                host.monitor_tick();
+            });
             os::set_autostart(settings.start_with_windows);
 
             let _ = tx.send(DevCmd::Brightness(settings.brightness));
@@ -509,6 +859,9 @@ fn main() {
                 }
                 if let Some(a) = out.run {
                     std::thread::spawn(move || os::run(&a));
+                }
+                for ev in &out.plugin {
+                    s.host().input(ev);
                 }
             });
             let h = app.handle().clone();
