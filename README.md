@@ -27,18 +27,35 @@ The installed version starts with Windows (in the tray) by default — you can c
 
 ## Using it
 
-- Click a scene on the left, a page tab on top, then click a key or knob to edit it. Everything saves automatically.
-- Drag keys onto each other to swap them.
+The editor is laid out like Stream Dock: scenes on the left, the keyboard in the middle, the selected key's settings underneath, and the action library on the right.
+
+- **Drag actions** from the library (Key / Knob tabs, with search) onto a key or knob, or click an action to put it on the selected key.
+- **Drag apps, shortcuts, files or browser links** from your desktop or Explorer onto a key — LiteDock uses the app's own icon.
+- **Drag keys onto each other** to swap them.
+- Everything saves automatically.
 - Default knobs (same as Stream Dock): **knob 1** switches scenes, **knob 2** is volume (press = mute), **knob 3** switches pages.
 - Pressing a physical key/knob flashes it in the editor, so you always know which is which.
 
 ### Actions
 
-Hotkey (including sequences), open app/file/shortcut, open website, type text, media & volume keys, run a command, next/previous/go-to page, next/previous/go-to scene, key brightness.
+- **Built in:** hotkey (including sequences), open app/file/shortcut, open website, type text, media & volume keys, run a command, next/previous/go-to page, next/previous/go-to scene, key brightness.
+- **Knob presets:** volume, scenes, pages, tracks, brightness, zoom, undo/redo, scrolling, browser tabs, or your own left/right/press actions.
+- **Shortcut packs:** Word, Excel, PowerPoint, Photoshop, Premiere Pro, Illustrator, After Effects.
 
-### What isn't imported
+### Plugins (Stream Dock & Stream Deck)
 
-Stream Dock **plugins** (weather, OBS, Spotify, etc.) and the K1 Pro's **keyboard-RGB keys** (LED mode/speed/brightness, Win/Mac switch) can't run in LiteDock. They are imported with their image and marked ⚠ so you can replace them. The keyboard's own Fn shortcuts for RGB still work.
+LiteDock runs plugins made for Mirabox **Stream Dock** and Elgato **Stream Deck** (same SDK): Discord (mute, deafen, screen share, camera, channels…), OBS, Spotify, Twitch, Premiere, Soundpad, webcam control and so on.
+
+- Plugins you installed in Stream Dock are picked up automatically from its folder. **Plugins → Copy Stream Dock's plugins into LiteDock** keeps them even if you uninstall Stream Dock.
+- **Install from file…** takes `.streamDeckPlugin` / `.sdPlugin` / `.zip` packages, e.g. downloaded from the [Mirabox Space](https://space.key123.vip/) or [Elgato Marketplace](https://marketplace.elgato.com/stream-deck/plugins).
+- A plugin only starts when one of its actions is on your keyboard, and stops when you remove it — unused plugins cost no CPU.
+- Plugin settings pages open in the panel under the keyboard, just like in Stream Dock.
+- Plugins written in Node.js use Stream Dock's bundled Node if it's installed; otherwise LiteDock offers a one-click download of the official Node.js runtime.
+- Imported Stream Dock keys that use a plugin keep working with their settings.
+
+### What isn't supported
+
+The K1 Pro's **keyboard-RGB keys** (LED mode/speed/brightness, Win/Mac switch) are built into Stream Dock, not plugins, and their commands aren't documented. They're marked ⚠; the keyboard's own Fn shortcuts for RGB still work.
 
 ## Backups
 
@@ -71,7 +88,7 @@ cargo test -p litedock-core
 Layout:
 
 - `core/` – platform-independent logic: K1 Pro HID protocol, config model, scene/page engine, Stream Dock importer, key image rendering (all unit-tested).
-- `src-tauri/` – the Windows app: HID connection thread, Windows actions (SendInput/ShellExecute), tray, updater.
+- `src-tauri/` – the Windows app: HID connection thread, plugin host (Stream Deck SDK WebSocket protocol), Windows actions (SendInput/ShellExecute), tray, updater.
 - `ui/` – the editor (plain HTML/CSS/JS, no framework).
 
 ## Credits

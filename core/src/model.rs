@@ -44,6 +44,24 @@ pub enum MediaKey {
     Mute,
 }
 
+/// An action provided by a Stream Deck / Stream Dock compatible plugin.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginRef {
+    /// Action UUID from the plugin manifest (e.g. `com.hotspot.streamdock.discord.mute`).
+    pub uuid: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "empty_object")]
+    pub settings: serde_json::Value,
+    #[serde(default)]
+    pub state: u32,
+}
+
+fn empty_object() -> serde_json::Value {
+    serde_json::Value::Object(Default::default())
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Action {
@@ -83,7 +101,9 @@ pub enum Action {
     Brightness {
         delta: i32,
     },
-    /// Imported Stream Dock action we can't run (plugins etc.). Kept so the user sees it.
+    /// Plugin action (Stream Deck / Stream Dock SDK).
+    Plugin(PluginRef),
+    /// Old LiteDock (<0.2) placeholder for plugin actions; migrated to `Plugin` on load.
     Unsupported {
         uuid: String,
         name: String,
@@ -150,6 +170,9 @@ pub struct Knob {
     pub right: Action,
     #[serde(default)]
     pub press: Action,
+    /// A plugin dial action (gets dialRotate / dialDown / dialUp). Overrides left/right/press.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<PluginRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -231,14 +254,15 @@ fn one() -> u32 {
 /// Knobs the K1 Pro ships with: scenes / volume / pages.
 pub fn default_knobs() -> Vec<Option<Knob>> {
     vec![
-        Some(Knob { title: "Scenes".into(), left: Action::PrevScene, right: Action::NextScene, press: Action::None }),
+        Some(Knob { title: "Scenes".into(), left: Action::PrevScene, right: Action::NextScene, ..Default::default() }),
         Some(Knob {
             title: "Volume".into(),
             left: Action::Media { key: MediaKey::VolumeDown },
             right: Action::Media { key: MediaKey::VolumeUp },
             press: Action::Media { key: MediaKey::Mute },
+            plugin: None,
         }),
-        Some(Knob { title: "Pages".into(), left: Action::PrevPage, right: Action::NextPage, press: Action::None }),
+        Some(Knob { title: "Pages".into(), left: Action::PrevPage, right: Action::NextPage, ..Default::default() }),
     ]
 }
 
@@ -268,6 +292,20 @@ impl Config {
             }
             for p in &mut s.pages {
                 p.normalize();
+                // Migrate pre-0.2 plugin placeholders.
+                let fix = |a: &mut Action| {
+                    if let Action::Unsupported { uuid, name } = a {
+                        *a = Action::Plugin(PluginRef { uuid: uuid.clone(), name: name.clone(), settings: empty_object(), state: 0 });
+                    }
+                };
+                for b in p.keys.iter_mut().flatten() {
+                    fix(&mut b.action);
+                }
+                for k in p.knobs.iter_mut().flatten() {
+                    fix(&mut k.left);
+                    fix(&mut k.right);
+                    fix(&mut k.press);
+                }
             }
         }
     }

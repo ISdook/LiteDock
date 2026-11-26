@@ -1,6 +1,7 @@
 "use strict";
-const { invoke } = window.__TAURI__.core;
-const { listen } = window.__TAURI__.event;
+const T = window.__TAURI__;
+const { invoke } = T.core;
+const { listen } = T.event;
 
 const $ = (s) => document.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -18,10 +19,18 @@ const h = (tag, attrs = {}, ...kids) => {
 
 let cfg = null; // Config
 let st = null; // { sceneId, page }
-let sel = { kind: "key", index: 0 }; // selection in the editor
+let sel = { kind: "key", index: 0 };
 let previews = [];
+let plugins = { plugins: [], hasNode: true, streamdockPlugins: false };
 let updateInfo = null;
 let version = "";
+let libTab = "key";
+let libSearch = "";
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const collapsed = new Set(store.get("collapsed", ["word", "excel", "powerpoint", "photoshop", "premiere", "illustrator", "aftereffects"]));
 
 // ------------------------------------------------------------ helpers
 function toast(msg, err = false) {
@@ -42,20 +51,31 @@ async function call(cmd, args) {
 const scene = () => cfg.scenes.find((s) => s.id === st.sceneId) || cfg.scenes[0];
 const page = () => scene().pages[Math.min(st.page, scene().pages.length - 1)];
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-const defaultKnobs = () => [
-  { title: "Scenes", left: { type: "prevScene" }, right: { type: "nextScene" }, press: { type: "none" } },
-  { title: "Volume", left: { type: "media", key: "volumeDown" }, right: { type: "media", key: "volumeUp" }, press: { type: "media", key: "mute" } },
-  { title: "Pages", left: { type: "prevPage" }, right: { type: "nextPage" }, press: { type: "none" } },
-];
+const contextOf = (kind, i) => `${page().id}:${kind === "knob" ? "n" : "k"}${i}`;
 const newButton = () => ({ title: "", titleColor: "#ffffff", titlePos: "bottom", image: null, imageFit: "fit", bgColor: "#000000", action: { type: "none" } });
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const defaultKnob = (j) => ({ ...KNOB_PRESETS[j].knob(), plugin: null });
+
+function findPluginAction(uuid) {
+  for (const p of plugins.plugins) for (const a of p.actions) if (a.uuid === uuid) return { plugin: p, action: a };
+  return null;
+}
 
 let saveTimer = null;
 function save(refresh = true) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
+    saveTimer = null;
     st = { ...st, ...(await call("save_config", { config: cfg })) };
     if (refresh) await loadPreviews();
   }, 250);
+}
+async function flushSave() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    st = { ...st, ...(await call("save_config", { config: cfg })) };
+  }
 }
 
 // ------------------------------------------------------------ key names
@@ -88,20 +108,9 @@ function comboText(c) {
 }
 
 const ACTIONS = [
-  ["none", "Nothing"],
-  ["hotkey", "Hotkey / shortcut"],
-  ["open", "Open app / file"],
-  ["website", "Open website"],
-  ["text", "Type text"],
-  ["media", "Media / volume"],
-  ["command", "Run command"],
-  ["nextPage", "Next page"],
-  ["prevPage", "Previous page"],
-  ["goToPage", "Go to page…"],
-  ["nextScene", "Next scene"],
-  ["prevScene", "Previous scene"],
-  ["goToScene", "Go to scene…"],
-  ["brightness", "Key brightness"],
+  ["none", "Nothing"], ["hotkey", "Hotkey / shortcut"], ["open", "Open app / file"], ["website", "Open website"], ["text", "Type text"],
+  ["media", "Media / volume"], ["command", "Run command"], ["nextPage", "Next page"], ["prevPage", "Previous page"], ["goToPage", "Go to page…"],
+  ["nextScene", "Next scene"], ["prevScene", "Previous scene"], ["goToScene", "Switch to scene…"], ["brightness", "Key brightness"],
 ];
 const MEDIA = [["playPause", "Play / Pause"], ["next", "Next track"], ["prev", "Previous track"], ["stop", "Stop"], ["volumeUp", "Volume up"], ["volumeDown", "Volume down"], ["mute", "Mute"]];
 
@@ -120,22 +129,22 @@ function defaultsFor(type) {
   }
 }
 
-function actionSummary(a) {
+function actionName(a) {
   if (!a) return "";
-  switch (a.type) {
-    case "hotkey": return a.combos.map(comboText).join(", ");
-    case "open": return a.path.split(/[\\/]/).pop();
-    case "website": return a.url.replace(/^https?:\/\//, "");
-    case "unsupported": return "⚠ " + (a.name || a.uuid);
-    default: return (ACTIONS.find((x) => x[0] === a.type) || [, ""])[1];
+  if (a.type === "plugin") {
+    const f = findPluginAction(a.uuid);
+    return f ? `${f.plugin.name}: ${f.action.name}` : a.name || a.uuid;
   }
+  if (a.type === "hotkey") return a.combos.map(comboText).join(", ");
+  if (a.type === "open") return (a.path || "").split(/[\\/]/).pop() || "Open app / file";
+  if (a.type === "website") return a.url.replace(/^https?:\/\//, "");
+  return (ACTIONS.find((x) => x[0] === a.type) || [, ""])[1];
 }
 
-// ------------------------------------------------------------ action editor
+// ------------------------------------------------------------ built-in action editor
 function actionEditor(action, onChange, label) {
   const box = h("div", { class: "box" }, label ? h("b", {}, label) : null);
   const typeSel = h("select", {}, ACTIONS.map(([v, n]) => h("option", { value: v, selected: action.type === v }, n)));
-  if (action.type === "unsupported") typeSel.prepend(h("option", { value: "unsupported", selected: true }, "Stream Dock plugin (not supported)"));
   typeSel.onchange = () => onChange(defaultsFor(typeSel.value), true);
   box.append(typeSel);
 
@@ -169,7 +178,7 @@ function actionEditor(action, onChange, label) {
       break;
     }
     case "open": {
-      const inp = h("input", { value: action.path, placeholder: "C:\\Path\\to\\program.exe" });
+      const inp = h("input", { value: action.path, placeholder: "C:\\Path\\to\\program.exe (or drag an app onto the key)" });
       inp.oninput = () => set("path", inp.value);
       const browse = h("button", { onclick: async () => { const p = await call("pick_path"); if (p) { inp.value = p; set("path", p); } } }, "Browse…");
       const args = h("input", { value: action.args || "", placeholder: "Arguments (optional)" });
@@ -219,14 +228,255 @@ function actionEditor(action, onChange, label) {
       box.append(s);
       break;
     }
-    case "unsupported":
-      box.append(h("p", { class: "warn" }, `“${action.name || action.uuid}” came from a Stream Dock plugin or device-only feature that LiteDock can't run. Pick another action to replace it.`));
-      break;
   }
-  if (!["none", "unsupported"].includes(action.type)) {
+  if (action.type !== "none") {
     box.append(h("button", { class: "small", onclick: () => call("test_action", { action }) }, "▶ Test"));
   }
   return box;
+}
+
+// ------------------------------------------------------------ plugin settings panel
+function pluginPanel(action, context) {
+  const box = h("div", { class: "plugin-panel" });
+  const found = findPluginAction(action.uuid);
+  if (!found) {
+    box.append(
+      h("p", { class: "warn" }, `This uses the plugin action “${action.name || action.uuid}”, but that plugin isn't installed.`),
+      h("div", { class: "inline" },
+        h("button", { class: "small", onclick: () => installPlugin(false) }, "Install plugin…"),
+        h("button", { class: "small ghost", onclick: () => $("#btn-plugins").click() }, "Manage plugins")));
+    return box;
+  }
+  if (found.plugin.needsNode && !plugins.hasNode) {
+    const btn = h("button", { class: "primary small" }, "Get Node.js (≈30 MB)");
+    btn.onclick = async () => {
+      btn.disabled = true;
+      btn.textContent = "Downloading…";
+      try {
+        await call("get_node");
+        plugins = await call("list_plugins");
+        toast("Node.js installed — the plugin is starting.");
+        renderInspector();
+      } catch {
+        btn.disabled = false;
+        btn.textContent = "Get Node.js (≈30 MB)";
+      }
+    };
+    box.append(h("div", { class: "note" }, h("span", {}, `${found.plugin.name} runs on Node.js, which isn't on this PC yet. `), btn));
+  }
+  box.append(h("div", { class: "pi-head" },
+    found.action.iconUrl ? h("img", { src: found.action.iconUrl, class: "pi-icon" }) : null,
+    h("div", {}, h("b", {}, found.action.name), h("div", { class: "muted small-text" }, `${found.plugin.name}${found.plugin.version ? " · v" + found.plugin.version : ""}${found.action.tooltip ? " — " + found.action.tooltip : ""}`))));
+  const frameBox = h("div", { class: "pi-frame-box" }, h("p", { class: "muted" }, "Loading settings…"));
+  box.append(frameBox);
+  invoke("inspector_url", { context }).then((url) => {
+    if (!url) {
+      frameBox.replaceChildren(h("p", { class: "muted" }, found.plugin.kind === "hotkeys" ? "This action sends a preset shortcut — nothing to set up." : "This action has no settings."));
+      return;
+    }
+    frameBox.replaceChildren(h("iframe", { class: "pi-frame", src: url, title: "Plugin settings" }));
+  }).catch((e) => frameBox.replaceChildren(h("p", { class: "warn" }, String(e))));
+  return box;
+}
+
+// ------------------------------------------------------------ library
+function libraryItems() {
+  const q = libSearch.trim().toLowerCase();
+  const match = (...s) => !q || s.some((x) => (x || "").toLowerCase().includes(q));
+  const groups = [];
+  if (libTab === "key") {
+    for (const g of BUILTIN_KEY_GROUPS) {
+      const items = g.items.filter((it) => match(it.name, g.name)).map((it) => ({ ...it, kind: "builtin", svg: it.icon }));
+      if (items.length) groups.push({ id: g.id, name: g.name, svg: g.icon, items });
+    }
+  } else {
+    const items = KNOB_PRESETS.filter((it) => match(it.name, "knob")).map((it) => ({ ...it, kind: "knobPreset", svg: it.icon }));
+    if (items.length) groups.push({ id: "knobs", name: "Knob presets", svg: "knob", items });
+  }
+  for (const p of plugins.plugins) {
+    const items = p.actions
+      .filter((a) => a.visible && (libTab === "key" ? a.key : a.dial) && match(a.name, p.name, a.tooltip))
+      .map((a) => ({ id: a.uuid, name: a.name, iconUrl: a.iconUrl || p.iconUrl, kind: "plugin", uuid: a.uuid, tooltip: a.tooltip }));
+    if (items.length) groups.push({ id: "pl:" + p.uuid, name: p.category || p.name, iconUrl: p.iconUrl, items, plugin: p });
+  }
+  if (libTab === "key") {
+    for (const g of APP_PACKS) {
+      const items = g.items.filter((it) => match(it.name, g.name)).map((it) => ({ ...it, kind: "builtin", badgeText: it.label }));
+      if (items.length) groups.push({ id: g.id, name: g.name + " shortcuts", badge: g.tile, items });
+    }
+  }
+  return groups;
+}
+
+function renderLibrary() {
+  const box = $("#lib-groups");
+  box.replaceChildren();
+  const q = libSearch.trim();
+  for (const g of libraryItems()) {
+    const open = q || !collapsed.has(g.id);
+    const head = h("div", { class: "lib-head" + (open ? " open" : "") },
+      h("span", { class: "chev" }, "›"),
+      g.iconUrl ? h("img", { src: g.iconUrl, class: "lib-gicon" })
+        : g.badge ? h("span", { class: "lib-gicon badge-tile", style: `background:linear-gradient(135deg,${g.badge.from},${g.badge.to})` }, g.badge.badge[0])
+        : h("span", { class: "lib-gicon svg", html: iconSvg(g.svg || "plugin", "currentColor", 18) }),
+      h("span", { class: "lib-gname" }, g.name),
+      g.plugin && g.plugin.needsNode && !plugins.hasNode ? h("span", { class: "tag", title: "Needs Node.js" }, "Node") : null);
+    head.onclick = () => {
+      if (collapsed.has(g.id)) collapsed.delete(g.id); else collapsed.add(g.id);
+      store.set("collapsed", [...collapsed]);
+      renderLibrary();
+    };
+    box.append(head);
+    if (!open) continue;
+    const list = h("div", { class: "lib-items" });
+    for (const it of g.items) {
+      const icon = it.iconUrl ? h("img", { src: it.iconUrl, class: "lib-icon", draggable: "false" })
+        : it.badgeText ? h("span", { class: "lib-icon text", style: `background:linear-gradient(135deg,${g.badge.from},${g.badge.to})` }, it.badgeText.slice(0, 6))
+        : h("span", { class: "lib-icon svg", html: iconSvg(it.svg || "plugin", "currentColor", 18) });
+      const row = h("div", { class: "lib-item", title: (it.tooltip || it.name) + " — drag onto a key, or click to put it on the selected one" }, icon, h("span", {}, it.name));
+      startDragOn(row, () => ({ type: "lib", item: it }), () => applyItem(it, sel));
+      list.append(row);
+    }
+    box.append(list);
+  }
+  if (!box.children.length) box.append(h("p", { class: "muted pad" }, "No actions match."));
+}
+
+// Put a library item on a key/knob.
+async function applyItem(it, target) {
+  const pg = page();
+  const i = target.index;
+  if (target.kind === "knob") {
+    if (it.kind === "knobPreset") {
+      pg.knobs[i] = { ...it.knob(), plugin: null };
+    } else if (it.kind === "plugin") {
+      const d = await call("plugin_action_defaults", { uuid: it.uuid });
+      const pr = { uuid: it.uuid, name: it.name, settings: d ? d.settings : {}, state: 0 };
+      if (d && d.dial) pg.knobs[i] = { title: it.name, left: { type: "none" }, right: { type: "none" }, press: { type: "none" }, plugin: pr };
+      else pg.knobs[i] = { ...(pg.knobs[i] || { title: it.name, left: { type: "none" }, right: { type: "none" } }), press: { type: "plugin", ...pr }, plugin: null };
+    } else {
+      const k = pg.knobs[i] || { title: "Knob", left: { type: "none" }, right: { type: "none" }, press: { type: "none" } };
+      k.press = it.make(cfg);
+      k.plugin = null;
+      pg.knobs[i] = k;
+      toast(`Set as knob ${i + 1}'s press action.`);
+    }
+    sel = { kind: "knob", index: i };
+  } else {
+    if (it.kind === "knobPreset") return toast("That's a knob action — drop it on a knob.");
+    const b = pg.keys[i] || newButton();
+    if (it.kind === "plugin") {
+      const d = await call("plugin_action_defaults", { uuid: it.uuid });
+      b.action = { type: "plugin", uuid: it.uuid, name: it.name, settings: d ? d.settings : {}, state: 0 };
+      b.image = null; // the plugin's own icon shows
+    } else {
+      b.action = it.make(cfg);
+      try {
+        const png = await makeKeyImage(it.tile || { icon: it.svg || it.icon });
+        b.image = await call("save_icon", { dataUrl: png });
+      } catch {}
+    }
+    b.title = "";
+    pg.keys[i] = b;
+    sel = { kind: "key", index: i };
+  }
+  save();
+  renderDeck();
+  renderInspector();
+}
+
+// ------------------------------------------------------------ drag & drop
+// Pointer-based so it works next to Tauri's file drop (which disables HTML5 drag & drop on Windows).
+let drag = null;
+function startDragOn(el, payload, onClick) {
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const sx = e.clientX, sy = e.clientY;
+    let started = false;
+    const ghost = $("#drag-ghost");
+    const move = (ev) => {
+      if (!started && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 5) {
+        drag = payload();
+        if (!drag) return;
+        started = true;
+        ghost.replaceChildren(el.cloneNode(true));
+        ghost.classList.remove("hidden");
+        document.body.classList.add("dragging");
+      }
+      if (started) {
+        ghost.style.transform = `translate(${ev.clientX + 10}px, ${ev.clientY + 10}px)`;
+        highlightDrop(ev.clientX, ev.clientY);
+      }
+    };
+    const up = async (ev) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      ghost.classList.add("hidden");
+      document.body.classList.remove("dragging");
+      clearDrop();
+      if (!started) return onClick && onClick(ev);
+      const t = dropTarget(ev.clientX, ev.clientY);
+      const d = drag;
+      drag = null;
+      if (!t || !d) return;
+      if (d.type === "lib") await applyItem(d.item, t);
+      if (d.type === "key" && t.kind === "key" && t.index !== d.index) {
+        const ks = page().keys;
+        [ks[d.index], ks[t.index]] = [ks[t.index], ks[d.index]];
+        [previews[d.index], previews[t.index]] = [previews[t.index], previews[d.index]];
+        sel = { kind: "key", index: t.index };
+        save();
+        renderDeck();
+        renderInspector();
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
+}
+function dropTarget(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const key = el && el.closest(".key");
+  if (key) return { kind: "key", index: Number(key.dataset.i) };
+  const knob = el && el.closest(".knob");
+  if (knob) return { kind: "knob", index: Number(knob.dataset.k) };
+  return null;
+}
+function clearDrop() { document.querySelectorAll(".drop").forEach((e) => e.classList.remove("drop")); }
+function highlightDrop(x, y) {
+  clearDrop();
+  const t = dropTarget(x, y);
+  if (!t) return;
+  const el = t.kind === "key" ? document.querySelector(`.key[data-i="${t.index}"]`) : document.querySelector(`.knob[data-k="${t.index}"]`);
+  if (el) el.classList.add("drop");
+}
+
+// Apps / files dragged in from the desktop or Explorer.
+async function setupFileDrop() {
+  const wv = (T.webviewWindow && T.webviewWindow.getCurrentWebviewWindow && T.webviewWindow.getCurrentWebviewWindow()) || (T.webview && T.webview.getCurrentWebview && T.webview.getCurrentWebview());
+  if (!wv || !wv.onDragDropEvent) return;
+  await wv.onDragDropEvent(async (e) => {
+    const p = e.payload;
+    const pos = p.position ? { x: p.position.x / devicePixelRatio, y: p.position.y / devicePixelRatio } : null;
+    if (p.type === "over" || p.type === "enter") { if (pos) highlightDrop(pos.x, pos.y); return; }
+    clearDrop();
+    if (p.type !== "drop" || !pos || !p.paths || !p.paths.length) return;
+    const t = dropTarget(pos.x, pos.y);
+    if (!t || t.kind !== "key") return toast("Drop apps and files on a key.");
+    const pg = page();
+    let i = t.index;
+    for (const [n, path] of p.paths.entries()) {
+      if (n > 0) while (i < 6 && pg.keys[i]) i++; // more files fill the next empty keys
+      if (i >= 6) break;
+      const r = await call("drop_path", { path });
+      pg.keys[i] = { ...newButton(), title: r.image ? "" : r.title, image: r.image, action: r.action };
+      sel = { kind: "key", index: i };
+      i++;
+    }
+    save();
+    renderDeck();
+    renderInspector();
+  });
 }
 
 // ------------------------------------------------------------ rendering
@@ -248,7 +498,7 @@ function renderScenes() {
     const tools = h("span", { class: "tools" },
       h("button", { title: "Move up", onclick: (e) => { e.stopPropagation(); if (i > 0) { [cfg.scenes[i - 1], cfg.scenes[i]] = [cfg.scenes[i], cfg.scenes[i - 1]]; save(false); renderScenes(); } } }, "↑"),
       h("button", { title: "Rename", onclick: (e) => { e.stopPropagation(); rename(); } }, "✎"),
-      h("button", { title: "Duplicate", onclick: (e) => { e.stopPropagation(); const copy = JSON.parse(JSON.stringify(sc)); copy.id = newId(); copy.name += " copy"; copy.pages.forEach((p) => (p.id = newId())); cfg.scenes.splice(i + 1, 0, copy); save(false); renderScenes(); } }, "⧉"),
+      h("button", { title: "Duplicate", onclick: (e) => { e.stopPropagation(); const copy = clone(sc); copy.id = newId(); copy.name += " copy"; copy.pages.forEach((p) => (p.id = newId())); cfg.scenes.splice(i + 1, 0, copy); save(false); renderScenes(); } }, "⧉"),
       h("button", { title: "Delete", class: "danger", onclick: (e) => {
         e.stopPropagation();
         if (cfg.scenes.length === 1) return toast("You need at least one scene.");
@@ -285,32 +535,20 @@ function renderDeck() {
   keys.replaceChildren();
   page().keys.forEach((k, i) => {
     const img = previews[i];
-    const el = h("div", { class: "key" + (k ? "" : " empty") + (sel.kind === "key" && sel.index === i ? " selected" : ""), draggable: !!k, "data-i": i, title: k ? actionSummary(k.action) : "Empty key" },
-      img ? h("img", { src: img }) : null,
+    const missing = k && k.action.type === "plugin" && !findPluginAction(k.action.uuid);
+    const el = h("div", { class: "key" + (k ? "" : " empty") + (sel.kind === "key" && sel.index === i ? " selected" : ""), "data-i": i, title: k ? actionName(k.action) : "Empty key — drop an action here" },
+      img ? h("img", { src: img, draggable: "false" }) : null,
       h("span", { class: "badge" }, i + 1),
-      k && k.action.type === "unsupported" ? h("span", { class: "warnbadge", title: "Not supported" }, "⚠") : null);
-    el.onclick = () => { sel = { kind: "key", index: i }; renderDeck(); renderInspector(); };
-    el.ondragstart = (e) => e.dataTransfer.setData("text/plain", String(i));
-    el.ondragover = (e) => { e.preventDefault(); el.classList.add("drop"); };
-    el.ondragleave = () => el.classList.remove("drop");
-    el.ondrop = (e) => {
-      e.preventDefault();
-      const from = Number(e.dataTransfer.getData("text/plain"));
-      const ks = page().keys;
-      [ks[from], ks[i]] = [ks[i], ks[from]];
-      [previews[from], previews[i]] = [previews[i], previews[from]];
-      sel = { kind: "key", index: i };
-      save();
-      renderDeck();
-      renderInspector();
-    };
+      missing ? h("span", { class: "warnbadge", title: "Plugin not installed" }, "⚠") : null);
+    startDragOn(el, () => (page().keys[i] ? { type: "key", index: i } : null), () => { sel = { kind: "key", index: i }; renderDeck(); renderInspector(); });
     keys.append(el);
   });
   const knobs = $("#knobs");
   knobs.replaceChildren();
   page().knobs.forEach((k, i) => {
+    const label = k ? (k.plugin ? k.title || actionName({ type: "plugin", ...k.plugin }) : k.title) : "";
     knobs.append(h("div", { class: "knob" + (sel.kind === "knob" && sel.index === i ? " selected" : ""), "data-k": i, onclick: () => { sel = { kind: "knob", index: i }; renderDeck(); renderInspector(); } },
-      h("div", { class: "cap" }), h("div", { class: "label" }, (k && k.title) || "Knob " + (i + 1))));
+      h("div", { class: "cap" }), h("div", { class: "label" }, label || "Knob " + (i + 1))));
   });
 }
 
@@ -321,55 +559,82 @@ function renderInspector() {
   if (sel.kind === "key") {
     const i = sel.index;
     const k = pg.keys[i];
-    box.append(h("h3", {}, `Key ${i + 1}`));
     if (!k) {
-      box.append(h("p", { class: "muted" }, "This key is empty."),
-        h("button", { class: "primary", onclick: () => { pg.keys[i] = newButton(); save(); renderAll(); } }, "Set up this key"));
+      box.append(h("div", { class: "empty-insp" },
+        h("h3", {}, `Key ${i + 1} is empty`),
+        h("p", { class: "muted" }, "Drag an action from the list on the right onto it, drop an app or file from your desktop, or click an action while this key is selected.")));
       return;
     }
-    const prev = h("img", { class: "preview", src: previews[i] || "" });
-    const refreshPreview = async () => { prev.src = await call("preview_button", { button: k }); };
-    const changed = (rerender) => { save(); if (rerender) renderInspector(); else refreshPreview(); };
+    const context = contextOf("key", i);
+    const head = h("div", { class: "insp-head" },
+      h("h3", {}, `Key ${i + 1}`), h("span", { class: "muted ellipsis" }, actionName(k.action)), h("div", { class: "spacer" }),
+      k.action.type !== "none" ? h("button", { class: "small", onclick: () => call("test_action", { action: k.action }) }, "▶ Test") : null,
+      h("button", { class: "small ghost danger", onclick: () => { pg.keys[i] = null; save(); renderAll(); } }, "Clear key"));
 
+    const prev = h("img", { class: "preview", src: previews[i] || "" });
+    const refreshPreview = async () => { prev.src = await call("preview_button", { button: k, context }); };
+    const changed = (rerender) => { save(); if (rerender) renderInspector(); else refreshPreview(); };
     const title = h("input", { value: k.title, placeholder: "Title (optional)" });
     title.oninput = () => { k.title = title.value; changed(false); };
     const tColor = h("input", { type: "color", value: k.titleColor || "#ffffff" });
     tColor.oninput = () => { k.titleColor = tColor.value; changed(false); };
     const tPos = h("select", {}, [["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]].map(([v, n]) => h("option", { value: v, selected: k.titlePos === v }, n)));
     tPos.onchange = () => { k.titlePos = tPos.value; changed(false); };
-    const fit = h("select", {}, [["fit", "Fit (whole image)"], ["fill", "Fill (crop edges)"], ["stretch", "Stretch"]].map(([v, n]) => h("option", { value: v, selected: (k.imageFit || "fit") === v }, n)));
-    fit.onchange = () => { k.imageFit = fit.value; changed(false); };
     const bg = h("input", { type: "color", value: k.bgColor || "#000000" });
     bg.oninput = () => { k.bgColor = bg.value; changed(false); };
+    const fit = h("select", {}, [["fit", "Fit"], ["fill", "Fill"], ["stretch", "Stretch"]].map(([v, n]) => h("option", { value: v, selected: (k.imageFit || "fit") === v }, n)));
+    fit.onchange = () => { k.imageFit = fit.value; changed(false); };
 
-    box.append(prev,
-      h("div", { class: "inline" },
-        h("button", { onclick: async () => { const n = await call("pick_image"); if (n) { k.image = n; changed(false); } } }, "Choose image…"),
-        k.image ? h("button", { class: "ghost", onclick: () => { k.image = null; changed(true); } }, "Remove image") : null),
-      ...(k.image ? [h("div", { class: "field" }, h("span", {}, "Image"), fit)] : []),
-      h("div", { class: "field" }, h("span", {}, "Title"), title),
-      h("div", { class: "inline" }, h("div", { class: "field" }, h("span", {}, "Text"), tColor), h("div", { class: "field" }, h("span", {}, "Position"), tPos), h("div", { class: "field" }, h("span", {}, "Background"), bg)),
-      actionEditor(k.action, (a, rerender) => { k.action = a; save(false); if (rerender) renderInspector(); }, "When pressed"),
-      h("button", { class: "ghost danger", onclick: () => { pg.keys[i] = null; save(); renderAll(); } }, "Clear key"));
+    const look = h("div", { class: "insp-look" },
+      prev,
+      h("div", { class: "inline wrap" },
+        h("button", { class: "small", onclick: async () => { const n = await call("pick_image"); if (n) { k.image = n; changed(false); } } }, "Choose image…"),
+        k.image ? h("button", { class: "small ghost", onclick: () => { k.image = null; changed(true); } }, k.action.type === "plugin" ? "Use plugin icon" : "Remove image") : null),
+      h("div", { class: "grid2" },
+        h("label", { class: "field" }, h("span", {}, "Image"), fit),
+        h("label", { class: "field" }, h("span", {}, "Background"), bg)),
+      h("label", { class: "field" }, h("span", {}, "Title"), title),
+      h("div", { class: "grid2" },
+        h("label", { class: "field" }, h("span", {}, "Title colour"), tColor),
+        h("label", { class: "field" }, h("span", {}, "Position"), tPos)));
+
+    const right = k.action.type === "plugin"
+      ? pluginPanel(k.action, context)
+      : actionEditor(k.action, (a, rerender) => { k.action = a; save(false); if (rerender) renderInspector(); }, "When pressed");
+    box.append(head, h("div", { class: "insp-body" }, look, h("div", { class: "insp-action" }, right)));
   } else {
     const i = sel.index;
-    let k = pg.knobs[i];
-    box.append(h("h3", {}, `Knob ${i + 1}`));
+    const k = pg.knobs[i];
     if (!k) {
-      box.append(h("p", { class: "muted" }, "This knob does nothing on this page."),
-        h("button", { class: "primary", onclick: () => { pg.knobs[i] = defaultKnobs()[i]; save(); renderAll(); } }, "Use default"),
-        h("button", { onclick: () => { pg.knobs[i] = { title: "", left: { type: "none" }, right: { type: "none" }, press: { type: "none" } }; save(); renderAll(); } }, "Set up from scratch"));
+      box.append(h("div", { class: "empty-insp" },
+        h("h3", {}, `Knob ${i + 1} does nothing on this page`),
+        h("p", { class: "muted" }, "Switch the list on the right to “Knob” and drag a preset or plugin onto it."),
+        h("button", { class: "primary small", onclick: () => { pg.knobs[i] = defaultKnob([1, 0, 2][i]); save(); renderAll(); } }, "Use default")));
       return;
     }
+    const head = h("div", { class: "insp-head" },
+      h("h3", {}, `Knob ${i + 1}`), h("span", { class: "muted ellipsis" }, k.title || ""), h("div", { class: "spacer" }),
+      h("button", { class: "small ghost", onclick: () => { for (const s of cfg.scenes) for (const p of s.pages) p.knobs[i] = clone(k); save(false); toast(`Knob ${i + 1} copied to every page.`); } }, "Use on every page"),
+      h("button", { class: "small ghost danger", onclick: () => { pg.knobs[i] = null; save(); renderAll(); } }, "Disable on this page"));
     const title = h("input", { value: k.title, placeholder: "Name" });
     title.oninput = () => { k.title = title.value; save(false); renderDeck(); };
-    box.append(h("div", { class: "field" }, h("span", {}, "Name"), title));
-    for (const [slot, label] of [["left", "Turn left"], ["right", "Turn right"], ["press", "Press"]]) {
-      box.append(actionEditor(k[slot], (a, rerender) => { k[slot] = a; save(false); if (rerender) renderInspector(); }, label));
+    let body;
+    if (k.plugin) {
+      body = h("div", { class: "insp-body" },
+        h("div", { class: "insp-look" }, h("label", { class: "field" }, h("span", {}, "Name"), title),
+          h("p", { class: "muted small-text" }, "Turning and pressing this knob is handled by the plugin."),
+          h("button", { class: "small ghost", onclick: () => { k.plugin = null; save(); renderInspector(); } }, "Remove plugin, use own actions")),
+        h("div", { class: "insp-action" }, pluginPanel({ type: "plugin", ...k.plugin }, contextOf("knob", i))));
+    } else {
+      const editors = h("div", { class: "knob-editors" });
+      for (const [slot, label] of [["left", "Turn left"], ["right", "Turn right"], ["press", "Press"]]) {
+        editors.append(k[slot].type === "plugin"
+          ? h("div", { class: "box" }, h("b", {}, label), pluginPanel(k[slot], contextOf("knob", i)), h("button", { class: "small ghost", onclick: () => { k[slot] = { type: "none" }; save(); renderInspector(); } }, "Remove"))
+          : actionEditor(k[slot], (a, rerender) => { k[slot] = a; save(false); if (rerender) renderInspector(); }, label));
+      }
+      body = h("div", { class: "insp-body knob-body" }, h("div", { class: "insp-look" }, h("label", { class: "field" }, h("span", {}, "Name"), title)), editors);
     }
-    box.append(
-      h("button", { class: "ghost", onclick: () => { for (const s of cfg.scenes) for (const p of s.pages) p.knobs[i] = JSON.parse(JSON.stringify(k)); save(false); toast(`Knob ${i + 1} copied to every page.`); } }, "Use on every page"),
-      h("button", { class: "ghost danger", onclick: () => { pg.knobs[i] = null; save(); renderAll(); } }, "Disable on this page"));
+    box.append(head, body);
   }
 }
 
@@ -394,11 +659,21 @@ async function go(sceneId, pageIdx) {
   await loadPreviews();
 }
 
-async function flushSave() {
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-    st = { ...st, ...(await call("save_config", { config: cfg })) };
+// A plugin changed settings/state: take them without losing unsaved editor changes.
+function mergePluginState(incoming) {
+  const byPage = new Map();
+  for (const s of incoming.scenes) for (const p of s.pages) byPage.set(p.id, p);
+  const take = (a, b) => { if (a && b && a.type === "plugin" && b.type === "plugin" && a.uuid === b.uuid) { a.settings = b.settings; a.state = b.state; } };
+  for (const s of cfg.scenes) for (const p of s.pages) {
+    const q = byPage.get(p.id);
+    if (!q) continue;
+    p.keys.forEach((b, i) => { if (b && q.keys[i]) take(b.action, q.keys[i].action); });
+    p.knobs.forEach((k, i) => {
+      const nk = q.knobs[i];
+      if (!k || !nk) return;
+      if (k.plugin && nk.plugin && k.plugin.uuid === nk.plugin.uuid) { k.plugin.settings = nk.plugin.settings; k.plugin.state = nk.plugin.state; }
+      take(k.press, nk.press);
+    });
   }
 }
 
@@ -441,9 +716,49 @@ async function installUpdate() {
   }
 }
 
+// ------------------------------------------------------------ plugins
+async function refreshPlugins() {
+  plugins = await call("list_plugins");
+  renderLibrary();
+  renderPluginList();
+}
+
+async function installPlugin(folder) {
+  const name = await call("install_plugin", { folder });
+  if (name) {
+    toast(`Installed ${name}`);
+    await refreshPlugins();
+    renderAll();
+    await loadPreviews();
+  }
+}
+
+function renderPluginList() {
+  const ul = $("#pl-list");
+  ul.replaceChildren();
+  const node = $("#pl-node");
+  const needNode = plugins.plugins.some((p) => p.needsNode);
+  node.classList.toggle("hidden", !(needNode && !plugins.hasNode));
+  if (needNode && !plugins.hasNode) {
+    const btn = h("button", { class: "small primary" }, "Get Node.js (≈30 MB)");
+    btn.onclick = async () => { btn.disabled = true; btn.textContent = "Downloading…"; try { await call("get_node"); await refreshPlugins(); toast("Node.js installed."); } catch { btn.disabled = false; btn.textContent = "Get Node.js (≈30 MB)"; } };
+    node.replaceChildren(h("span", {}, "Some plugins need Node.js, which isn't on this PC. "), btn);
+  }
+  if (!plugins.plugins.length) ul.append(h("li", { class: "muted" }, "No plugins yet."));
+  for (const p of plugins.plugins) {
+    const kind = { node: "Node.js", exe: "Program", html: "Web", hotkeys: "Hotkeys" }[p.kind] || p.kind;
+    ul.append(h("li", {},
+      p.iconUrl ? h("img", { src: p.iconUrl }) : h("span", { class: "lib-icon svg", html: iconSvg("plugin") }),
+      h("div", { class: "pl-main" }, h("b", {}, p.name), h("div", { class: "muted small-text" }, `${p.actions.length} actions · ${kind}${p.version ? " · v" + p.version : ""}${p.author ? " · " + p.author : ""}`)),
+      h("span", { class: "tag" }, p.source === "litedock" ? "LiteDock" : "Stream Dock folder"),
+      p.source === "litedock" ? h("button", { class: "small ghost danger", onclick: async () => { if (!confirm(`Remove ${p.name}?`)) return; await call("remove_plugin", { uuid: p.uuid }); await refreshPlugins(); renderAll(); } }, "Remove") : null));
+  }
+}
+
 // ------------------------------------------------------------ dialogs
 function setupDialogs(boot) {
   document.querySelectorAll("dialog [data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
+  document.querySelectorAll("[data-url]").forEach((b) => (b.onclick = () => call("open_url", { url: b.dataset.url })));
 
   const sd = $("#settings-dlg");
   $("#btn-settings").onclick = () => {
@@ -469,6 +784,14 @@ function setupDialogs(boot) {
   $("#btn-datadir").onclick = () => call("open_data_folder");
   $("#btn-github").onclick = () => call("open_url", { url: "https://github.com/ISdook/LiteDock" });
 
+  $("#btn-plugins").onclick = async () => { await refreshPlugins(); $("#plugins-dlg").showModal(); };
+  $("#pl-install").onclick = () => installPlugin(false);
+  $("#pl-install-folder").onclick = () => installPlugin(true);
+  $("#pl-folder").onclick = () => call("open_plugins_folder");
+  $("#pl-copy").onclick = async () => { const n = await call("copy_streamdock_plugins"); toast(n ? `Copied ${n} plugin(s) into LiteDock.` : "Nothing new to copy."); await refreshPlugins(); };
+  $("#lib-install").onclick = () => installPlugin(false);
+  $("#lib-more").onclick = async () => { await refreshPlugins(); $("#plugins-dlg").showModal(); };
+
   const imp = $("#import-dlg");
   $("#sd-found").textContent = boot.streamdockFound ? "(found)" : "(not found on this PC)";
   $("#btn-import").onclick = () => {
@@ -490,15 +813,18 @@ function setupDialogs(boot) {
       cfg = r.config;
       st = r.state;
       sel = { kind: "key", index: 0 };
+      await refreshPlugins();
       renderAll();
       await loadPreviews();
       const rep = r.report;
+      const missing = rep.pluginActions.filter((l) => { const m = l.match(/\(([^()]+)\)$/); return !findPluginAction(m ? m[1] : l); });
       const res = $("#import-result");
       res.replaceChildren(
         h("p", {}, `Imported ${rep.scenes} scene(s), ${rep.pages} page(s) and ${rep.buttons} key(s).`),
-        rep.unsupported.length ? h("div", {}, h("p", { class: "warn" }, "These Stream Dock plugin actions can't run in LiteDock (marked ⚠ on the keys):"), h("ul", {}, rep.unsupported.map((u) => h("li", {}, u)))) : null,
+        rep.pluginActions.length ? h("p", { class: "muted" }, `${rep.pluginActions.length - missing.length} of ${rep.pluginActions.length} kinds of plugin action work with the plugins found.`) : null,
+        missing.length ? h("div", {}, h("p", { class: "warn" }, "These need a plugin that isn't installed (marked ⚠ on the keys):"), h("ul", {}, missing.map((u) => h("li", {}, u)))) : null,
         rep.warnings.length ? h("details", {}, h("summary", { class: "muted" }, `${rep.warnings.length} note(s)`), h("ul", {}, rep.warnings.map((u) => h("li", {}, u)))) : null,
-        h("p", { class: "muted" }, "Tip: close the Stream Dock app (and remove it from startup) so both apps don't fight over the keyboard."));
+        h("p", { class: "muted" }, "Tip: quit the Stream Dock app (and remove it from startup) so both apps don't fight over the keyboard."));
       $("#import-form").classList.add("hidden");
       res.classList.remove("hidden");
       btn.classList.add("hidden");
@@ -518,16 +844,24 @@ async function boot() {
   setDevice(b.device);
   setUpdate(b.update);
   setupDialogs(b);
+  plugins = await call("list_plugins");
+
+  document.querySelectorAll("#lib-tabs button").forEach((btn) => (btn.onclick = () => {
+    libTab = btn.dataset.tab;
+    document.querySelectorAll("#lib-tabs button").forEach((x) => x.classList.toggle("on", x === btn));
+    renderLibrary();
+  }));
+  $("#lib-search").oninput = (e) => { libSearch = e.target.value; renderLibrary(); };
+
   $("#add-scene").onclick = () => {
-    const pageObj = { id: newId(), keys: Array(6).fill(null), knobs: defaultKnobs() };
+    const pageObj = { id: newId(), keys: Array(6).fill(null), knobs: [1, 0, 2].map(defaultKnob) };
     const sc = { id: newId(), name: "Scene " + (cfg.scenes.length + 1), pages: [pageObj] };
     cfg.scenes.push(sc);
     save(false);
     go(sc.id, 0);
   };
   $("#add-page").onclick = () => {
-    // New pages keep the knob setup of the current page.
-    scene().pages.push({ id: newId(), keys: Array(6).fill(null), knobs: JSON.parse(JSON.stringify(page().knobs)) });
+    scene().pages.push({ id: newId(), keys: Array(6).fill(null), knobs: clone(page().knobs) });
     save(false);
     go(st.sceneId, scene().pages.length - 1);
   };
@@ -546,6 +880,9 @@ async function boot() {
   await listen("update", (e) => setUpdate(e.payload));
   await listen("check-update", () => checkUpdate(true));
   await listen("brightness", (e) => { cfg.settings.brightness = e.payload; });
+  await listen("config", (e) => mergePluginState(e.payload));
+  let refreshT = null;
+  await listen("plugin-refresh", () => { clearTimeout(refreshT); refreshT = setTimeout(loadPreviews, 120); });
   await listen("input", (e) => {
     const p = e.payload;
     let el = null;
@@ -556,8 +893,10 @@ async function boot() {
     if (p.kind === "knobTurn") { const cap = el.querySelector(".cap"); cap.style.transform = `rotate(${(cap._r = (cap._r || 0) + p.dir * 30)}deg)`; }
     setTimeout(() => el.classList.remove("flash"), 180);
   });
+  await setupFileDrop();
 
   renderAll();
+  renderLibrary();
   await loadPreviews();
 }
 

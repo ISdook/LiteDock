@@ -242,12 +242,74 @@ fn to_device_jpeg(img: &RgbaImage) -> Vec<u8> {
     buf
 }
 
+/// Live changes from a plugin (setImage / setState / setTitle) layered over a button.
+#[derive(Debug, Clone, Default)]
+pub struct Overlay {
+    /// Image sent by the plugin with setImage.
+    pub image: Option<std::sync::Arc<RgbaImage>>,
+    /// Image of the current state from the plugin manifest.
+    pub state_image: Option<std::path::PathBuf>,
+    /// Title sent by the plugin (used when the user set none).
+    pub title: Option<String>,
+    /// Bumped whenever something changes, so caches can tell.
+    pub version: u64,
+}
+
+fn sources_for(btn: &Button, images_dir: &Path, animate: bool, ov: Option<&Overlay>) -> Vec<(RgbaImage, u32)> {
+    if let Some(ov) = ov {
+        if let Some(img) = &ov.image {
+            return vec![((**img).clone(), 0)];
+        }
+        // A user-chosen image wins over the plugin's default state image.
+        if btn.image.is_none() {
+            if let Some(p) = &ov.state_image {
+                let v = load_source(p, animate);
+                if !v.is_empty() {
+                    return v;
+                }
+            }
+        }
+    }
+    btn.image.as_deref().map(|f| load_source(&images_dir.join(f), animate)).unwrap_or_default()
+}
+
+fn with_title(btn: &Button, ov: Option<&Overlay>) -> Button {
+    let mut b = btn.clone();
+    if b.title.trim().is_empty() {
+        if let Some(t) = ov.and_then(|o| o.title.clone()) {
+            b.title = t;
+        }
+    }
+    b
+}
+
+/// Like [`render_button`] but with plugin-provided image/title.
+pub fn render_button_with(btn: &Button, images_dir: &Path, font: Option<&FontArc>, animate: bool, ov: Option<&Overlay>) -> Rendered {
+    let sources = sources_for(btn, images_dir, animate, ov);
+    let btn = &with_title(btn, ov);
+    render_sources(btn, sources, font)
+}
+
+/// PNG preview with plugin overlay.
+pub fn preview_png_with(btn: &Button, images_dir: &Path, font: Option<&FontArc>, size: u32, ov: Option<&Overlay>) -> Vec<u8> {
+    let src = sources_for(btn, images_dir, false, ov);
+    let btn = &with_title(btn, ov);
+    let img = compose(src.first().map(|(i, _)| i), btn, font, size);
+    let mut buf = Cursor::new(Vec::new());
+    let _ = img.write_to(&mut buf, image::ImageFormat::Png);
+    buf.into_inner()
+}
+
 pub fn render_button(btn: &Button, images_dir: &Path, font: Option<&FontArc>, animate: bool) -> Rendered {
     let sources = btn
         .image
         .as_deref()
         .map(|f| load_source(&images_dir.join(f), animate))
         .unwrap_or_default();
+    render_sources(btn, sources, font)
+}
+
+fn render_sources(btn: &Button, sources: Vec<(RgbaImage, u32)>, font: Option<&FontArc>) -> Rendered {
     if sources.is_empty() {
         return Rendered { frames: vec![Frame { jpeg: to_device_jpeg(&compose(None, btn, font, KEY_SIZE)), delay_ms: 0 }] };
     }
