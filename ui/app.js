@@ -420,6 +420,12 @@ function startDragOn(el, payload, onClick) {
       drag = null;
       if (!t || !d) return;
       if (d.type === "lib") await applyItem(d.item, t);
+      if (d.type === "knob") {
+        if (t.kind !== "knob") return toast("Knobs can only swap with other knobs.");
+        if (t.index !== d.index) swapKnobs(d.index, t.index);
+        return;
+      }
+      if (d.type === "key" && t.kind === "knob") return toast("Keys can only swap with other keys.");
       if (d.type === "key" && t.kind === "key" && t.index !== d.index) {
         const ks = page().keys;
         [ks[d.index], ks[t.index]] = [ks[t.index], ks[d.index]];
@@ -434,6 +440,17 @@ function startDragOn(el, payload, onClick) {
     window.addEventListener("pointerup", up);
   });
 }
+// Swap two knobs (all their turn/press actions, plugin and title).
+function swapKnobs(a, b) {
+  const ks = page().knobs;
+  [ks[a], ks[b]] = [ks[b], ks[a]];
+  sel = { kind: "knob", index: b };
+  save();
+  renderDeck();
+  renderInspector();
+  toast(`Swapped knob ${a + 1} and knob ${b + 1}.`);
+}
+
 function dropTarget(x, y) {
   const el = document.elementFromPoint(x, y);
   const key = el && el.closest(".key");
@@ -547,8 +564,10 @@ function renderDeck() {
   knobs.replaceChildren();
   page().knobs.forEach((k, i) => {
     const label = k ? (k.plugin ? k.title || actionName({ type: "plugin", ...k.plugin }) : k.title) : "";
-    knobs.append(h("div", { class: "knob" + (sel.kind === "knob" && sel.index === i ? " selected" : ""), "data-k": i, onclick: () => { sel = { kind: "knob", index: i }; renderDeck(); renderInspector(); } },
-      h("div", { class: "cap" }), h("div", { class: "label" }, label || "Knob " + (i + 1))));
+    const el = h("div", { class: "knob" + (sel.kind === "knob" && sel.index === i ? " selected" : ""), "data-k": i, title: "Click to edit · drag onto another knob to swap them" },
+      h("div", { class: "cap" }), h("div", { class: "label" }, label || "Knob " + (i + 1)));
+    startDragOn(el, () => ({ type: "knob", index: i }), () => { sel = { kind: "knob", index: i }; renderDeck(); renderInspector(); });
+    knobs.append(el);
   });
 }
 
@@ -614,6 +633,7 @@ function renderInspector() {
     }
     const head = h("div", { class: "insp-head" },
       h("h3", {}, `Knob ${i + 1}`), h("span", { class: "muted ellipsis" }, k.title || ""), h("div", { class: "spacer" }),
+      ...[0, 1, 2].filter((j) => j !== i).map((j) => h("button", { class: "small ghost", title: `Swap this knob's actions with knob ${j + 1}`, onclick: () => swapKnobs(i, j) }, `⇄ Knob ${j + 1}`)),
       h("button", { class: "small ghost", onclick: () => { for (const s of cfg.scenes) for (const p of s.pages) p.knobs[i] = clone(k); save(false); toast(`Knob ${i + 1} copied to every page.`); } }, "Use on every page"),
       h("button", { class: "small ghost danger", onclick: () => { pg.knobs[i] = null; save(); renderAll(); } }, "Disable on this page"));
     const title = h("input", { value: k.title, placeholder: "Name" });
@@ -984,7 +1004,7 @@ const cmpVer = (a, b) => {
   return 0;
 };
 const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const inlineMd = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+const inlineMd = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>").replace(/(^|[^*])\*([^*]+?)\*/g, "$1<i>$2</i>");
 
 function showWhatsNew(entries, { title, sub, markSeen }) {
   const body = $("#wn-body");

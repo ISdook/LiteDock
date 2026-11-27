@@ -399,3 +399,5 @@ input.switch:checked::after { transform: translateX(18px); background: #fff; }
 .upd-modes span { color: var(--muted); font-size: 12px; }
 .upd-modes em { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--accent2); background: rgba(124,92,255,.18); padding: 1px 6px; border-radius: 99px; margin-left: 4px; vertical-align: 1px; }
 .set-row.col > .set-line { flex-direction: row; align-items: baseline; }
+.knob, .knob *, .key, .key * { -webkit-user-select: none; user-select: none; }
+body.dragging, body.dragging * { -webkit-user-select: none !important; user-select: none !important; }
