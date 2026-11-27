@@ -78,7 +78,9 @@ pub fn check() -> Result<UpdateInfo, String> {
         .call()
         .map_err(|e| match e {
             ureq::Error::Status(404, _) => "No releases published yet.".to_string(),
-            e => format!("Could not reach GitHub: {e}"),
+            ureq::Error::Status(403 | 429, _) => "GitHub is busy right now — LiteDock will try again later.".to_string(),
+            ureq::Error::Status(code, _) => format!("GitHub answered {code}."),
+            ureq::Error::Transport(_) => "Couldn't reach GitHub — check your internet connection.".to_string(),
         })?
         .into_json()
         .map_err(|e| e.to_string())?;
@@ -103,18 +105,38 @@ pub fn check() -> Result<UpdateInfo, String> {
 }
 
 fn download(url: &str) -> Result<Vec<u8>, String> {
+    download_with(url, &mut |_, _| {})
+}
+
+/// Download, reporting (bytes so far, total if known).
+fn download_with(url: &str, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<Vec<u8>, String> {
     let resp = agent().get(url).call().map_err(|e| format!("Download failed: {e}"))?;
-    let mut buf = Vec::new();
-    resp.into_reader().take(300 * 1024 * 1024).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+    let total = resp.header("Content-Length").and_then(|l| l.parse::<u64>().ok());
+    let mut reader = resp.into_reader().take(300 * 1024 * 1024);
+    let mut buf = Vec::with_capacity(total.unwrap_or(0) as usize);
+    let mut chunk = vec![0u8; 64 * 1024];
+    let mut last = std::time::Instant::now();
+    loop {
+        let n = reader.read(&mut chunk).map_err(|e| format!("Download failed: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if last.elapsed().as_millis() >= 150 {
+            progress(buf.len() as u64, total);
+            last = std::time::Instant::now();
+        }
+    }
+    progress(buf.len() as u64, total);
     Ok(buf)
 }
 
-/// Downloads + verifies the update. Returns the installer (installed copy)
+/// Downloads + verifies the update (reporting progress). Returns the installer (installed copy)
 /// or the new LiteDock.exe (portable copy).
-pub fn download_update(info: &UpdateInfo) -> Result<PathBuf, String> {
+pub fn download_update_with(info: &UpdateInfo, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<PathBuf, String> {
     let url = info.download_url.as_deref().ok_or("This release has no download for this kind of install.")?;
     let file_name = url.rsplit('/').next().unwrap_or("LiteDock-update").to_string();
-    let bytes = download(url)?;
+    let bytes = download_with(url, progress)?;
     let sums_url = info.sums_url.as_deref().ok_or("Release is missing SHA256SUMS.txt, refusing to install.")?;
     let sums = String::from_utf8_lossy(&download(sums_url)?).to_string();
     let expected = sums

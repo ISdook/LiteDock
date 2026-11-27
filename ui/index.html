@@ -9,6 +9,7 @@
 <body>
   <div id="update-banner" class="banner hidden">
     <span id="update-text"></span>
+    <span class="banner-bar hidden" id="update-bar"><i id="update-fill"></i></span>
     <button id="update-notes" class="link">Release notes</button>
     <button id="update-install" class="primary small">Install now</button>
   </div>
@@ -74,19 +75,75 @@
   </main>
 
   <!-- Settings -->
-  <dialog id="settings-dlg">
-    <h2>Settings</h2>
-    <label class="row">Key brightness <input id="set-brightness" type="range" min="0" max="100" /> <span id="set-brightness-val"></span></label>
-    <label class="row check"><input id="set-animations" type="checkbox" /> Play animated GIFs on keys</label>
-    <label class="row check"><input id="set-autostart" type="checkbox" /> Start with Windows (in the tray)</label>
-    <label class="row check"><input id="set-autoupdate" type="checkbox" /> Install updates automatically</label>
-    <div class="row buttons">
-      <button id="btn-export">Save backup…</button>
-      <button id="btn-restore">Restore backup…</button>
-      <button id="btn-datadir" class="ghost">Open data folder</button>
+  <dialog id="settings-dlg" class="settings">
+    <nav class="set-nav">
+      <div class="set-brand"><span class="logo"></span><div><b>Settings</b><span class="muted" id="set-ver"></span></div></div>
+      <button data-pane="general" class="on"><i>⚙</i>General</button>
+      <button data-pane="lcd"><i>▦</i>LCD keys</button>
+      <button data-pane="updates"><i>⟳</i>Updates<span class="set-dot hidden" id="set-upd-dot"></span></button>
+      <button data-pane="backup"><i>⇩</i>Backup</button>
+      <button data-pane="about"><i>ⓘ</i>About</button>
+      <div class="spacer"></div>
+      <button class="primary set-done" data-close>Done</button>
+    </nav>
+    <div class="set-main">
+      <section class="set-pane on" data-pane="general">
+        <h2>General</h2>
+        <label class="set-row"><div><b>Start with Windows</b><span>LiteDock starts quietly in the tray, so your keys work right away.</span></div><input type="checkbox" class="switch" id="set-autostart" /></label>
+        <label class="set-row"><div><b>Open the editor when I start LiteDock</b><span>Off: starting LiteDock by hand only puts it in the tray.</span></div><input type="checkbox" class="switch" id="set-openeditor" /></label>
+        <label class="set-row"><div><b>Show what's new after updates</b><span>A short list of changes the first time you open LiteDock after an update.</span></div><input type="checkbox" class="switch" id="set-whatsnew" /></label>
+      </section>
+
+      <section class="set-pane" data-pane="lcd">
+        <h2>LCD keys</h2>
+        <div class="set-row col"><div class="set-line"><b>Brightness</b><span class="set-val" id="set-brightness-val"></span></div><input id="set-brightness" type="range" min="0" max="100" /></div>
+        <label class="set-row"><div><b>Play animated GIFs</b><span>Off saves a little CPU and USB traffic; keys show the first frame.</span></div><input type="checkbox" class="switch" id="set-animations" /></label>
+        <button class="set-row link-row" id="set-go-kbd"><div><b>Keyboard lighting, key mapping and key test</b><span>In the Keyboard section of the editor.</span></div><i>›</i></button>
+      </section>
+
+      <section class="set-pane" data-pane="updates">
+        <h2>Updates</h2>
+        <div class="upd-card" id="upd-card">
+          <div class="upd-icon" id="upd-icon">✓</div>
+          <div class="upd-text"><b id="upd-title">You're up to date</b><span id="upd-sub"></span>
+            <div class="upd-bar hidden" id="upd-bar"><div id="upd-fill"></div></div>
+          </div>
+          <div class="upd-actions">
+            <button id="upd-notes" class="ghost hidden">What's in it</button>
+            <button id="upd-main" class="primary">Check now</button>
+          </div>
+        </div>
+        <h3>Install updates</h3>
+        <div class="upd-modes" id="upd-modes">
+          <label><input type="radio" name="updmode" value="auto" /><div><b>Automatically <em>recommended</em></b><span>Downloads in the background and installs when you're not using LiteDock. Your keys keep working.</span></div></label>
+          <label><input type="radio" name="updmode" value="download" /><div><b>Download, then ask me</b><span>Gets the update ready; you choose when to restart.</span></div></label>
+          <label><input type="radio" name="updmode" value="notify" /><div><b>Only tell me</b><span>Shows a banner when there's a new version.</span></div></label>
+          <label><input type="radio" name="updmode" value="off" /><div><b>Never check</b><span>You can still check by hand here.</span></div></label>
+        </div>
+        <div class="set-row"><div><b>Check for updates</b><span>Also checked shortly after LiteDock starts.</span></div>
+          <div class="seg set-seg" id="upd-every"><button data-h="1">Hourly</button><button data-h="6">Every 6 h</button><button data-h="24">Daily</button></div></div>
+        <button class="set-row link-row" id="set-changelog"><div><b>Changelog</b><span>Everything that changed in each version.</span></div><i>›</i></button>
+      </section>
+
+      <section class="set-pane" data-pane="backup">
+        <h2>Backup</h2>
+        <p class="muted">A backup holds all your scenes, pages, keys, knobs and images in one file.</p>
+        <div class="set-tiles">
+          <button id="btn-export" class="set-tile"><i>⇩</i><b>Save backup…</b><span>Export everything to a file</span></button>
+          <button id="btn-restore" class="set-tile"><i>⇧</i><b>Restore backup…</b><span>Replaces your current scenes</span></button>
+          <button id="btn-datadir" class="set-tile"><i>📁</i><b>Open data folder</b><span id="set-datadir"></span></button>
+        </div>
+      </section>
+
+      <section class="set-pane" data-pane="about">
+        <div class="about-hero"><span class="logo big"></span><div><h2>LiteDock</h2><span class="muted" id="about"></span></div></div>
+        <p>A light, fast replacement for Stream Dock, made for the K1 Pro keyboard. Free and open source (MIT).</p>
+        <div class="set-tiles">
+          <button id="btn-github" class="set-tile"><i>★</i><b>GitHub page</b><span>Source, issues and releases</span></button>
+          <button id="btn-whatsnew" class="set-tile"><i>✦</i><b>What's new</b><span>Changelog</span></button>
+        </div>
+      </section>
     </div>
-    <p class="muted" id="about"></p>
-    <div class="dlg-foot"><button id="btn-github" class="link">GitHub page</button><button id="btn-whatsnew" class="link">What's new</button><div class="spacer"></div><button class="primary" data-close>Done</button></div>
   </dialog>
 
   <!-- What's new -->

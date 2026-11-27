@@ -683,36 +683,95 @@ function setDevice(name) {
   $("#device-text").textContent = name ? `${name} connected` : "Keyboard not found";
 }
 
+let upd = { state: "idle" };
+const mb = (n) => (n / 1048576).toFixed(1);
+function ago(sec) {
+  if (!sec) return "never";
+  const d = Math.max(0, Date.now() / 1000 - sec);
+  if (d < 60) return "just now";
+  if (d < 3600) return `${Math.round(d / 60)} min ago`;
+  if (d < 86400) return `${Math.round(d / 3600)} h ago`;
+  return `${Math.round(d / 86400)} days ago`;
+}
+
+// Old "update" event (UpdateInfo) — kept for the tray; the banner follows update-status.
 function setUpdate(info) {
   updateInfo = info;
-  const show = info && info.available;
+}
+
+function setUpdStatus(u) {
+  upd = u || { state: "idle" };
+  if (upd.info) updateInfo = upd.info;
+  const v = upd.info?.latest;
+  const pct = upd.total ? Math.round((upd.downloaded / upd.total) * 100) : null;
+  // Banner
+  const show = ["available", "downloading", "ready", "installing"].includes(upd.state) && v;
   $("#update-banner").classList.toggle("hidden", !show);
   document.body.classList.toggle("has-banner", !!show);
-  if (show) $("#update-text").textContent = `LiteDock ${info.latest} is available (you have ${info.current}).`;
+  if (show) {
+    const btn = $("#update-install");
+    $("#update-bar").classList.toggle("hidden", upd.state !== "downloading");
+    $("#update-fill").style.width = (pct ?? 10) + "%";
+    btn.disabled = upd.state === "downloading" || upd.state === "installing";
+    if (upd.state === "available") { $("#update-text").textContent = `LiteDock ${v} is available (you have ${upd.info.current}).`; btn.textContent = "Download & install"; }
+    if (upd.state === "downloading") { $("#update-text").textContent = `Downloading LiteDock ${v}… ${pct != null ? pct + "%" : mb(upd.downloaded) + " MB"}`; btn.textContent = "Downloading…"; }
+    if (upd.state === "ready") { $("#update-text").textContent = `LiteDock ${v} is ready.` + (upd.mode === "auto" ? " It installs by itself when you close the editor." : ""); btn.textContent = "Restart now"; }
+    if (upd.state === "installing") { $("#update-text").textContent = `Installing LiteDock ${v}…`; btn.textContent = "Installing…"; }
+  }
+  $("#set-upd-dot")?.classList.toggle("hidden", !show);
+  renderUpdPane();
+}
+
+function renderUpdPane() {
+  if (!$("#upd-card")) return;
+  const v = upd.info?.latest;
+  const pct = upd.total ? Math.round((upd.downloaded / upd.total) * 100) : null;
+  const card = $("#upd-card"), icon = $("#upd-icon"), main = $("#upd-main");
+  let title = "You're up to date", sub = `LiteDock ${version} · checked ${ago(upd.lastChecked)}`, ic = "✓", cls = "ok", btn = "Check now", notes = false;
+  switch (upd.state) {
+    case "checking": title = "Checking for updates…"; ic = "⟳"; cls = "busy"; btn = "Checking…"; break;
+    case "available": title = `LiteDock ${v} is available`; sub = `You have ${version}.`; ic = "↓"; cls = "new"; btn = "Download & install"; notes = true; break;
+    case "downloading": title = `Downloading LiteDock ${v}`; sub = pct != null ? `${pct}% · ${mb(upd.downloaded)} of ${mb(upd.total)} MB` : `${mb(upd.downloaded)} MB`; ic = "↓"; cls = "busy"; btn = "Downloading…"; notes = true; break;
+    case "ready": title = `LiteDock ${v} is ready to install`; sub = upd.mode === "auto" ? "It installs by itself when you're not using LiteDock — or restart now." : "Restart LiteDock to finish."; ic = "★"; cls = "new"; btn = "Restart now"; notes = true; break;
+    case "installing": title = `Installing LiteDock ${v}…`; sub = "LiteDock restarts in a moment."; ic = "⟳"; cls = "busy"; btn = "Installing…"; break;
+    case "error": title = "Couldn't check for updates"; sub = (upd.error || "") + ` · last try ${ago(upd.lastChecked)}`; ic = "!"; cls = "err"; btn = "Try again"; break;
+  }
+  card.className = "upd-card " + cls;
+  icon.textContent = ic;
+  $("#upd-title").textContent = title;
+  $("#upd-sub").textContent = sub;
+  main.textContent = btn;
+  main.disabled = ["checking", "downloading", "installing"].includes(upd.state);
+  $("#upd-notes").classList.toggle("hidden", !notes);
+  $("#upd-bar").classList.toggle("hidden", upd.state !== "downloading");
+  $("#upd-fill").style.width = (pct ?? 8) + "%";
+  document.querySelectorAll("#upd-modes input").forEach((r) => (r.checked = r.value === (upd.mode || cfg.settings.updateMode || "auto")));
+  document.querySelectorAll("#upd-every button").forEach((b) => b.classList.toggle("on", +b.dataset.h === (cfg.settings.updateEveryHours || 6)));
 }
 
 async function checkUpdate(manual) {
-  $("#btn-check-update").textContent = "Checking…";
+  const b = $("#btn-check-update");
+  b.textContent = "Checking…";
   try {
-    const info = await invoke("check_update");
-    setUpdate(info);
-    if (manual && !info.available) toast(`You're up to date (v${info.current}).`);
+    const st = await invoke("check_update");
+    setUpdStatus(st);
+    if (manual && st.state === "latest") toast(`You're up to date (v${version}).`);
   } catch (e) {
     if (manual) toast(String(e), true);
   } finally {
-    $("#btn-check-update").textContent = "Check for updates";
+    b.textContent = "Check for updates";
   }
 }
 
 async function installUpdate() {
-  $("#update-install").disabled = true;
-  $("#update-install").textContent = "Downloading…";
   try {
+    if (upd.state === "available" && upd.mode !== "notify" && upd.mode !== "off") {
+      await invoke("check_update"); // starts the download; banner shows progress
+      return;
+    }
     await invoke("install_update");
   } catch (e) {
     toast(String(e), true);
-    $("#update-install").disabled = false;
-    $("#update-install").textContent = "Install now";
   }
 }
 
@@ -798,20 +857,51 @@ function setupDialogs(boot) {
   document.querySelectorAll("[data-url]").forEach((b) => (b.onclick = () => call("open_url", { url: b.dataset.url })));
 
   const sd = $("#settings-dlg");
-  $("#btn-settings").onclick = () => {
+  const pane = (name) => {
+    sd.querySelectorAll(".set-nav [data-pane]").forEach((x) => x.classList.toggle("on", x.dataset.pane === name));
+    sd.querySelectorAll(".set-pane").forEach((x) => x.classList.toggle("on", x.dataset.pane === name));
+    if (name === "updates") invoke("update_status").then(setUpdStatus).catch(() => {});
+  };
+  sd.querySelectorAll(".set-nav [data-pane]").forEach((x) => (x.onclick = () => pane(x.dataset.pane)));
+  window.openSettings = (name = "general") => {
     const s = cfg.settings;
     $("#set-brightness").value = s.brightness;
     $("#set-brightness-val").textContent = s.brightness + "%";
     $("#set-animations").checked = s.animations;
     $("#set-autostart").checked = s.startWithWindows;
-    $("#set-autoupdate").checked = s.autoUpdate;
-    $("#about").textContent = `LiteDock v${version}${boot.portable ? " (portable)" : ""} · data in ${boot.dataDir}`;
-    sd.showModal();
+    $("#set-openeditor").checked = s.openEditorOnStart !== false;
+    $("#set-whatsnew").checked = s.showWhatsNew !== false;
+    $("#set-ver").textContent = `v${version}`;
+    $("#set-datadir").textContent = boot.dataDir;
+    $("#about").textContent = `Version ${version} · ${boot.portable ? "portable copy" : "installed"} · data in ${boot.dataDir}`;
+    pane(name);
+    if (!sd.open) sd.showModal();
   };
-  $("#set-brightness").oninput = (e) => { cfg.settings.brightness = Number(e.target.value); $("#set-brightness-val").textContent = e.target.value + "%"; save(false); };
-  $("#set-animations").onchange = (e) => { cfg.settings.animations = e.target.checked; save(false); };
-  $("#set-autostart").onchange = (e) => { cfg.settings.startWithWindows = e.target.checked; save(false); };
-  $("#set-autoupdate").onchange = (e) => { cfg.settings.autoUpdate = e.target.checked; save(false); };
+  $("#btn-settings").onclick = () => window.openSettings();
+  const setSetting = (k, v) => { cfg.settings[k] = v; save(false); };
+  $("#set-brightness").oninput = (e) => { $("#set-brightness-val").textContent = e.target.value + "%"; setSetting("brightness", Number(e.target.value)); };
+  $("#set-animations").onchange = (e) => setSetting("animations", e.target.checked);
+  $("#set-autostart").onchange = (e) => setSetting("startWithWindows", e.target.checked);
+  $("#set-openeditor").onchange = (e) => setSetting("openEditorOnStart", e.target.checked);
+  $("#set-whatsnew").onchange = (e) => setSetting("showWhatsNew", e.target.checked);
+  document.querySelectorAll("#upd-modes input").forEach((r) => (r.onchange = async () => {
+    cfg.settings.updateMode = r.value;
+    cfg.settings.autoUpdate = r.value === "auto";
+    save(false);
+    await flushSave();
+    // Switching to a downloading mode with an update waiting starts the download.
+    if ((r.value === "auto" || r.value === "download") && upd.state === "available") invoke("check_update").catch(() => {});
+    setUpdStatus(await invoke("update_status"));
+  }));
+  document.querySelectorAll("#upd-every button").forEach((b) => (b.onclick = async () => {
+    setSetting("updateEveryHours", +b.dataset.h);
+    await flushSave();
+    setUpdStatus(await invoke("update_status"));
+  }));
+  $("#upd-main").onclick = () => (upd.state === "available" || upd.state === "ready" ? installUpdate() : checkUpdate(true));
+  $("#upd-notes").onclick = () => updateInfo && showReleaseNotes(updateInfo);
+  $("#set-changelog").onclick = async () => showWhatsNew(await call("changelog"), { title: "Changelog", sub: `You have v${version}`, markSeen: false });
+  $("#set-go-kbd").onclick = () => { sd.close(); document.querySelector('#viewseg button[data-view="keyboard"]')?.click(); };
   $("#btn-export").onclick = async () => { await flushSave(); const p = await call("export_backup"); if (p) toast("Backup saved to " + p); };
   $("#btn-restore").onclick = async () => {
     if (!confirm("Restoring replaces all your current scenes. Continue?")) return;
@@ -919,6 +1009,7 @@ function showWhatsNew(entries, { title, sub, markSeen }) {
 
 async function maybeShowWhatsNew(since) {
   if (since == null) return;
+  if (cfg.settings.showWhatsNew === false) return invoke("changelog_seen").catch(() => {});
   const all = await call("changelog");
   // Everything newer than the version last seen (just this one on a first run).
   let list = since ? all.filter((e) => cmpVer(e.version, since) > 0 && cmpVer(e.version, version) <= 0) : all.filter((e) => e.version === version);
@@ -972,7 +1063,6 @@ async function boot() {
   $("#update-install").onclick = installUpdate;
   $("#update-notes").onclick = () => updateInfo && showReleaseNotes(updateInfo);
   $("#btn-whatsnew").onclick = async () => {
-    $("#settings-dlg").close();
     showWhatsNew(await call("changelog"), { title: "Changelog", sub: `You have v${version}`, markSeen: false });
   };
   setTimeout(() => maybeShowWhatsNew(b.whatsNewSince), 600);
@@ -986,6 +1076,9 @@ async function boot() {
   });
   await listen("device", (e) => setDevice(e.payload));
   await listen("update", (e) => setUpdate(e.payload));
+  await listen("update-status", (e) => setUpdStatus(e.payload));
+  invoke("update_status").then(setUpdStatus).catch(() => {});
+  setInterval(() => { if ($("#settings-dlg").open) renderUpdPane(); }, 30000);
   await listen("check-update", () => checkUpdate(true));
   await listen("brightness", (e) => { cfg.settings.brightness = e.payload; });
   await listen("config", (e) => mergePluginState(e.payload));
