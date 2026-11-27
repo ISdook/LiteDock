@@ -832,6 +832,7 @@ function setupDialogs(boot) {
   };
   document.querySelectorAll("#viewseg button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
   if (store.get("view", "deck") === "keyboard") setTimeout(() => showView("keyboard"), 0);
+  listen("show-view", (e) => showView(e.payload));
   $("#pl-url-go").onclick = installFromLink;
   $("#pl-url").onkeydown = (e) => { if (e.key === "Enter") installFromLink(); };
   $("#pl-store-sd").onclick = () => call("open_store", { store: "streamdock" });

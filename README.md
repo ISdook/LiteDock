@@ -68,7 +68,10 @@ Switch the editor to **Keyboard** (top bar) to set up the K1 Pro's keyboard itse
 
 - **Lighting** – 16 effects with a live preview on the on-screen keyboard, speed, brightness, rainbow or one colour (presets + recent colours).
 - **Key mapping** – click any key and make it another key, a media/system key, a shortcut (Ctrl/Shift/Alt/Win + key) or a lighting control, on any of the 4 layers. "Restore default" undoes it.
+- **Key test** – press keys (and the LCD keys/knobs) and watch them light up green, with the key code, HID usage and how long it was held.
 - **System** – Windows/macOS layout, lights-off timer, firmware version, clock sync (automatic on connect) and factory reset.
+
+The tray menu has a **Keyboard lighting** page too (effect, brightness, speed, colour).
 
 Everything is stored in the keyboard, so it keeps working without LiteDock running. The commands are the ones Mirabox's own keyboard page sends (same HID interface as the LCD keys).
 
