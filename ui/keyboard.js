@@ -61,6 +61,12 @@
   const recent = JSON.parse(localStorage.getItem("kbdRecent") || "[]");
   let keyEls = [];
   let anim = null;
+  // key test
+  const tested = new Set();
+  const testedExtra = new Set(); // LCD keys "k0".."k5", knobs "n0".."n2"
+  const down = new Set();
+  let lastKey = null;
+  const testTab = () => tab === "test";
 
   const $k = (s) => document.querySelector(s);
   const el = (tag, attrs = {}, ...kids) => {
@@ -113,14 +119,18 @@
           key.classList.add("mapped");
           key.append(el("span", { class: "kb-map" }, a ? short(a) : "•"));
         }
-        key.dataset.x = 0;
+        if (usage != null) key.dataset.usage = usage;
+        if (testTab() && usage != null) {
+          if (tested.has(usage)) key.classList.add("tested");
+          if (down.has(usage)) key.classList.add("down");
+        }
         keyEls.push(key);
         return key;
       }))
     );
     const lcd = el("div", { class: "kb-side" },
-      el("div", { class: "kb-knobs" }, [0, 1, 2].map(() => el("span", { class: "kb-knob" }))),
-      el("div", { class: "kb-lcd" }, Array.from({ length: 6 }, () => el("span"))),
+      el("div", { class: "kb-knobs" }, [0, 1, 2].map((i) => el("span", { class: "kb-knob" + (testTab() && testedExtra.has("n" + i) ? " tested" : ""), "data-knob": i }, el("i")))),
+      el("div", { class: "kb-lcd" }, Array.from({ length: 6 }, (_, i) => el("span", { "data-lcd": i, class: testTab() && testedExtra.has("k" + i) ? "tested" : "" }))),
       el("div", { class: "kb-arrows" },
         el("span", { class: "kb-gap" }), arrow("↑", 82), el("span", { class: "kb-gap" }),
         arrow("←", 80), arrow("↓", 81), arrow("→", 79)));
@@ -128,6 +138,8 @@
   }
   function arrow(label, usage) {
     const key = el("button", { class: "kb-key" + (selected === usage ? " sel" : ""), onclick: () => { if (tab === "keys") { selected = usage; render(); } } }, el("span", { class: "kb-label" }, label));
+    key.dataset.usage = usage;
+    if (testTab() && tested.has(usage)) key.classList.add("tested");
     if (changed.get(layer)?.has(usage)) {
       key.classList.add("mapped");
       const a = maps.get(`${layer}:${usage}`);
@@ -280,6 +292,108 @@
     render();
   }
 
+  // Browser key codes → HID usages (what the keyboard sends).
+  const CODE = {
+    Escape: 41, Backquote: 53, Minus: 45, Equal: 46, Backspace: 42, Tab: 43, BracketLeft: 47, BracketRight: 48, Backslash: 49,
+    CapsLock: 57, Semicolon: 51, Quote: 52, Enter: 40, ShiftLeft: 225, ShiftRight: 229, ControlLeft: 224, ControlRight: 228,
+    MetaLeft: 227, MetaRight: 231, OSLeft: 227, OSRight: 231, AltLeft: 226, AltRight: 230, Space: 44, ContextMenu: 101,
+    Comma: 54, Period: 55, Slash: 56, ArrowUp: 82, ArrowDown: 81, ArrowLeft: 80, ArrowRight: 79, IntlBackslash: 100,
+    Delete: 76, Insert: 73, Home: 74, End: 77, PageUp: 75, PageDown: 78, PrintScreen: 70, ScrollLock: 71, Pause: 72,
+  };
+  for (let i = 0; i < 26; i++) CODE["Key" + String.fromCharCode(65 + i)] = 4 + i;
+  for (let i = 1; i <= 9; i++) CODE["Digit" + i] = 29 + i;
+  CODE.Digit0 = 39;
+  for (let i = 1; i <= 12; i++) CODE["F" + i] = 57 + i;
+  const BOARD_USAGES = [...ROWS.flat().filter((k) => k && !k.gap && k[1] != null).map((k) => k[1]), 82, 80, 81, 79];
+
+  function testPanel() {
+    const total = BOARD_USAGES.length;
+    const done = BOARD_USAGES.filter((u) => tested.has(u)).length;
+    const pct = Math.round((done / total) * 100);
+    const readout = lastKey
+      ? el("div", { class: "kt-last" },
+          el("div", { class: "kt-big" }, lastKey.name),
+          el("div", { class: "kt-meta" },
+            el("span", {}, "code ", el("b", {}, lastKey.code)),
+            el("span", {}, "HID usage ", el("b", {}, lastKey.usage == null ? "—" : String(lastKey.usage))),
+            lastKey.ms != null ? el("span", {}, "held ", el("b", {}, lastKey.ms + " ms")) : null))
+      : el("div", { class: "kt-last idle" }, el("div", { class: "kt-big" }, "Press any key"), el("div", { class: "kt-meta" }, el("span", {}, "Keys you press light up green on the keyboard above.")));
+    return el("div", { class: "kb-panel kbp-test" },
+      el("section", { class: "kb-card" }, el("h3", {}, "Last key"), readout),
+      el("section", { class: "kb-card" },
+        el("h3", {}, "Progress"),
+        el("div", { class: "kt-progress" }, el("div", { class: "kt-bar", style: `width:${pct}%` })),
+        el("div", { class: "kt-count" }, el("b", {}, `${done} / ${total}`), el("span", { class: "muted" }, " keys work" + (done === total ? " — all keys tested ✓" : ""))),
+        el("div", { class: "kt-count" }, el("b", {}, `${testedExtra.size} / 9`), el("span", { class: "muted" }, " LCD keys and knobs (press them, turn the knobs)")),
+        el("button", { class: "ghost", onclick: () => { tested.clear(); testedExtra.clear(); down.clear(); lastKey = null; render(); } }, "Start over")),
+      el("p", { class: "hint kt-hint" }, "Windows keeps a few shortcuts for itself (Win key combos, Alt+Tab, Ctrl+Alt+Del), and Fn is handled inside the keyboard, so those can't show here. Remapped keys show what they send now."));
+  }
+  const isTesting = () => tab === "test" && !$k("#kb-view")?.classList.contains("hidden");
+  const keyName = (e) => {
+    const u = CODE[e.code];
+    const lbl = (ROWS.flat().find((k) => k && k[1] === u) || [])[0];
+    if (e.code.startsWith("Arrow")) return { ArrowUp: "↑ Up", ArrowDown: "↓ Down", ArrowLeft: "← Left", ArrowRight: "→ Right" }[e.code];
+    if (e.code.endsWith("Left") || e.code.endsWith("Right")) return e.code.replace(/(Left|Right)$/, " $1").replace("Control", "Ctrl").replace("Meta", "Win");
+    return lbl || (e.key.length === 1 ? e.key.toUpperCase() : e.key) || e.code;
+  };
+  const pressedAt = new Map();
+  window.addEventListener("keydown", (e) => {
+    if (!isTesting()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const u = CODE[e.code];
+    if (!pressedAt.has(e.code)) pressedAt.set(e.code, performance.now());
+    lastKey = { name: keyName(e), code: e.code || e.key, usage: u ?? null, ms: null };
+    if (u != null) {
+      down.add(u);
+      const fresh = !tested.has(u);
+      tested.add(u);
+      document.querySelectorAll(`.kb-key[data-usage="${u}"]`).forEach((k) => k.classList.add("down", "tested"));
+      if (fresh) refreshTestPanel();
+    }
+    refreshLast();
+  }, true);
+  window.addEventListener("keyup", (e) => {
+    if (!isTesting()) return;
+    e.preventDefault();
+    const u = CODE[e.code];
+    const t = pressedAt.get(e.code);
+    pressedAt.delete(e.code);
+    if (lastKey && lastKey.code === (e.code || e.key) && t != null) lastKey.ms = Math.round(performance.now() - t);
+    if (u != null) {
+      down.delete(u);
+      document.querySelectorAll(`.kb-key[data-usage="${u}"]`).forEach((k) => k.classList.remove("down"));
+    }
+    refreshLast();
+  }, true);
+  window.addEventListener("blur", () => { down.clear(); pressedAt.clear(); document.querySelectorAll(".kb-key.down").forEach((k) => k.classList.remove("down")); });
+  const refreshLast = () => {
+    const box = document.querySelector(".kbp-test .kb-card");
+    if (!box) return;
+    const fresh = testPanel().querySelector(".kb-card");
+    box.replaceWith(fresh);
+  };
+  const refreshTestPanel = () => {
+    const panel = document.querySelector(".kbp-test");
+    if (panel) panel.replaceWith(testPanel());
+  };
+  // LCD keys and knobs come from LiteDock's own device connection.
+  listen("input", (e) => {
+    if (!isTesting()) return;
+    const p = e.payload;
+    let node = null, id = null;
+    if (p.kind === "key") { id = "k" + p.index; node = document.querySelector(`.kb-lcd [data-lcd="${p.index}"]`); }
+    else { id = "n" + p.knob; node = document.querySelector(`.kb-knob[data-knob="${p.knob}"]`); }
+    if (!node) return;
+    const fresh = !testedExtra.has(id);
+    testedExtra.add(id);
+    node.classList.add("tested", "down");
+    setTimeout(() => node.classList.remove("down"), 180);
+    if (p.kind === "knobTurn") { const cap = node.querySelector("i"); cap.style.transform = `rotate(${(cap._r = (cap._r || 0) + p.dir * 30)}deg)`; }
+    lastKey = { name: p.kind === "key" ? `LCD key ${p.index + 1}` : `Knob ${p.knob + 1} ${p.kind === "knobTurn" ? (p.dir > 0 ? "turned right" : "turned left") : p.pressed ? "pressed" : "released"}`, code: p.kind, usage: null, ms: null };
+    if (fresh) refreshTestPanel(); else refreshLast();
+  });
+
   function systemPanel() {
     const info = view.info;
     const mac = !!info.mac;
@@ -320,10 +434,10 @@
       stopAnim();
       return;
     }
-    const tabs = el("div", { class: "kb-tabs" }, [["light", "Lighting"], ["keys", "Key mapping"], ["sys", "System"]].map(([id, n]) =>
+    const tabs = el("div", { class: "kb-tabs" }, [["light", "Lighting"], ["keys", "Key mapping"], ["test", "Key test"], ["sys", "System"]].map(([id, n]) =>
       el("button", { class: tab === id ? "on" : "", onclick: () => { tab = id; if (id === "keys") loadLayer(); render(); } }, n)));
-    const bottom = el("div", { class: "kb-bottom" }, tab === "light" ? lightingPanel() : tab === "keys" ? keysPanel() : systemPanel());
-    root.append(el("div", { class: "kb-top" + (tab === "keys" ? " picking" : "") }, keyboardEl()), tabs, bottom);
+    const bottom = el("div", { class: "kb-bottom" }, tab === "light" ? lightingPanel() : tab === "keys" ? keysPanel() : tab === "test" ? testPanel() : systemPanel());
+    root.append(el("div", { class: "kb-top" + (tab === "keys" ? " picking" : "") + (tab === "test" ? " testing" : "") }, keyboardEl()), tabs, bottom);
     bottom.scrollTop = scrollTop;
     layoutKeys();
     startAnim();
@@ -342,7 +456,7 @@
     }
   }
   function startAnim() {
-    if (anim || tab === "keys") { if (tab === "keys") stopAnim(true); return; }
+    if (anim || tab === "keys" || tab === "test") { if (tab === "keys" || tab === "test") stopAnim(true); return; }
     const t0 = performance.now();
     let last = 0;
     const step = (now) => {

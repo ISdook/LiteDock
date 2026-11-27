@@ -381,6 +381,7 @@ const TRAY_H: f64 = 348.0;
 /// Bumped every time the menu opens; a hidden menu is freed after a while.
 static TRAY_GEN: AtomicU64 = AtomicU64::new(0);
 static TRAY_HIDDEN_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+static TRAY_SHOWN_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 
 fn toggle_tray_menu(app: &AppHandle, at: tauri::PhysicalPosition<f64>) {
     // A right click while the menu is open first takes focus away (hiding it): treat as "close".
@@ -428,6 +429,10 @@ fn toggle_tray_menu(app: &AppHandle, at: tauri::PhysicalPosition<f64>) {
                         let a = app.clone();
                         w.on_window_event(move |ev| {
                             if let tauri::WindowEvent::Focused(false) = ev {
+                                // Ignore the focus flicker right after opening.
+                                if TRAY_SHOWN_AT.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(400)) {
+                                    return;
+                                }
                                 hide_tray_menu(&a);
                             }
                         });
@@ -438,6 +443,7 @@ fn toggle_tray_menu(app: &AppHandle, at: tauri::PhysicalPosition<f64>) {
             }
         };
         let _ = w.set_position(pos);
+        *TRAY_SHOWN_AT.lock().unwrap() = Some(std::time::Instant::now());
         let _ = w.show();
         let _ = w.set_focus();
         *TRAY_HIDDEN_AT.lock().unwrap() = None;
@@ -512,6 +518,11 @@ fn tray_do(app: AppHandle, s: S, what: String, value: Option<i64>, scene: Option
             hide_tray_menu(&app);
             show_window(&app);
             let _ = app.emit("check-update", ());
+        }
+        "openKeyboard" => {
+            hide_tray_menu(&app);
+            show_window(&app);
+            let _ = app.emit("show-view", "keyboard");
         }
         "quit" => {
             hide_tray_menu(&app);
