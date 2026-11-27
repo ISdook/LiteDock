@@ -326,7 +326,7 @@
         el("div", { class: "kt-count" }, el("b", {}, `${done} / ${total}`), el("span", { class: "muted" }, " keys work" + (done === total ? " — all keys tested ✓" : ""))),
         el("div", { class: "kt-count" }, el("b", {}, `${testedExtra.size} / 9`), el("span", { class: "muted" }, " LCD keys and knobs (press them, turn the knobs)")),
         el("button", { class: "ghost", onclick: () => { tested.clear(); testedExtra.clear(); down.clear(); lastKey = null; render(); } }, "Start over")),
-      el("p", { class: "hint kt-hint" }, "Windows keeps a few shortcuts for itself (Win key combos, Alt+Tab, Ctrl+Alt+Del), and Fn is handled inside the keyboard, so those can't show here. Remapped keys show what they send now."));
+      el("p", { class: "hint kt-hint" }, "While this page is open the LCD keys and knobs only light up here — their actions are paused and come back when you leave Key test. Windows keeps a few shortcuts for itself (Win key combos, Alt+Tab, Ctrl+Alt+Del), and Fn is handled inside the keyboard, so those can't show here. Remapped keys show what they send now."));
   }
   const isTesting = () => tab === "test" && !$k("#kb-view")?.classList.contains("hidden");
   const keyName = (e) => {
@@ -424,9 +424,19 @@
     window.toast?.("Keyboard reset");
   }
 
+  let testMode = false;
+  function setTestMode(on) {
+    if (on === testMode) return;
+    testMode = on;
+    invoke("kbd_test_mode", { on }).catch(() => {});
+  }
+  window.addEventListener("beforeunload", () => setTestMode(false));
+  document.addEventListener("visibilitychange", () => setTestMode(!document.hidden && isTesting()));
+
   function render() {
     const root = $k("#kb-view");
-    if (!root || root.classList.contains("hidden")) return;
+    if (!root || root.classList.contains("hidden")) return setTestMode(false);
+    setTestMode(tab === "test" && view.connected);
     const scrollTop = root.querySelector(".kb-bottom")?.scrollTop || 0;
     root.innerHTML = "";
     if (!view.connected) {
@@ -546,6 +556,6 @@
 
   window.LiteDockKeyboard = {
     show() { refresh(); },
-    hide() { stopAnim(); },
+    hide() { stopAnim(); setTestMode(false); },
   };
 })();

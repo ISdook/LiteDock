@@ -184,12 +184,28 @@ fn show_window(app: &AppHandle) {
         let _ = w.set_focus();
         return;
     }
-    let _ = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let built = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("LiteDock")
         .inner_size(1360.0, 860.0)
         .min_inner_size(1080.0, 680.0)
         .on_new_window(popup_handler(app.clone()))
         .build();
+    if let Ok(w) = built {
+        // Closing the editor always ends a key test, so the LCD keys work again.
+        w.on_window_event(|ev| {
+            if matches!(ev, tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }) {
+                KEY_TEST.store(false, Ordering::Relaxed);
+            }
+        });
+    }
+}
+
+/// While the editor's Key test page is open, LCD keys and knobs only light up there.
+static KEY_TEST: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn kbd_test_mode(on: bool) {
+    KEY_TEST.store(on, Ordering::Relaxed);
 }
 
 fn quit(app: &AppHandle) {
@@ -1418,6 +1434,7 @@ fn main() {
             kbd_set,
             kbd_layer,
             kbd_bind,
+            kbd_test_mode,
             tray_do,
             open_store,
             copy_streamdock_plugins,
@@ -1497,6 +1514,11 @@ fn main() {
             let h = app.handle().clone();
             let on_input: device::InputFn = Arc::new(move |input: Input| {
                 let s = shared(&h);
+                // Key test page open: show the press, but don't run the key's action.
+                if KEY_TEST.load(Ordering::Relaxed) {
+                    let _ = h.emit("input", input);
+                    return;
+                }
                 let out = s.engine.lock().unwrap().handle_input(input);
                 let _ = h.emit("input", input);
                 if out.moved {
