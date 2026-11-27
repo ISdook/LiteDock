@@ -16,22 +16,26 @@ pub enum DevCmd {
     Show(Keys),
     Brightness(u8),
     Animations(bool),
+    /// Keyboard setting commands (bodies after `CRT\0\0`, see `litedock_core::kbd`).
+    Kbd(Vec<Vec<u8>>),
     /// Internal: reader of session N lost the device.
     Lost(u64),
     Quit,
 }
 
 pub type InputFn = Arc<dyn Fn(Input) + Send + Sync>;
+/// Keyboard settings answers (DEVC, LYDMP, LYGET).
+pub type KbdFn = Arc<dyn Fn(litedock_core::kbd::KbReply) + Send + Sync>;
 
 /// Where device diagnostics are written.
 pub static LOG_PATH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 /// Some(name) = connected, None = disconnected.
 pub type StatusFn = Arc<dyn Fn(Option<String>) + Send + Sync>;
 
-pub fn spawn(tx: Sender<DevCmd>, rx: Receiver<DevCmd>, on_input: InputFn, on_status: StatusFn) -> std::thread::JoinHandle<()> {
+pub fn spawn(tx: Sender<DevCmd>, rx: Receiver<DevCmd>, on_input: InputFn, on_status: StatusFn, on_kbd: KbdFn) -> std::thread::JoinHandle<()> {
     std::thread::Builder::new()
         .name("k1pro".into())
-        .spawn(move || imp::run(tx, rx, on_input, on_status))
+        .spawn(move || imp::run(tx, rx, on_input, on_status, on_kbd))
         .expect("spawn device thread")
 }
 
@@ -107,14 +111,14 @@ mod imp {
         Some((writer, reader, name, report_len))
     }
 
-    pub fn run(tx: Sender<DevCmd>, rx: Receiver<DevCmd>, on_input: InputFn, on_status: StatusFn) {
+    pub fn run(tx: Sender<DevCmd>, rx: Receiver<DevCmd>, on_input: InputFn, on_status: StatusFn, on_kbd: KbdFn) {
         let mut ctx = Ctx { keys: vec![None; KEY_COUNT], brightness: 80, animations: true, session: 0 };
         let mut api: Option<HidApi> = None;
         loop {
             match open(&mut api) {
                 Some((w, r, name, report_len)) => {
                     ctx.session += 1;
-                    if session(&tx, &rx, w, r, name, report_len, &mut ctx, &on_input, &on_status) {
+                    if session(&tx, &rx, w, r, name, report_len, &mut ctx, &on_input, &on_status, &on_kbd) {
                         return;
                     }
                 }
@@ -137,7 +141,7 @@ mod imp {
             DevCmd::Show(k) => ctx.keys = k,
             DevCmd::Brightness(b) => ctx.brightness = b,
             DevCmd::Animations(a) => ctx.animations = a,
-            DevCmd::Lost(_) => {}
+            DevCmd::Kbd(_) | DevCmd::Lost(_) => {}
             DevCmd::Quit => return true,
         }
         false
@@ -160,6 +164,7 @@ mod imp {
         ctx: &mut Ctx,
         on_input: &InputFn,
         on_status: &StatusFn,
+        on_kbd: &KbdFn,
     ) -> bool {
         // Packet size from the device itself; the report id the firmware accepts by trying.
         let len = report_len.unwrap_or(REPORT_LEN);
@@ -179,6 +184,7 @@ mod imp {
             let alive = alive.clone();
             let tx = tx.clone();
             let on_input = on_input.clone();
+            let on_kbd = on_kbd.clone();
             let id = ctx.session;
             std::thread::Builder::new()
                 .name("k1pro-read".into())
@@ -190,6 +196,8 @@ mod imp {
                             Ok(n) => {
                                 if let Some(input) = parse_input(&buf[..n]) {
                                     on_input(input);
+                                } else if let Some(reply) = litedock_core::kbd::parse_reply(&buf[..n]) {
+                                    on_kbd(reply);
                                 }
                             }
                             Err(_) => {
@@ -230,6 +238,10 @@ mod imp {
             && ctx.keys.iter().enumerate().all(|(i, k)| send_key(i, k, 0))
             && send(&f.commit());
         if ok {
+            // Keyboard: read its settings and set its clock.
+            let (y, mo, d, h, mi, sec) = crate::os::local_time();
+            let _ = send(&f.command(&litedock_core::kbd::clock(y, mo, d, h, mi, sec)));
+            let _ = send(&f.command(&litedock_core::kbd::info()));
             on_status(Some(name));
             anims = reset_anims(&ctx.keys, ctx.animations);
         }
@@ -288,6 +300,13 @@ mod imp {
                     ok &= ctx.keys.iter().enumerate().all(|(i, k)| send_key(i, k, 0)) && send(&f.commit());
                     anims = reset_anims(&ctx.keys, a);
                 }
+                Ok(DevCmd::Kbd(bodies)) => {
+                    for b in &bodies {
+                        ok &= send(&f.command(b));
+                        // The keyboard controller needs a moment between settings packets.
+                        std::thread::sleep(Duration::from_millis(15));
+                    }
+                }
                 Ok(DevCmd::Lost(id)) if id == ctx.session => ok = false,
                 Ok(DevCmd::Lost(_)) => {}
                 Ok(DevCmd::Quit) | Err(RecvTimeoutError::Disconnected) => {
@@ -312,7 +331,7 @@ mod imp {
 mod imp {
     use super::*;
     /// Non-Windows builds only exist for development; no device access.
-    pub fn run(_tx: Sender<DevCmd>, rx: Receiver<DevCmd>, _on_input: InputFn, _on_status: StatusFn) {
+    pub fn run(_tx: Sender<DevCmd>, rx: Receiver<DevCmd>, _on_input: InputFn, _on_status: StatusFn, _on_kbd: KbdFn) {
         while let Ok(cmd) = rx.recv() {
             if let DevCmd::Quit = cmd {
                 return;

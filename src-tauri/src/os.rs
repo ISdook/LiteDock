@@ -27,6 +27,22 @@ pub fn run(action: &Action) {
     }
 }
 
+/// Local date and time: (year, month, day, hour, minute, second).
+pub fn local_time() -> (u16, u8, u8, u8, u8, u8) {
+    #[cfg(windows)]
+    unsafe {
+        let mut t: windows_sys::Win32::Foundation::SYSTEMTIME = std::mem::zeroed();
+        windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);
+        (t.wYear, t.wMonth as u8, t.wDay as u8, t.wHour as u8, t.wMinute as u8, t.wSecond as u8)
+    }
+    #[cfg(not(windows))]
+    {
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let (h, m, s) = ((secs / 3600 % 24) as u8, (secs / 60 % 60) as u8, (secs % 60) as u8);
+        (2026, 1, 1, h, m, s)
+    }
+}
+
 pub fn open_url(url: &str) {
     imp::shell_open(url, "")
 }

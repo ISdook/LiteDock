@@ -62,6 +62,16 @@ LiteDock runs plugins made for Mirabox **Stream Dock** and Elgato **Stream Deck*
 
 The K1 Pro's **keyboard-RGB keys** (LED mode/speed/brightness, Win/Mac switch) are built into Stream Dock, not plugins, and their commands aren't documented. They're marked ⚠; the keyboard's own Fn shortcuts for RGB still work.
 
+## Keyboard settings
+
+Switch the editor to **Keyboard** (top bar) to set up the K1 Pro's keyboard itself:
+
+- **Lighting** – 16 effects with a live preview on the on-screen keyboard, speed, brightness, rainbow or one colour (presets + recent colours).
+- **Key mapping** – click any key and make it another key, a media/system key, a shortcut (Ctrl/Shift/Alt/Win + key) or a lighting control, on any of the 4 layers. "Restore default" undoes it.
+- **System** – Windows/macOS layout, lights-off timer, firmware version, clock sync (automatic on connect) and factory reset.
+
+Everything is stored in the keyboard, so it keeps working without LiteDock running. The commands are the ones Mirabox's own keyboard page sends (same HID interface as the LCD keys).
+
 ## Backups
 
 ⚙ Settings → **Save backup…** writes a `.zip` with all your scenes and images. **Restore backup…** loads it back (e.g. on a new PC).

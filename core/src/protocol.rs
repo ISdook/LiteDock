@@ -23,7 +23,7 @@ pub const REPORT_LEN: usize = 1025;
 /// Report ids to try, in order. The SDK uses 0x04 for the K1 Pro.
 pub const REPORT_IDS: &[u8] = &[0x04, 0x00];
 /// Size of an input report buffer.
-pub const INPUT_LEN: usize = 513;
+pub const INPUT_LEN: usize = 1025;
 
 /// How packets are framed for this device.
 ///
@@ -47,6 +47,11 @@ impl Framing {
     /// Image bytes carried by each data packet.
     pub fn chunk(&self) -> usize {
         self.report_len - 1 - usize::from(self.report_id != 0)
+    }
+
+    /// A `CRT\0\0` command packet with this body (keyboard settings use these too).
+    pub fn command(&self, body: &[u8]) -> Vec<u8> {
+        self.packet(body)
     }
 
     fn packet(&self, body: &[u8]) -> Vec<u8> {

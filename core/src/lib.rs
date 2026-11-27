@@ -3,6 +3,7 @@
 
 pub mod engine;
 pub mod importer;
+pub mod kbd;
 pub mod model;
 pub mod protocol;
 pub mod render;

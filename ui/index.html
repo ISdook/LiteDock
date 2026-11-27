@@ -17,13 +17,20 @@
     <div class="brand"><span class="logo"></span>LiteDock</div>
     <div id="device-pill" class="pill off"><span class="dot"></span><span id="device-text">Keyboard not found</span></div>
     <div class="spacer"></div>
+    <div class="viewseg" id="viewseg">
+      <button data-view="deck" class="on">LCD keys &amp; knobs</button>
+      <button data-view="keyboard">Keyboard</button>
+    </div>
+    <div class="spacer"></div>
     <button id="btn-import" class="ghost">Import from Stream Dock</button>
     <button id="btn-plugins" class="ghost">Plugins</button>
     <button id="btn-check-update" class="ghost">Check for updates</button>
     <button id="btn-settings" class="icon" title="Settings">⚙</button>
   </header>
 
-  <main class="layout">
+  <main id="kb-view" class="kbview hidden"></main>
+
+  <main class="layout" id="deck-view">
     <aside class="sidebar">
       <div class="side-head">
         <span>Scenes</span>
@@ -132,5 +139,6 @@
   <script src="icons.js"></script>
   <script src="library.js"></script>
   <script src="app.js"></script>
+  <script src="keyboard.js"></script>
 </body>
 </html>
