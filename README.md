@@ -89,6 +89,9 @@ Your data lives in `%APPDATA%\LiteDock` (`config.json`, `state.json`, `images\`)
 
 ## Publishing a new version (maintainers)
 
+Add a `## x.y.z — date` section with `- ` lines to `CHANGELOG.md` (a test fails without it). That text is shown in LiteDock's What's new panel and used as the GitHub release notes.
+
+
 1. Bump `version` in `src-tauri/Cargo.toml` (e.g. `0.1.1`).
 2. Commit and push to `main`.
 3. GitHub Actions builds the installer and, because that version has no release yet, publishes release `v0.1.1` with the installer and `SHA256SUMS.txt`. Every LiteDock install picks it up (pushes that don't change the version just build).

@@ -1,6 +1,6 @@
 [package]
 name = "litedock"
-version = "0.3.2"
+version = "0.3.3"
 description = "Lightweight replacement for the Mirabox Stream Dock app (K1 Pro)"
 edition = "2021"
 license = "MIT"
