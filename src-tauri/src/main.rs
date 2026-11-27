@@ -20,7 +20,6 @@ use std::sync::OnceLock;
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
@@ -191,6 +190,199 @@ fn quit(app: &AppHandle) {
     }
     std::thread::sleep(Duration::from_millis(300));
     app.exit(0);
+}
+
+// ---------------------------------------------------------------- tray menu
+
+const TRAY_LABEL: &str = "tray";
+const TRAY_W: f64 = 300.0;
+const TRAY_H: f64 = 348.0;
+/// Bumped every time the menu opens; a hidden menu is freed after a while.
+static TRAY_GEN: AtomicU64 = AtomicU64::new(0);
+static TRAY_HIDDEN_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+fn toggle_tray_menu(app: &AppHandle, at: tauri::PhysicalPosition<f64>) {
+    // A right click while the menu is open first takes focus away (hiding it): treat as "close".
+    if TRAY_HIDDEN_AT.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(250)) {
+        return;
+    }
+    TRAY_GEN.fetch_add(1, Ordering::SeqCst);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Place the menu next to the cursor, inside the screen's work area (above the taskbar).
+        let mon = app.monitor_from_point(at.x, at.y).ok().flatten().or_else(|| app.primary_monitor().ok().flatten());
+        let scale = mon.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
+        let (w, h) = (TRAY_W * scale, TRAY_H * scale);
+        let (mut x, mut y) = (at.x - w + 8.0 * scale, at.y - h - 8.0 * scale);
+        if let Some(m) = &mon {
+            let wa = m.work_area();
+            let (l, t) = (wa.position.x as f64, wa.position.y as f64);
+            let (r, b) = (l + wa.size.width as f64, t + wa.size.height as f64);
+            if y < t {
+                y = (at.y + 8.0 * scale).min(b - h); // taskbar at the top
+            }
+            x = x.clamp(l + 4.0 * scale, (r - w - 4.0 * scale).max(l));
+            y = y.clamp(t + 4.0 * scale, (b - h - 4.0 * scale).max(t));
+        }
+        let pos = tauri::PhysicalPosition::new(x.round() as i32, y.round() as i32);
+        let w = match app.get_webview_window(TRAY_LABEL) {
+            Some(w) => {
+                let _ = app.emit_to(TRAY_LABEL, "tray-refresh", ());
+                w
+            }
+            None => {
+                let built = WebviewWindowBuilder::new(&app, TRAY_LABEL, WebviewUrl::App("tray.html".into()))
+                    .title("LiteDock")
+                    .inner_size(TRAY_W, TRAY_H)
+                    .resizable(false)
+                    .decorations(false)
+                    .shadow(true)
+                    .always_on_top(true)
+                    .skip_taskbar(true)
+                    .visible(false)
+                    .background_color(tauri::window::Color(20, 21, 29, 255))
+                    .build();
+                match built {
+                    Ok(w) => {
+                        let a = app.clone();
+                        w.on_window_event(move |ev| {
+                            if let tauri::WindowEvent::Focused(false) = ev {
+                                hide_tray_menu(&a);
+                            }
+                        });
+                        w
+                    }
+                    Err(_) => return,
+                }
+            }
+        };
+        let _ = w.set_position(pos);
+        let _ = w.show();
+        let _ = w.set_focus();
+        *TRAY_HIDDEN_AT.lock().unwrap() = None;
+    });
+}
+
+fn hide_tray_menu(app: &AppHandle) {
+    let Some(w) = app.get_webview_window(TRAY_LABEL) else { return };
+    if !w.is_visible().unwrap_or(false) {
+        return;
+    }
+    let _ = w.hide();
+    *TRAY_HIDDEN_AT.lock().unwrap() = Some(std::time::Instant::now());
+    // Keep it around briefly so reopening is instant, then free the WebView (low memory at idle).
+    let generation = TRAY_GEN.load(Ordering::SeqCst);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(45));
+        if TRAY_GEN.load(Ordering::SeqCst) == generation {
+            if let Some(w) = app.get_webview_window(TRAY_LABEL) {
+                if !w.is_visible().unwrap_or(true) {
+                    let _ = w.destroy();
+                }
+            }
+        }
+    });
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TrayScene {
+    id: String,
+    name: String,
+    pages: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TrayInfo {
+    version: &'static str,
+    device: Option<String>,
+    scenes: Vec<TrayScene>,
+    scene_id: String,
+    page: usize,
+    brightness: u8,
+    update: Option<String>,
+}
+
+#[tauri::command]
+fn tray_info(s: S) -> TrayInfo {
+    let (cfg, st) = s.snapshot();
+    TrayInfo {
+        version: updater::CURRENT,
+        device: s.device_name.lock().unwrap().clone(),
+        scenes: cfg.scenes.iter().map(|sc| TrayScene { id: sc.id.clone(), name: sc.name.clone(), pages: sc.pages.len() }).collect(),
+        scene_id: st.scene_id,
+        page: st.page,
+        brightness: cfg.settings.brightness,
+        update: s.update.lock().unwrap().as_ref().filter(|u| u.available).map(|u| u.latest.clone()),
+    }
+}
+
+/// Everything the tray menu can do.
+#[tauri::command(async)]
+fn tray_do(app: AppHandle, s: S, what: String, value: Option<i64>, scene: Option<String>) {
+    match what.as_str() {
+        "open" => {
+            hide_tray_menu(&app);
+            show_window(&app);
+        }
+        "update" => {
+            hide_tray_menu(&app);
+            show_window(&app);
+            let _ = app.emit("check-update", ());
+        }
+        "quit" => {
+            hide_tray_menu(&app);
+            quit(&app);
+        }
+        "hide" => hide_tray_menu(&app),
+        "size" => {
+            // The page measured itself: fit the window, keeping its bottom edge where it was.
+            let Some(w) = app.get_webview_window(TRAY_LABEL) else { return };
+            let h = value.unwrap_or(TRAY_H as i64).clamp(200, 700) as f64;
+            let scale = w.scale_factor().unwrap_or(1.0);
+            if let (Ok(pos), Ok(size)) = (w.outer_position(), w.inner_size()) {
+                let new_h = (h * scale).round() as i32;
+                if (new_h - size.height as i32).abs() > 2 {
+                    let _ = w.set_size(tauri::LogicalSize::new(TRAY_W, h));
+                    let _ = w.set_position(tauri::PhysicalPosition::new(pos.x, pos.y + size.height as i32 - new_h));
+                }
+            }
+        }
+        "brightness" => {
+            let b = value.unwrap_or(80).clamp(0, 100) as u8;
+            s.engine.lock().unwrap().cfg.settings.brightness = b;
+            let _ = s.dev.send(DevCmd::Brightness(b));
+            s.save_config();
+            let _ = app.emit("brightness", b);
+        }
+        "scene" | "page" => {
+            let moved = {
+                let mut e = s.engine.lock().unwrap();
+                let st = e.state.clone();
+                let scenes: Vec<(String, usize)> = e.cfg.scenes.iter().map(|sc| (sc.id.clone(), sc.pages.len().max(1))).collect();
+                let cur = scenes.iter().position(|(id, _)| *id == st.scene_id).unwrap_or(0);
+                let step = value.unwrap_or(1);
+                if what == "scene" {
+                    let target = match &scene {
+                        Some(id) => id.clone(),
+                        None if scenes.is_empty() => return,
+                        None => scenes[(cur as i64 + step).rem_euclid(scenes.len() as i64) as usize].0.clone(),
+                    };
+                    e.go(&target, 0)
+                } else {
+                    let pages = scenes.get(cur).map(|x| x.1).unwrap_or(1) as i64;
+                    let id = st.scene_id.clone();
+                    e.go(&id, (st.page as i64 + step).rem_euclid(pages) as usize)
+                }
+            };
+            if moved {
+                after_move(&app);
+            }
+        }
+        _ => {}
+    }
 }
 
 // ---------------------------------------------------------------- commands
@@ -1029,6 +1221,8 @@ fn main() {
             plugin_action_defaults,
             install_plugin,
             install_plugin_link,
+            tray_info,
+            tray_do,
             open_store,
             copy_streamdock_plugins,
             remove_plugin,
@@ -1130,29 +1324,19 @@ fn main() {
             });
             device::spawn(tx, rx, on_input, on_status);
 
-            // Tray
-            let open = MenuItem::with_id(app, "open", "Open LiteDock", true, None::<&str>)?;
-            let upd = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
-            let sep = PredefinedMenuItem::separator(app)?;
-            let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &upd, &sep, &quit_i])?;
+            // Tray: left click opens the editor, right click opens LiteDock's own menu.
             let mut tray = TrayIconBuilder::with_id("main")
                 .tooltip("LiteDock")
-                .menu(&menu)
                 .show_menu_on_left_click(false)
-                .on_menu_event(|app, ev| match ev.id().as_ref() {
-                    "open" => show_window(app),
-                    "update" => {
-                        show_window(app);
-                        let _ = app.emit("check-update", ());
-                    }
-                    "quit" => quit(app),
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, ev| {
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                .on_tray_icon_event(|tray, ev| match ev {
+                    TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
+                        hide_tray_menu(tray.app_handle());
                         show_window(tray.app_handle());
                     }
+                    TrayIconEvent::Click { button: MouseButton::Right, button_state: MouseButtonState::Up, position, .. } => {
+                        toggle_tray_menu(tray.app_handle(), position);
+                    }
+                    _ => {}
                 });
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
@@ -1161,6 +1345,10 @@ fn main() {
 
             if !hidden {
                 show_window(app.handle());
+            }
+            #[cfg(debug_assertions)]
+            if std::env::var("LITEDOCK_TRAY_TEST").is_ok() {
+                toggle_tray_menu(app.handle(), tauri::PhysicalPosition::new(1560.0, 990.0));
             }
             let h = app.handle().clone();
             std::thread::spawn(move || auto_update_loop(h));
