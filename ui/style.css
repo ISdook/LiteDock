@@ -307,3 +307,21 @@ body.has-banner .kbview { height: calc(100% - 52px - 43px); }
 .kt-bar { height: 100%; border-radius: 10px; background: linear-gradient(90deg, #2bb57a, #3ddc97); transition: width .2s; }
 .kt-count { font-size: 13px; }
 .kb-card > button.ghost { align-self: flex-start; margin-top: 4px; }
+
+/* What's new */
+dialog.whatsnew { width: min(560px, 92vw); padding: 0; overflow: hidden; }
+.wn-head { display: flex; gap: 14px; align-items: center; padding: 22px 24px 14px; background: radial-gradient(420px 160px at 0% 0%, rgba(124,92,255,.35), transparent 70%); border-bottom: 1px solid var(--line); }
+.wn-head h2 { margin: 0; font-size: 18px; }
+.wn-head p { margin: 2px 0 0; font-size: 13px; }
+.wn-badge { width: 42px; height: 42px; flex: none; border-radius: 12px; display: grid; place-items: center; font-size: 20px; color: #fff; background: linear-gradient(135deg, var(--accent), #3fb6ff); box-shadow: 0 6px 18px rgba(124,92,255,.4); }
+.wn-body { max-height: min(56vh, 480px); overflow: auto; padding: 8px 24px 4px; }
+.wn-ver { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.wn-ver:last-child { border-bottom: 0; }
+.wn-vhead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.wn-vhead b { font-size: 14px; color: var(--accent2); }
+.wn-vhead span { font-size: 12px; }
+.wn-ver ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.wn-ver li { line-height: 1.45; }
+.wn-ver li::marker { color: var(--accent); }
+.wn-ver code { font: 12px ui-monospace, Consolas, monospace; background: var(--panel3); padding: 1px 5px; border-radius: 5px; }
+dialog.whatsnew .dlg-foot { padding: 12px 24px 18px; }

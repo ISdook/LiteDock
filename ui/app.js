@@ -887,6 +887,57 @@ function setupDialogs(boot) {
   };
 }
 
+// ------------------------------------------------------------ what's new
+const cmpVer = (a, b) => {
+  const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  return 0;
+};
+const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const inlineMd = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+
+function showWhatsNew(entries, { title, sub, markSeen }) {
+  const body = $("#wn-body");
+  body.innerHTML = "";
+  for (const e of entries) {
+    const sec = document.createElement("section");
+    sec.className = "wn-ver";
+    sec.innerHTML = `<div class="wn-vhead"><b>v${esc(e.version)}</b>${e.date ? `<span class="muted">${esc(e.date)}</span>` : ""}</div>` +
+      `<ul>${e.items.map((i) => `<li>${inlineMd(i)}</li>`).join("")}</ul>`;
+    body.append(sec);
+  }
+  $("#wn-title").textContent = title;
+  $("#wn-sub").textContent = sub || "";
+  $("#wn-ok").onclick = () => { $("#whatsnew-dlg").close(); };
+  $("#whatsnew-dlg").onclose = () => { if (markSeen) invoke("changelog_seen").catch(() => {}); };
+  $("#wn-all").onclick = async () => {
+    const all = await call("changelog");
+    showWhatsNew(all, { title: "Changelog", sub: "Every LiteDock version", markSeen });
+  };
+  if (!$("#whatsnew-dlg").open) $("#whatsnew-dlg").showModal();
+}
+
+async function maybeShowWhatsNew(since) {
+  if (since == null) return;
+  const all = await call("changelog");
+  // Everything newer than the version last seen (just this one on a first run).
+  let list = since ? all.filter((e) => cmpVer(e.version, since) > 0 && cmpVer(e.version, version) <= 0) : all.filter((e) => e.version === version);
+  if (!list.length) list = all.filter((e) => e.version === version);
+  if (!list.length) return invoke("changelog_seen").catch(() => {});
+  showWhatsNew(list, {
+    title: since ? `Updated to v${version}` : `Welcome to LiteDock v${version}`,
+    sub: since ? `Here's what changed since v${since}.` : "Here's what's in this version.",
+    markSeen: true,
+  });
+}
+
+// Notes of a version that isn't installed yet (from its GitHub release).
+function showReleaseNotes(info) {
+  const items = String(info.notes || "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith("- ") || l.startsWith("* ")).map((l) => l.slice(2));
+  if (!items.length) return call("open_url", { url: info.page });
+  showWhatsNew([{ version: info.latest, date: "", items }], { title: `LiteDock v${info.latest}`, sub: `Available now — you have v${info.current}.`, markSeen: false });
+}
+
 // ------------------------------------------------------------ boot
 async function boot() {
   const b = await call("bootstrap");
@@ -919,7 +970,12 @@ async function boot() {
   };
   $("#btn-check-update").onclick = () => checkUpdate(true);
   $("#update-install").onclick = installUpdate;
-  $("#update-notes").onclick = () => updateInfo && call("open_url", { url: updateInfo.page });
+  $("#update-notes").onclick = () => updateInfo && showReleaseNotes(updateInfo);
+  $("#btn-whatsnew").onclick = async () => {
+    $("#settings-dlg").close();
+    showWhatsNew(await call("changelog"), { title: "Changelog", sub: `You have v${version}`, markSeen: false });
+  };
+  setTimeout(() => maybeShowWhatsNew(b.whatsNewSince), 600);
 
   await listen("location", async (e) => {
     if (e.payload.sceneId !== st.sceneId || e.payload.page !== st.page) {

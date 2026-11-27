@@ -86,7 +86,20 @@
       <button id="btn-datadir" class="ghost">Open data folder</button>
     </div>
     <p class="muted" id="about"></p>
-    <div class="dlg-foot"><button id="btn-github" class="link">GitHub page</button><div class="spacer"></div><button class="primary" data-close>Done</button></div>
+    <div class="dlg-foot"><button id="btn-github" class="link">GitHub page</button><button id="btn-whatsnew" class="link">What's new</button><div class="spacer"></div><button class="primary" data-close>Done</button></div>
+  </dialog>
+
+  <!-- What's new -->
+  <dialog id="whatsnew-dlg" class="whatsnew">
+    <div class="wn-head">
+      <div class="wn-badge">✦</div>
+      <div>
+        <h2 id="wn-title">What's new</h2>
+        <p class="muted" id="wn-sub"></p>
+      </div>
+    </div>
+    <div id="wn-body" class="wn-body"></div>
+    <div class="dlg-foot"><button id="wn-all" class="link">Full changelog</button><div class="spacer"></div><button id="wn-ok" class="primary" autofocus>Got it</button></div>
   </dialog>
 
   <!-- Plugins -->

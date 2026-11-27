@@ -77,6 +77,22 @@ jobs:
             target/release/bundle/nsis/*-portable.zip
             target/release/bundle/nsis/SHA256SUMS.txt
 
+      - name: Release notes from CHANGELOG.md
+        if: steps.ver.outputs.release == 'true'
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $out = @(); $on = $false
+          foreach ($l in $lines) {
+            if ($l -match '^## ') { if ($on) { break }; $on = $l -match "^## v?$([regex]::Escape($v))\b"; continue }
+            if ($on) { $out += $l }
+          }
+          if (-not $out) { $out = @("- See the commits for this version.") }
+          $out += ""; $out += "**Download:** ``LiteDock_${v}_x64-setup.exe`` (installer) or ``LiteDock_${v}_x64-portable.zip`` (no install)."
+          ($out -join "`n").Trim() | Out-File -Encoding utf8 release-notes.md
+          Get-Content release-notes.md
+
       - name: Publish GitHub release
         if: steps.ver.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
@@ -88,4 +104,5 @@ jobs:
             target/release/bundle/nsis/*-setup.exe
             target/release/bundle/nsis/*-portable.zip
             target/release/bundle/nsis/SHA256SUMS.txt
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: false

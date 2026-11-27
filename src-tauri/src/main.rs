@@ -606,6 +606,8 @@ struct Boot {
     data_dir: String,
     portable: bool,
     streamdock_found: bool,
+    /// Version the user last saw the "What's new" panel for, when it differs from this one.
+    whats_new_since: Option<String>,
 }
 
 #[tauri::command]
@@ -620,7 +622,47 @@ fn bootstrap(s: S) -> Boot {
         data_dir: s.paths.data.display().to_string(),
         portable: updater::portable_dir().is_some(),
         streamdock_found: importer::default_streamdock_dir().map(|d| d.join("profiles").is_dir()).unwrap_or(false),
+        whats_new_since: {
+            let seen = std::fs::read_to_string(s.paths.data.join("seen-version.txt")).unwrap_or_default().trim().to_string();
+            (seen != updater::CURRENT).then_some(seen)
+        },
     }
+}
+
+// ---------------------------------------------------------------- changelog
+
+const CHANGELOG: &str = include_str!("../../CHANGELOG.md");
+
+#[derive(Serialize, Debug, PartialEq)]
+struct ChangelogEntry {
+    version: String,
+    date: String,
+    items: Vec<String>,
+}
+
+/// `## 1.2.3 — date` headings followed by `- item` lines.
+fn parse_changelog(text: &str) -> Vec<ChangelogEntry> {
+    let mut out: Vec<ChangelogEntry> = Vec::new();
+    for line in text.lines() {
+        if let Some(h) = line.strip_prefix("## ") {
+            let (v, d) = h.split_once(['—', '-']).map(|(a, b)| (a, b)).unwrap_or((h, ""));
+            out.push(ChangelogEntry { version: v.trim().trim_start_matches('v').to_string(), date: d.trim().to_string(), items: vec![] });
+        } else if let (Some(item), Some(e)) = (line.trim_start().strip_prefix("- "), out.last_mut()) {
+            e.items.push(item.trim().to_string());
+        }
+    }
+    out
+}
+
+#[tauri::command]
+fn changelog() -> Vec<ChangelogEntry> {
+    parse_changelog(CHANGELOG)
+}
+
+/// The user closed the "What's new" panel for this version.
+#[tauri::command]
+fn changelog_seen(s: S) {
+    let _ = std::fs::write(s.paths.data.join("seen-version.txt"), updater::CURRENT);
 }
 
 #[tauri::command(async)]
@@ -1435,6 +1477,8 @@ fn main() {
             kbd_layer,
             kbd_bind,
             kbd_test_mode,
+            changelog,
+            changelog_seen,
             tray_do,
             open_store,
             copy_streamdock_plugins,
@@ -1585,4 +1629,16 @@ fn main() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod changelog_tests {
+    #[test]
+    fn changelog_has_this_version() {
+        let log = super::parse_changelog(super::CHANGELOG);
+        assert!(!log.is_empty());
+        assert_eq!(log[0].version, super::updater::CURRENT, "add a CHANGELOG.md entry for this version");
+        assert!(log.iter().all(|e| !e.items.is_empty()));
+        assert_eq!(log[0].date, "2026-11-27");
+    }
 }

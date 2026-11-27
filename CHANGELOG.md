@@ -1,0 +1,50 @@
+# Changelog
+
+Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
+Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
+
+## 0.3.3 — 2026-11-27
+- **What's new panel**: after every update LiteDock shows what changed. Open it again any time from Settings → What's new.
+- The update banner's **Release notes** now shows the new version's changes inside LiteDock.
+
+## 0.3.2 — 2026-11-27
+- **Key test** no longer runs the LCD keys' and knobs' actions while you test them. They work again as soon as you leave the Key test tab, switch view, minimise or close the editor.
+
+## 0.3.1 — 2026-11-27
+- Tray menu: new **Keyboard lighting** page — effect, brightness, speed and colour without opening the editor.
+- Keyboard section: new **Key test** tab. Pressed keys light up green with key code, HID usage and hold time; LCD keys and knobs count too.
+- Fixed the tray menu sometimes closing right after it opened.
+
+## 0.3.0 — 2026-11-27
+- New **Keyboard** section for the K1 Pro's keyboard: 16 lighting effects with a live preview, speed, brightness, rainbow or one colour.
+- **Key mapping** on 4 layers: make any key another key, a media key, a shortcut or a lighting control. Saved in the keyboard itself.
+- **System**: Windows/macOS layout, lights-off timer, firmware version, clock sync and factory reset.
+
+## 0.2.3 — 2026-11-27
+- New dark tray menu: keyboard status, scene and page switching, key brightness, updates and quit.
+
+## 0.2.2 — 2026-11-27
+- Fixed the app freezing when web-based plugins (OBS, Time, Weather…) were put on a key.
+- Plugin sign-in windows work (Discord, Spotify, Twitch…).
+- The Test button now presses plugin keys.
+
+## 0.2.1 — 2026-11-27
+- Install plugins from a link: Stream Dock store pages, GitHub and direct `.streamDeckPlugin` files.
+- Browse the Stream Dock store and Elgato Marketplace inside LiteDock; Get / Download installs straight away.
+
+## 0.2.0 — 2026-11-26
+- New editor: scenes, a drag-and-drop action library and a settings panel like Stream Dock's.
+- Drag apps and files from the desktop onto keys.
+- Stream Deck / Stream Dock plugins run in LiteDock.
+
+## 0.1.3 — 2026-11-26
+- Fixed garbled key images.
+
+## 0.1.2 — 2026-11-26
+- Fixed misplaced key images and cropped logos.
+
+## 0.1.1 — 2026-11-26
+- Portable version (no install).
+
+## 0.1.0 — 2026-11-26
+- First release: low-CPU replacement for Stream Dock, remembers your page, imports Stream Dock scenes and backups, updates itself from GitHub.
