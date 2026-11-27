@@ -50,6 +50,7 @@ struct Shared {
     cache: Mutex<HashMap<String, Arc<Rendered>>>,
     previews: Mutex<HashMap<String, String>>,
     update: Mutex<Option<updater::UpdateInfo>>,
+    upd: Mutex<Upd>,
     host: OnceLock<Arc<plugins::Host>>,
     kbd: Mutex<KbdState>,
 }
@@ -1227,25 +1228,232 @@ fn import_backup(app: AppHandle, s: S) -> Result<Option<ImportResult>, String> {
     Ok(Some(ImportResult { config: s.snapshot().0, state, report: ImportReport::default() }))
 }
 
-#[tauri::command(async)]
-fn check_update(app: AppHandle, s: S) -> Result<updater::UpdateInfo, String> {
-    let info = updater::check()?;
-    *s.update.lock().unwrap() = Some(info.clone());
-    let _ = app.emit("update", info.clone());
-    Ok(info)
+// ---------------------------------------------------------------- updates
+
+/// Unix time of the last LCD key/knob use (auto-install waits until the keyboard is idle).
+static LAST_INPUT: AtomicU64 = AtomicU64::new(0);
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+#[derive(Clone, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct UpdStatus {
+    /// idle | checking | latest | available | downloading | ready | installing | error
+    state: &'static str,
+    info: Option<updater::UpdateInfo>,
+    downloaded: u64,
+    total: Option<u64>,
+    /// Unix seconds.
+    last_checked: Option<u64>,
+    error: Option<String>,
+    mode: String,
+    every_hours: u32,
+}
+
+#[derive(Default)]
+struct Upd {
+    status: UpdStatus,
+    ready: Option<PathBuf>,
+    downloading: bool,
+}
+
+fn upd_checked_file(s: &Shared) -> PathBuf {
+    s.paths.data.join("update-checked.txt")
+}
+
+fn upd_snapshot(s: &Shared) -> UpdStatus {
+    let settings = s.engine.lock().unwrap().cfg.settings.clone();
+    let mut st = s.upd.lock().unwrap().status.clone();
+    if st.state.is_empty() {
+        st.state = "idle";
+    }
+    if st.last_checked.is_none() {
+        st.last_checked = std::fs::read_to_string(upd_checked_file(s)).ok().and_then(|t| t.trim().parse().ok());
+    }
+    st.mode = settings.update_mode().to_string();
+    st.every_hours = settings.update_every_hours.clamp(1, 168);
+    st
+}
+
+fn upd_set(app: &AppHandle, f: impl FnOnce(&mut Upd)) {
+    let s = shared(app);
+    f(&mut s.upd.lock().unwrap());
+    let _ = app.emit("update-status", upd_snapshot(&s));
+}
+
+/// Look for a new version; downloads it in the background when the mode says so.
+fn run_check(app: &AppHandle, manual: bool) -> Result<UpdStatus, String> {
+    let s = shared(app);
+    upd_set(app, |u| {
+        if !u.downloading && u.ready.is_none() {
+            u.status.state = "checking";
+        }
+        u.status.error = None;
+    });
+    let result = updater::check();
+    let now = now_secs();
+    let _ = std::fs::write(upd_checked_file(&s), now.to_string());
+    match result {
+        Ok(info) => {
+            *s.update.lock().unwrap() = Some(info.clone());
+            let _ = app.emit("update", info.clone());
+            let mode = s.engine.lock().unwrap().cfg.settings.update_mode().to_string();
+            let already = {
+                let u = s.upd.lock().unwrap();
+                u.ready.is_some() && u.status.info.as_ref().map(|i| i.latest == info.latest).unwrap_or(false) || u.downloading
+            };
+            upd_set(app, |u| {
+                u.status.last_checked = Some(now);
+                if !already {
+                    u.status.state = if info.available { "available" } else { "latest" };
+                    u.ready = None;
+                }
+                u.status.info = Some(info.clone());
+            });
+            if info.available && !already && (mode == "auto" || mode == "download" || manual && mode != "off") && !(manual && mode == "notify") {
+                start_download(app);
+            }
+            Ok(upd_snapshot(&s))
+        }
+        Err(e) => {
+            upd_set(app, |u| {
+                u.status.last_checked = Some(now);
+                if !u.downloading && u.ready.is_none() {
+                    u.status.state = "error";
+                }
+                u.status.error = Some(e.clone());
+            });
+            Err(e)
+        }
+    }
+}
+
+fn start_download(app: &AppHandle) {
+    let s = shared(app);
+    let info = {
+        let mut u = s.upd.lock().unwrap();
+        if u.downloading {
+            return;
+        }
+        let Some(info) = u.status.info.clone().filter(|i| i.available) else { return };
+        u.downloading = true;
+        info
+    };
+    upd_set(app, |u| {
+        u.status.state = "downloading";
+        u.status.downloaded = 0;
+        u.status.total = None;
+    });
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let r = updater::download_update_with(&info, &mut |done, total| {
+            upd_set(&app, |u| {
+                u.status.downloaded = done;
+                u.status.total = total;
+            });
+        });
+        match r {
+            Ok(path) => {
+                upd_set(&app, |u| {
+                    u.downloading = false;
+                    u.ready = Some(path);
+                    u.status.state = "ready";
+                });
+                maybe_auto_install(&app);
+            }
+            Err(e) => upd_set(&app, |u| {
+                u.downloading = false;
+                u.status.state = "error";
+                u.status.error = Some(e);
+            }),
+        }
+    });
+}
+
+/// Auto mode: install a downloaded update once nobody is using LiteDock
+/// (editor closed, no LCD key or knob used for 2 minutes). LiteDock restarts in the tray.
+fn maybe_auto_install(app: &AppHandle) -> bool {
+    let s = shared(app);
+    if s.engine.lock().unwrap().cfg.settings.update_mode() != "auto" {
+        return false;
+    }
+    let Some(path) = s.upd.lock().unwrap().ready.clone() else { return false };
+    let idle = now_secs().saturating_sub(LAST_INPUT.load(Ordering::Relaxed)) >= 120;
+    if app.get_webview_window("main").is_some() || !idle || KEY_TEST.load(Ordering::Relaxed) {
+        return false;
+    }
+    upd_set(app, |u| u.status.state = "installing");
+    if updater::launch_update(&path, true).is_ok() {
+        quit(app);
+        return true;
+    }
+    upd_set(app, |u| u.status.state = "ready");
+    false
+}
+
+fn auto_update_loop(app: AppHandle) {
+    std::thread::sleep(Duration::from_secs(20));
+    loop {
+        let s = shared(&app);
+        let (mode, hours) = {
+            let st = &s.engine.lock().unwrap().cfg.settings;
+            (st.update_mode().to_string(), st.update_every_hours.clamp(1, 168) as u64)
+        };
+        if mode != "off" {
+            let last = upd_snapshot(&s).last_checked.unwrap_or(0);
+            let busy = s.upd.lock().unwrap().downloading;
+            if !busy && now_secs().saturating_sub(last) >= hours * 3600 {
+                let _ = run_check(&app, false);
+            }
+            if maybe_auto_install(&app) {
+                return;
+            }
+        }
+        std::thread::sleep(Duration::from_secs(60));
+    }
+}
+
+#[tauri::command]
+fn update_status(s: S) -> UpdStatus {
+    upd_snapshot(&s)
 }
 
 #[tauri::command(async)]
+fn check_update(app: AppHandle) -> Result<UpdStatus, String> {
+    run_check(&app, true)
+}
+
+/// Restart into the new version now (downloads first if needed).
+#[tauri::command(async)]
 fn install_update(app: AppHandle, s: S) -> Result<(), String> {
-    let info = match s.update.lock().unwrap().clone() {
-        Some(i) if i.available => i,
-        _ => updater::check()?,
+    let ready = s.upd.lock().unwrap().ready.clone();
+    let path = match ready {
+        Some(p) => p,
+        None => {
+            let info = match s.update.lock().unwrap().clone() {
+                Some(i) if i.available => i,
+                _ => updater::check()?,
+            };
+            if !info.available {
+                return Err("You already have the latest version.".into());
+            }
+            upd_set(&app, |u| {
+                u.status.info = Some(info.clone());
+                u.status.state = "downloading";
+            });
+            let a = app.clone();
+            updater::download_update_with(&info, &mut |done, total| {
+                upd_set(&a, |u| {
+                    u.status.downloaded = done;
+                    u.status.total = total;
+                })
+            })?
+        }
     };
-    if !info.available {
-        return Err("You already have the latest version.".into());
-    }
-    let installer = updater::download_update(&info)?;
-    updater::launch_update(&installer, false)?;
+    upd_set(&app, |u| u.status.state = "installing");
+    updater::launch_update(&path, false)?;
     quit(&app);
     Ok(())
 }
@@ -1273,33 +1481,6 @@ fn data_dir() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
         .join("LiteDock")
-}
-
-fn auto_update_loop(app: AppHandle) {
-    std::thread::sleep(Duration::from_secs(30));
-    loop {
-        let s = shared(&app);
-        let enabled = s.engine.lock().unwrap().cfg.settings.auto_update;
-        let mut wait = Duration::from_secs(6 * 3600);
-        if enabled {
-            if let Ok(info) = updater::check() {
-                *s.update.lock().unwrap() = Some(info.clone());
-                let _ = app.emit("update", info.clone());
-                if info.available {
-                    if app.get_webview_window("main").is_some() {
-                        // Editor open: the banner offers "Install now"; try again later.
-                        wait = Duration::from_secs(10 * 60);
-                    } else if let Ok(path) = updater::download_update(&info) {
-                        if updater::launch_update(&path, true).is_ok() {
-                            quit(&app);
-                            return;
-                        }
-                    }
-                }
-            }
-        }
-        std::thread::sleep(wait);
-    }
 }
 
 /// Bridges the plugin host to the app.
@@ -1479,6 +1660,7 @@ fn main() {
             kbd_test_mode,
             changelog,
             changelog_seen,
+            update_status,
             tray_do,
             open_store,
             copy_streamdock_plugins,
@@ -1532,6 +1714,7 @@ fn main() {
                 cache: Mutex::new(HashMap::new()),
                 previews: Mutex::new(HashMap::new()),
                 update: Mutex::new(None),
+                upd: Mutex::new(Upd::default()),
                 host: OnceLock::new(),
                 kbd: Mutex::new(KbdState::default()),
             });
@@ -1558,6 +1741,7 @@ fn main() {
             let h = app.handle().clone();
             let on_input: device::InputFn = Arc::new(move |input: Input| {
                 let s = shared(&h);
+                LAST_INPUT.store(now_secs(), Ordering::Relaxed);
                 // Key test page open: show the press, but don't run the key's action.
                 if KEY_TEST.load(Ordering::Relaxed) {
                     let _ = h.emit("input", input);
@@ -1608,7 +1792,8 @@ fn main() {
             }
             tray.build(app)?;
 
-            if !hidden {
+            let open_editor = shared(app.handle()).engine.lock().unwrap().cfg.settings.open_editor_on_start;
+            if !hidden && open_editor {
                 show_window(app.handle());
             }
             #[cfg(debug_assertions)]

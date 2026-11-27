@@ -228,11 +228,47 @@ pub struct Settings {
     pub auto_update: bool,
     #[serde(default = "yes")]
     pub start_with_windows: bool,
+    /// "auto" (download, install when idle), "download" (download, ask), "notify", "off".
+    /// Missing in older configs: follows `auto_update`.
+    #[serde(default)]
+    pub update_mode: Option<String>,
+    /// Hours between update checks.
+    #[serde(default = "six")]
+    pub update_every_hours: u32,
+    /// Show the What's new panel after an update.
+    #[serde(default = "yes")]
+    pub show_whats_new: bool,
+    /// Open the editor when LiteDock is started by hand (not at Windows start).
+    #[serde(default = "yes")]
+    pub open_editor_on_start: bool,
+}
+
+fn six() -> u32 {
+    6
+}
+
+impl Settings {
+    pub fn update_mode(&self) -> &str {
+        match self.update_mode.as_deref() {
+            Some(m @ ("auto" | "download" | "notify" | "off")) => m,
+            _ if self.auto_update => "auto",
+            _ => "notify",
+        }
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { brightness: 80, animations: true, auto_update: true, start_with_windows: true }
+        Settings {
+            brightness: 80,
+            animations: true,
+            auto_update: true,
+            start_with_windows: true,
+            update_mode: None,
+            update_every_hours: 6,
+            show_whats_new: true,
+            open_editor_on_start: true,
+        }
     }
 }
 

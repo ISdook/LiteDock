@@ -3,6 +3,12 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.3.4 — 2026-11-27
+- **New Settings**: a bigger window with sections for General, LCD keys, Updates, Backup and About, with clear on/off switches.
+- **Better auto-updater**: choose *Automatically* (downloads in the background and installs when you're not using LiteDock — your keys keep working), *Download, then ask me*, *Only tell me* or *Never check*, and how often to check (hourly, every 6 h or daily).
+- Updates show their download progress, and once ready a **Restart now** button installs them in seconds.
+- New options: open the editor when you start LiteDock, and show What's new after updates.
+
 ## 0.3.3 — 2026-11-27
 - **What's new panel**: after every update LiteDock shows what changed. Open it again any time from Settings → What's new.
 - The update banner's **Release notes** now shows the new version's changes inside LiteDock.
