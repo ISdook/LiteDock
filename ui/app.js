@@ -822,6 +822,16 @@ function setupDialogs(boot) {
   $("#btn-github").onclick = () => call("open_url", { url: "https://github.com/ISdook/LiteDock" });
 
   $("#btn-plugins").onclick = () => openPluginsDialog();
+  const showView = (v) => {
+    document.querySelectorAll("#viewseg button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
+    $("#deck-view").classList.toggle("hidden", v !== "deck");
+    $("#kb-view").classList.toggle("hidden", v !== "keyboard");
+    store.set("view", v);
+    if (v === "keyboard") window.LiteDockKeyboard?.show();
+    else window.LiteDockKeyboard?.hide();
+  };
+  document.querySelectorAll("#viewseg button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
+  if (store.get("view", "deck") === "keyboard") setTimeout(() => showView("keyboard"), 0);
   $("#pl-url-go").onclick = installFromLink;
   $("#pl-url").onkeydown = (e) => { if (e.key === "Enter") installFromLink(); };
   $("#pl-store-sd").onclick = () => call("open_store", { store: "streamdock" });

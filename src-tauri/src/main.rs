@@ -8,6 +8,7 @@ mod updater;
 
 use base64::Engine as _;
 use device::DevCmd;
+use litedock_core::kbd;
 use litedock_core::engine::Engine;
 use litedock_core::importer::{self, ImportReport};
 use litedock_core::model::*;
@@ -50,6 +51,16 @@ struct Shared {
     previews: Mutex<HashMap<String, String>>,
     update: Mutex<Option<updater::UpdateInfo>>,
     host: OnceLock<Arc<plugins::Host>>,
+    kbd: Mutex<KbdState>,
+}
+
+/// What we know about the keyboard part (lighting, layers…), filled from its answers.
+#[derive(Default)]
+struct KbdState {
+    info: kbd::KbInfo,
+    /// Last layer table per layer (action type per key usage).
+    layers: HashMap<u8, Vec<u8>>,
+    keys: HashMap<(u8, u8), kbd::KeyAction>,
 }
 
 type S<'a> = State<'a, Arc<Shared>>;
@@ -190,6 +201,176 @@ fn quit(app: &AppHandle) {
     }
     std::thread::sleep(Duration::from_millis(300));
     app.exit(0);
+}
+
+// ---------------------------------------------------------------- keyboard settings
+
+fn on_kbd_reply(app: &AppHandle, reply: kbd::KbReply) {
+    let s = shared(app);
+    match reply {
+        kbd::KbReply::Info(info) => {
+            s.kbd.lock().unwrap().info = info.clone();
+            let _ = app.emit("kbd-info", info);
+        }
+        kbd::KbReply::LayerDump { layer, actions } => {
+            // Ask for the details of every changed key on this layer.
+            let changed: Vec<u8> = actions.iter().enumerate().filter(|(_, a)| **a != 0).map(|(u, _)| u as u8).collect();
+            {
+                let mut st = s.kbd.lock().unwrap();
+                st.keys.retain(|(l, _), _| *l != layer);
+                st.layers.insert(layer, actions);
+            }
+            let _ = app.emit("kbd-layer", serde_json::json!({ "layer": layer, "changed": changed }));
+            if !changed.is_empty() {
+                let _ = s.dev.send(DevCmd::Kbd(changed.iter().map(|u| kbd::key_get(layer, *u)).collect()));
+            }
+        }
+        kbd::KbReply::Key { layer, usage, action } => {
+            {
+                let mut st = s.kbd.lock().unwrap();
+                match &action {
+                    Some(a) => {
+                        st.keys.insert((layer, usage), a.clone());
+                    }
+                    None => {
+                        st.keys.remove(&(layer, usage));
+                    }
+                }
+            }
+            let _ = app.emit("kbd-key", serde_json::json!({ "layer": layer, "usage": usage, "action": action }));
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct KbdView {
+    connected: bool,
+    info: kbd::KbInfo,
+    effects: Vec<(&'static str, &'static str)>,
+    sleep_choices: &'static [u32],
+}
+
+#[tauri::command]
+fn kbd_state(s: S) -> KbdView {
+    #[cfg(debug_assertions)]
+    if std::env::var("LITEDOCK_FAKE_KBD").is_ok() {
+        let mut st = s.kbd.lock().unwrap();
+        if st.info.firmware.is_none() {
+            st.info = kbd::KbInfo { effect: Some(3), speed: Some(3), brightness: Some(80), mac: Some(false), firmware: Some("V3.K1_PRO.03.006".into()), custom_color: Some(false), hsv: None, sleep: Some(300), sleep_known: true };
+        }
+        return KbdView { connected: true, info: st.info.clone(), effects: kbd::EFFECTS.to_vec(), sleep_choices: kbd::SLEEP_CHOICES };
+    }
+    KbdView {
+        connected: s.device_name.lock().unwrap().is_some(),
+        info: s.kbd.lock().unwrap().info.clone(),
+        effects: kbd::EFFECTS.to_vec(),
+        sleep_choices: kbd::SLEEP_CHOICES,
+    }
+}
+
+/// One keyboard setting change from the editor.
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum KbdSet {
+    Effect { index: u8 },
+    Speed { level: u8 },
+    Brightness { value: u8 },
+    Color { custom: bool, rgb: [u8; 3], hue: u16, sat: u8, val: u8 },
+    Os { mac: bool },
+    Sleep { seconds: Option<u32> },
+    Clock,
+    Refresh,
+    FactoryReset,
+}
+
+#[tauri::command]
+fn kbd_set(app: AppHandle, s: S, set: KbdSet) {
+    let reset = matches!(set, KbdSet::FactoryReset);
+    let mut st = s.kbd.lock().unwrap();
+    let info = &mut st.info;
+    let cmds = match set {
+        KbdSet::Effect { index } => {
+            info.effect = Some(index);
+            vec![kbd::effect(index)]
+        }
+        KbdSet::Speed { level } => {
+            info.speed = Some(level);
+            vec![kbd::speed(level)]
+        }
+        KbdSet::Brightness { value } => {
+            info.brightness = Some(value);
+            vec![kbd::brightness(value)]
+        }
+        KbdSet::Color { custom, rgb, hue, sat, val } => {
+            info.custom_color = Some(custom);
+            info.hsv = Some([hue, sat as u16, val as u16]);
+            vec![kbd::color(custom, rgb, hue, sat, val)]
+        }
+        KbdSet::Os { mac } => {
+            info.mac = Some(mac);
+            vec![kbd::os(mac)]
+        }
+        KbdSet::Sleep { seconds } => {
+            info.sleep = seconds;
+            info.sleep_known = true;
+            vec![kbd::sleep(seconds)]
+        }
+        KbdSet::Clock => {
+            let (y, mo, d, h, mi, sec) = os::local_time();
+            vec![kbd::clock(y, mo, d, h, mi, sec)]
+        }
+        KbdSet::Refresh => vec![kbd::info()],
+        KbdSet::FactoryReset => {
+            st.keys.clear();
+            st.layers.clear();
+            let mut v = kbd::factory_reset();
+            v.push(kbd::info());
+            v
+        }
+    };
+    drop(st);
+    let _ = s.dev.send(DevCmd::Kbd(cmds));
+    if reset {
+        // The reset also clears the LCD keys: draw them again.
+        let anim = s.engine.lock().unwrap().cfg.settings.animations;
+        let _ = s.dev.send(DevCmd::Animations(anim));
+    }
+    let _ = app.emit_to("tray", "kbd-changed", ());
+}
+
+/// Read one layer's key mapping (answers arrive as kbd-layer / kbd-key events).
+#[tauri::command]
+fn kbd_layer(s: S, layer: u8) -> Vec<serde_json::Value> {
+    let _ = s.dev.send(DevCmd::Kbd(vec![kbd::layer_dump(layer)]));
+    // What we already know, so the view fills in at once.
+    let st = s.kbd.lock().unwrap();
+    st.keys
+        .iter()
+        .filter(|((l, _), _)| *l == layer)
+        .map(|((_, u), a)| serde_json::json!({ "usage": u, "action": a }))
+        .collect()
+}
+
+/// Remap a key (`action` = None puts it back to default).
+#[tauri::command]
+fn kbd_bind(s: S, layer: u8, usage: u8, action: Option<kbd::KeyAction>) {
+    let cmds = match &action {
+        Some(a) => vec![kbd::key_set(layer, usage, a), kbd::key_get(layer, usage)],
+        None => vec![kbd::key_reset(usage), kbd::layer_dump(layer)],
+    };
+    {
+        let mut st = s.kbd.lock().unwrap();
+        match action {
+            Some(a) => {
+                st.keys.insert((layer, usage), a);
+            }
+            None => {
+                st.keys.retain(|(_, u), _| *u != usage);
+            }
+        }
+    }
+    let _ = s.dev.send(DevCmd::Kbd(cmds));
 }
 
 // ---------------------------------------------------------------- tray menu
@@ -1222,6 +1403,10 @@ fn main() {
             install_plugin,
             install_plugin_link,
             tray_info,
+            kbd_state,
+            kbd_set,
+            kbd_layer,
+            kbd_bind,
             tray_do,
             open_store,
             copy_streamdock_plugins,
@@ -1276,6 +1461,7 @@ fn main() {
                 previews: Mutex::new(HashMap::new()),
                 update: Mutex::new(None),
                 host: OnceLock::new(),
+                kbd: Mutex::new(KbdState::default()),
             });
             if first_run {
                 sh.save_config();
@@ -1322,7 +1508,9 @@ fn main() {
                 *shared(&h).device_name.lock().unwrap() = name.clone();
                 let _ = h.emit("device", name);
             });
-            device::spawn(tx, rx, on_input, on_status);
+            let h = app.handle().clone();
+            let on_kbd: device::KbdFn = Arc::new(move |reply: kbd::KbReply| on_kbd_reply(&h, reply));
+            device::spawn(tx, rx, on_input, on_status, on_kbd);
 
             // Tray: left click opens the editor, right click opens LiteDock's own menu.
             let mut tray = TrayIconBuilder::with_id("main")
