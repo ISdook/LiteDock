@@ -3,6 +3,10 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.3.5 — 2026-11-27
+- **Swap knobs**: drag a knob onto another knob to swap everything they do (turn left, turn right, press, plugin and name). Or use the new **⇄ Knob 1/2/3** buttons when a knob is selected.
+- Dragging keys or knobs no longer selects text by accident.
+
 ## 0.3.4 — 2026-11-27
 - **New Settings**: a bigger window with sections for General, LCD keys, Updates, Backup and About, with clear on/off switches.
 - **Better auto-updater**: choose *Automatically* (downloads in the background and installs when you're not using LiteDock — your keys keep working), *Download, then ask me*, *Only tell me* or *Never check*, and how often to check (hourly, every 6 h or daily).
