@@ -3,6 +3,12 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.3.6 — 2026-11-28
+- **Error log**: LiteDock now writes errors and crashes to `errors.log` in its data folder. See it in the new **Settings → Error log**, with buttons to open it, copy it and report a problem on GitHub. The keyboard-connection and plugin logs are there too.
+- If LiteDock crashes, it tells you the next time you open it, with what went wrong.
+- When a plugin stops on its own, the log says which one and shows the last thing it printed.
+- If a settings file is ever damaged, LiteDock keeps a copy of it before starting with defaults, so your setup can be recovered.
+
 ## 0.3.5 — 2026-11-27
 - **Swap knobs**: drag a knob onto another knob to swap everything they do (turn left, turn right, press, plugin and name). Or use the new **⇄ Knob 1/2/3** buttons when a knob is selected.
 - Dragging keys or knobs no longer selects text by accident.

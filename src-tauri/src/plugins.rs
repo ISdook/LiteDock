@@ -376,6 +376,8 @@ pub struct Host {
     /// messages waiting for a plugin to register
     pending: Mutex<HashMap<String, Vec<String>>>,
     procs: Mutex<HashMap<String, Child>>,
+    /// plugin uuid -> last lines the plugin wrote to stderr (shown in errors.log if it dies)
+    stderr: Mutex<HashMap<String, Tail>>,
     started: Mutex<HashSet<String>>,
     visible: Mutex<HashMap<String, Instance>>,
     pub overlays: Mutex<HashMap<String, Overlay>>,
@@ -414,6 +416,7 @@ impl Host {
             pis: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
             procs: Mutex::new(HashMap::new()),
+            stderr: Mutex::new(HashMap::new()),
             started: Mutex::new(HashSet::new()),
             visible: Mutex::new(HashMap::new()),
             overlays: Mutex::new(HashMap::new()),
@@ -586,7 +589,10 @@ impl Host {
         };
         match result {
             Ok(child) => {
-                if let Some(child) = child {
+                if let Some(mut child) = child {
+                    if let Some(err) = child.stderr.take() {
+                        self.stderr.lock().unwrap().insert(plugin.uuid.clone(), read_tail(err, &plugin.uuid));
+                    }
                     self.procs.lock().unwrap().insert(plugin.uuid.clone(), child);
                 }
                 self.app.log(&format!("started plugin {}", plugin.uuid));
@@ -595,8 +601,50 @@ impl Host {
             Err(e) => {
                 self.started.lock().unwrap().remove(&plugin.uuid);
                 self.app.log(&format!("plugin {} failed to start: {e}", plugin.uuid));
+                crate::errlog::error("plugin", &format!("{} ({}) failed to start: {e}", plugin.name, plugin.uuid));
                 Err(e)
             }
+        }
+    }
+
+    /// A plugin's connection closed. If its process ended on its own (LiteDock didn't stop it),
+    /// note that in errors.log with the end of what it printed to stderr.
+    fn check_exit(&self, uuid: &str) {
+        for _ in 0..10 {
+            let status = {
+                let mut procs = self.procs.lock().unwrap();
+                match procs.get_mut(uuid).map(|c| c.try_wait()) {
+                    None => return, // stopped by LiteDock (or never a process)
+                    Some(Ok(Some(st))) => {
+                        procs.remove(uuid);
+                        Some(st)
+                    }
+                    Some(Ok(None)) => None,
+                    Some(Err(_)) => return,
+                }
+            };
+            if let Some(st) = status {
+                let name = self.list().iter().find(|p| p.uuid == uuid).map(|p| p.name.clone()).unwrap_or_else(|| uuid.to_string());
+                let code = match st.code() {
+                    Some(c) if c < 0 || c > 0xFFFF => format!("exit code 0x{:08X}", c as u32),
+                    Some(c) => format!("exit code {c}"),
+                    None => "no exit code".into(),
+                };
+                let tail = self.stderr.lock().unwrap().remove(uuid).map(|t| t.lock().unwrap().iter().cloned().collect::<Vec<_>>().join("\n")).unwrap_or_default();
+                let mut msg = format!("{name} ({uuid}) stopped unexpectedly ({code}). LiteDock starts it again when one of its keys is used.");
+                if !tail.trim().is_empty() {
+                    msg.push_str("\nLast error output:\n");
+                    msg.push_str(&tail);
+                }
+                self.app.log(&msg);
+                if st.success() {
+                    crate::errlog::warn("plugin", &msg);
+                } else {
+                    crate::errlog::error("plugin", &msg);
+                }
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
         }
     }
 
@@ -619,6 +667,7 @@ impl Host {
                 if let Some(mut c) = self.procs.lock().unwrap().remove(&uuid) {
                     let _ = c.kill();
                 }
+                self.stderr.lock().unwrap().remove(&uuid);
                 self.app.stop_html(&uuid);
                 self.started.lock().unwrap().remove(&uuid);
                 self.conns.lock().unwrap().remove(&uuid);
@@ -771,6 +820,7 @@ impl Host {
                 drop(conns);
                 self.started.lock().unwrap().remove(&id);
                 self.app.log(&format!("plugin disconnected: {id}"));
+                self.check_exit(&id);
             }
         }
     }
@@ -990,13 +1040,45 @@ impl Host {
 
 use std::process::Command;
 
+type Tail = Arc<Mutex<std::collections::VecDeque<String>>>;
+
+/// Keep reading a plugin's stderr (so it never blocks on a full pipe), remembering the last lines.
+fn read_tail(err: std::process::ChildStderr, uuid: &str) -> Tail {
+    const LINES: usize = 40;
+    let tail: Tail = Arc::new(Mutex::new(std::collections::VecDeque::with_capacity(LINES)));
+    let t = tail.clone();
+    let _ = std::thread::Builder::new().name(format!("stderr-{uuid}")).spawn(move || {
+        use std::io::BufRead;
+        let mut r = std::io::BufReader::new(err);
+        let mut buf = Vec::new();
+        loop {
+            buf.clear();
+            match r.read_until(b'\n', &mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    let line: String = String::from_utf8_lossy(&buf).trim_end().chars().take(400).collect();
+                    if line.is_empty() {
+                        continue;
+                    }
+                    let mut q = t.lock().unwrap();
+                    if q.len() == LINES {
+                        q.pop_front();
+                    }
+                    q.push_back(line);
+                }
+            }
+        }
+    });
+    tail
+}
+
 fn spawn(cmd: &mut Command) -> Result<Option<Child>, String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
     cmd.spawn().map(Some).map_err(|e| e.to_string())
 }
 
@@ -1243,6 +1325,7 @@ mod tests {
     struct Mock {
         settings: Mutex<HashMap<String, PluginRef>>,
         refreshes: AtomicU64,
+        logs: Mutex<Vec<String>>,
     }
     impl HostApp for Mock {
         fn refresh(&self) {
@@ -1261,6 +1344,7 @@ mod tests {
         fn stop_html(&self, _: &str) {}
         fn log(&self, m: &str) {
             eprintln!("{m}");
+            self.logs.lock().unwrap().push(m.to_string());
         }
     }
 
@@ -1288,7 +1372,7 @@ ws.onmessage=m=>{const d=JSON.parse(m.data);
         )
         .unwrap();
         let pr = PluginRef { uuid: "t.echo.act".into(), settings: json!({}), ..Default::default() };
-        let mock = Arc::new(Mock { settings: Mutex::new(HashMap::from([("p:k1".to_string(), pr.clone())])), refreshes: AtomicU64::new(0) });
+        let mock = Arc::new(Mock { settings: Mutex::new(HashMap::from([("p:k1".to_string(), pr.clone())])), refreshes: AtomicU64::new(0), logs: Mutex::new(vec![]) });
         let host = Host::new(mock.clone(), vec![(root.clone(), "litedock")], &root);
         assert_eq!(host.list().len(), 1);
         host.set_visible(vec![Instance { context: "p:k1".into(), action: pr.clone(), coords: (1, 0), controller: "Keypad" }]);
@@ -1318,6 +1402,43 @@ ws.onmessage=m=>{const d=JSON.parse(m.data);
         host.input(&litedock_core::engine::PluginEvent { kind: litedock_core::engine::PluginEventKind::DialRotate(-2), ..ev });
         assert!(wait(&|| host.overlays.lock().unwrap().get("p:k1").and_then(|o| o.title.clone()) == Some("t-2".into())), "dialRotate ticks");
         assert!(mock.refreshes.load(Ordering::Relaxed) > 0);
+        host.stop_all();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A plugin that dies on its own is reported with its exit code and last stderr lines.
+    #[test]
+    fn reports_plugin_that_stops() {
+        if std::process::Command::new("node").arg("--version").output().is_err() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("ld-crash-{}", litedock_core::model::new_id()));
+        let dir = root.join("t.crash.sdPlugin");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("manifest.json"), r#"{"Name":"Crashy","CodePath":"plugin.js","Actions":[{"UUID":"t.crash.act","Name":"Act","States":[{}]}]}"#).unwrap();
+        std::fs::write(
+            dir.join("plugin.js"),
+            r#"const a=process.argv,g=k=>a[a.indexOf(k)+1];
+const ws=new WebSocket('ws://127.0.0.1:'+g('-port'));
+ws.onopen=()=>ws.send(JSON.stringify({event:g('-registerEvent'),uuid:g('-pluginUUID')}));
+ws.onmessage=m=>{if(JSON.parse(m.data).event==='willAppear'){console.error('TypeError: token is undefined');process.exit(3);}};"#,
+        )
+        .unwrap();
+        let pr = PluginRef { uuid: "t.crash.act".into(), settings: json!({}), ..Default::default() };
+        let mock = Arc::new(Mock { settings: Mutex::new(HashMap::from([("p:k1".to_string(), pr.clone())])), refreshes: AtomicU64::new(0), logs: Mutex::new(vec![]) });
+        let host = Host::new(mock.clone(), vec![(root.clone(), "litedock")], &root);
+        host.set_visible(vec![Instance { context: "p:k1".into(), action: pr, coords: (0, 0), controller: "Keypad" }]);
+        let mut found = None;
+        for _ in 0..100 {
+            found = mock.logs.lock().unwrap().iter().find(|l| l.contains("stopped unexpectedly")).cloned();
+            if found.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let msg = found.expect("crash reported");
+        assert!(msg.starts_with("Crashy (t.crash) stopped unexpectedly (exit code 3)"), "{msg}");
+        assert!(msg.contains("TypeError: token is undefined"), "{msg}");
         host.stop_all();
         let _ = std::fs::remove_dir_all(&root);
     }

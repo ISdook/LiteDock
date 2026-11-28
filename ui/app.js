@@ -45,6 +45,7 @@ async function call(cmd, args) {
     return await invoke(cmd, args);
   } catch (e) {
     toast(String(e), true);
+    window.logError?.(`${cmd} failed: ${e && e.stack ? e.stack : e}`, "warn");
     throw e;
   }
 }
@@ -881,6 +882,7 @@ function setupDialogs(boot) {
     sd.querySelectorAll(".set-nav [data-pane]").forEach((x) => x.classList.toggle("on", x.dataset.pane === name));
     sd.querySelectorAll(".set-pane").forEach((x) => x.classList.toggle("on", x.dataset.pane === name));
     if (name === "updates") invoke("update_status").then(setUpdStatus).catch(() => {});
+    if (name === "logs") loadLog();
   };
   sd.querySelectorAll(".set-nav [data-pane]").forEach((x) => (x.onclick = () => pane(x.dataset.pane)));
   window.openSettings = (name = "general") => {
@@ -930,6 +932,7 @@ function setupDialogs(boot) {
   };
   $("#btn-datadir").onclick = () => call("open_data_folder");
   $("#btn-github").onclick = () => call("open_url", { url: "https://github.com/ISdook/LiteDock" });
+  setupLogPane(boot);
 
   $("#btn-plugins").onclick = () => openPluginsDialog();
   const showView = (v) => {
@@ -995,6 +998,93 @@ function setupDialogs(boot) {
       btn.textContent = "Import";
     }
   };
+}
+
+// ------------------------------------------------------------ error log
+let logName = "errors.log";
+let logText = "";
+let bootInfo = null;
+
+function reportUrl(extra = "") {
+  const title = encodeURIComponent("Problem: ");
+  const body = encodeURIComponent(
+    `**LiteDock version:** ${version} (${bootInfo?.portable ? "portable" : "installed"})\n\n` +
+    `**What happened:**\n\n\n**Error log** (Settings → Error log → Copy, then paste here):\n\n` + (extra ? "```\n" + extra.slice(0, 1500) + "\n```\n" : ""));
+  return `https://github.com/ISdook/LiteDock/issues/new?title=${title}&body=${body}`;
+}
+
+function colorLog(text) {
+  return esc(text).split("\n").map((l) => {
+    if (l.includes(" [CRASH] ")) return `<span class="l-crash">${l}</span>`;
+    if (l.includes(" [ERROR] ")) return `<span class="l-err">${l}</span>`;
+    if (l.includes(" [WARN] ")) return `<span class="l-warn">${l}</span>`;
+    if (l.startsWith("=== ")) return `<span class="l-head">${l}</span>`;
+    return l;
+  }).join("\n");
+}
+
+async function loadLog() {
+  let v;
+  try { v = await invoke("read_log", { name: logName }); } catch (e) { toast(String(e), true); return; }
+  logText = v.text;
+  const view = $("#log-view");
+  view.innerHTML = v.text.trim() ? colorLog(v.text) : `<span class="muted">${logName === "errors.log" ? "Nothing here — no errors or crashes so far." : "This log is empty."}</span>`;
+  view.scrollTop = view.scrollHeight;
+  if (logName !== "errors.log") return;
+  const card = $("#log-card");
+  const n = v.errors + v.crashes;
+  card.className = "upd-card " + (v.crashes ? "err" : n ? "err" : "ok");
+  $("#log-icon").textContent = n ? "!" : "✓";
+  $("#log-title").textContent = v.crashes
+    ? `${v.crashes} crash${v.crashes > 1 ? "es" : ""}${v.errors ? ` and ${v.errors} error${v.errors > 1 ? "s" : ""}` : ""} logged`
+    : v.errors ? `${v.errors} error${v.errors > 1 ? "s" : ""} logged` : "No problems logged";
+  $("#log-sub").textContent = v.bytes ? v.path : "Errors and crashes will be saved here so they can be fixed.";
+}
+
+function setupLogPane(boot) {
+  bootInfo = boot;
+  $("#set-log-dot").classList.toggle("hidden", !boot.lastCrash);
+  document.querySelectorAll("#log-pick button").forEach((b) => (b.onclick = () => {
+    logName = b.dataset.log;
+    document.querySelectorAll("#log-pick button").forEach((x) => x.classList.toggle("on", x === b));
+    loadLog();
+  }));
+  $("#log-refresh").onclick = loadLog;
+  $("#log-open").onclick = () => call("open_log", { name: logName });
+  $("#log-copy").onclick = async () => {
+    const text = `LiteDock ${version} (${boot.portable ? "portable" : "installed"}) — ${logName}\n` + logText.split("\n").slice(-300).join("\n");
+    try { await navigator.clipboard.writeText(text); toast("Log copied — paste it into your report."); }
+    catch { const r = document.createRange(); r.selectNodeContents($("#log-view")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Press Ctrl+C to copy the selected log."); }
+  };
+  $("#log-clear").onclick = async () => {
+    if (!confirm("Delete the error log? (The keyboard and plugin logs stay.)")) return;
+    await call("clear_error_log");
+    $("#set-log-dot").classList.add("hidden");
+    boot.lastCrash = null;
+    if (logName === "errors.log") loadLog();
+    toast("Error log cleared.");
+  };
+  $("#log-report").onclick = () => call("open_url", { url: reportUrl() });
+}
+
+/// Resolves when the notice is closed; true when the user went to the error log.
+function showCrashNotice(c) {
+  return new Promise((done) => {
+    const d = $("#crash-dlg");
+    let toLog = false;
+    $("#crash-when").textContent = c.when ? `Last time, on ${c.when}.` : "";
+    $("#crash-what").textContent = c.what || "";
+    $("#crash-ok").onclick = () => d.close();
+    $("#crash-log").onclick = () => { toLog = true; d.close(); };
+    $("#crash-report").onclick = () => call("open_url", { url: reportUrl(c.what) });
+    d.onclose = () => {
+      invoke("crash_seen").catch(() => {});
+      $("#set-log-dot").classList.add("hidden");
+      if (toLog) window.openSettings("logs");
+      done(toLog);
+    };
+    d.showModal();
+  });
 }
 
 // ------------------------------------------------------------ what's new
@@ -1085,7 +1175,11 @@ async function boot() {
   $("#btn-whatsnew").onclick = async () => {
     showWhatsNew(await call("changelog"), { title: "Changelog", sub: `You have v${version}`, markSeen: false });
   };
-  setTimeout(() => maybeShowWhatsNew(b.whatsNewSince), 600);
+  setTimeout(async () => {
+    // A crash notice first; What's new waits for the next time if the user went to the log.
+    if (b.lastCrash && (await showCrashNotice(b.lastCrash))) return;
+    maybeShowWhatsNew(b.whatsNewSince);
+  }, 600);
 
   await listen("location", async (e) => {
     if (e.payload.sceneId !== st.sceneId || e.payload.page !== st.page) {

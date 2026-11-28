@@ -170,6 +170,7 @@ mod imp {
         let len = report_len.unwrap_or(REPORT_LEN);
         let Some(f) = REPORT_IDS.iter().map(|id| Framing::new(*id, len)).find(|f| w.write(&f.wake()).is_ok()) else {
             log(&format!("{name}: no report id accepted (output report length {report_len:?})"));
+            crate::errlog::warn("device", &format!("{name} found but it doesn't accept LiteDock's data (output report length {report_len:?}); retrying"));
             std::thread::sleep(RETRY);
             return false;
         };

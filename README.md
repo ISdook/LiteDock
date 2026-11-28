@@ -87,6 +87,10 @@ Your data lives in `%APPDATA%\LiteDock` (`config.json`, `state.json`, `images\`)
 - With *Install updates automatically* on (default), LiteDock checks every few hours and updates itself silently while the editor window is closed. If the window is open you get an **Install now** banner instead.
 - Downloads (installer or portable zip) are verified against `SHA256SUMS.txt` from the same release before they run.
 
+## Problems and crashes
+
+LiteDock writes errors and crashes to `errors.log` in its data folder (`%APPDATA%\LiteDock`, or the `data` folder next to a portable copy). Open **Settings → Error log** to read it, copy it, or report a problem on GitHub — please include the log. The same page shows `device.log` (keyboard connection) and `plugins.log` (plugins). If LiteDock crashed, it says so the next time you open it.
+
 ## Publishing a new version (maintainers)
 
 Add a `## x.y.z — date` section with `- ` lines to `CHANGELOG.md` (a test fails without it). That text is shown in LiteDock's What's new panel and used as the GitHub release notes.

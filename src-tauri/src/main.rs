@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod device;
+mod errlog;
 mod os;
 mod plugins;
 mod store;
@@ -609,6 +610,14 @@ struct Boot {
     streamdock_found: bool,
     /// Version the user last saw the "What's new" panel for, when it differs from this one.
     whats_new_since: Option<String>,
+    /// LiteDock crashed last time and the user hasn't dismissed the notice yet.
+    last_crash: Option<CrashInfo>,
+}
+
+#[derive(Serialize)]
+struct CrashInfo {
+    when: String,
+    what: String,
 }
 
 #[tauri::command]
@@ -627,6 +636,7 @@ fn bootstrap(s: S) -> Boot {
             let seen = std::fs::read_to_string(s.paths.data.join("seen-version.txt")).unwrap_or_default().trim().to_string();
             (seen != updater::CURRENT).then_some(seen)
         },
+        last_crash: errlog::last_crash().map(|(when, what)| CrashInfo { when, what }),
     }
 }
 
@@ -1001,7 +1011,10 @@ fn store_link(app: &AppHandle, link: &str) {
 fn store_result(app: &AppHandle, r: Result<Vec<String>, String>) {
     match &r {
         Ok(names) => store_toast(app, &format!("installed {} — its actions are in the editor's library.", names.join(", ")), false),
-        Err(e) => store_toast(app, e, true),
+        Err(e) => {
+            errlog::warn("store", &format!("plugin install failed: {e}"));
+            store_toast(app, e, true)
+        }
     }
     let _ = app.emit("store-install", r.map_err(|e| e.to_string()));
 }
@@ -1325,6 +1338,7 @@ fn run_check(app: &AppHandle, manual: bool) -> Result<UpdStatus, String> {
                 }
                 u.status.error = Some(e.clone());
             });
+            errlog::warn("updater", &format!("update check failed: {e}"));
             Err(e)
         }
     }
@@ -1363,11 +1377,14 @@ fn start_download(app: &AppHandle) {
                 });
                 maybe_auto_install(&app);
             }
-            Err(e) => upd_set(&app, |u| {
-                u.downloading = false;
-                u.status.state = "error";
-                u.status.error = Some(e);
-            }),
+            Err(e) => {
+                errlog::error("updater", &format!("download of v{} failed: {e}", info.latest));
+                upd_set(&app, |u| {
+                    u.downloading = false;
+                    u.status.state = "error";
+                    u.status.error = Some(e);
+                })
+            }
         }
     });
 }
@@ -1470,6 +1487,80 @@ fn open_data_folder(s: S) {
     os::run(&Action::Open { path: s.paths.data.display().to_string(), args: String::new() });
 }
 
+// ---------------------------------------------------------------- error log
+
+/// Log files the editor may show.
+const LOGS: [&str; 3] = [errlog::FILE, "device.log", "plugins.log"];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LogView {
+    name: String,
+    path: String,
+    /// The end of the file (the whole file when it's small).
+    text: String,
+    bytes: u64,
+    errors: usize,
+    crashes: usize,
+}
+
+/// An error from the editor or tray page (JavaScript errors, failed commands).
+#[tauri::command]
+fn log_error(source: String, message: String, level: Option<String>) {
+    let source: String = source.chars().filter(|c| c.is_ascii_alphanumeric() || " -_.:/".contains(*c)).take(60).collect();
+    let level = if level.as_deref() == Some("warn") { "WARN" } else { "ERROR" };
+    errlog::write(level, &format!("ui {source}"), &message);
+}
+
+#[tauri::command]
+fn read_log(s: S, name: String) -> Result<LogView, String> {
+    if !LOGS.contains(&name.as_str()) {
+        return Err("unknown log".into());
+    }
+    let path = s.paths.data.join(&name);
+    let data = std::fs::read(&path).unwrap_or_default();
+    const SHOW: usize = 200 * 1024;
+    let start = data.len().saturating_sub(SHOW);
+    let mut text = String::from_utf8_lossy(&data[start..]).into_owned();
+    if start > 0 {
+        // Start at a whole line.
+        if let Some(i) = text.find('\n') {
+            text.drain(..=i);
+        }
+    }
+    let all = String::from_utf8_lossy(&data);
+    Ok(LogView {
+        name,
+        path: path.display().to_string(),
+        text,
+        bytes: data.len() as u64,
+        errors: all.matches(" [ERROR] ").count(),
+        crashes: all.matches(" [CRASH] ").count(),
+    })
+}
+
+#[tauri::command]
+fn open_log(s: S, name: String) {
+    if !LOGS.contains(&name.as_str()) {
+        return;
+    }
+    let path = s.paths.data.join(&name);
+    if !path.exists() {
+        let _ = std::fs::write(&path, "");
+    }
+    os::run(&Action::Open { path: path.display().to_string(), args: String::new() });
+}
+
+#[tauri::command]
+fn clear_error_log() {
+    errlog::clear();
+}
+
+#[tauri::command]
+fn crash_seen() {
+    errlog::crash_seen();
+}
+
 // ---------------------------------------------------------------- startup
 
 /// Portable copies keep everything in a `data` folder next to LiteDock.exe.
@@ -1481,6 +1572,23 @@ fn data_dir() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
         .join("LiteDock")
+}
+
+/// A settings file that can't be read: move it aside (so it can be recovered), log why,
+/// and start with defaults. Returns true when it was moved.
+fn keep_broken_json(path: &std::path::Path) -> bool {
+    let Ok(bytes) = std::fs::read(path) else { return false };
+    let Err(e) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return false };
+    {
+        let (y, mo, d, h, mi, sec) = os::local_time();
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
+        let copy = path.with_file_name(format!("{stem}.broken-{y:04}{mo:02}{d:02}-{h:02}{mi:02}{sec:02}.json"));
+        if std::fs::rename(path, &copy).is_err() {
+            let _ = std::fs::copy(path, &copy);
+        }
+        errlog::error("startup", &format!("{} couldn't be read ({e}); LiteDock starts with defaults. The old file was saved as {}", path.display(), copy.display()));
+    }
+    true
 }
 
 /// Bridges the plugin host to the app.
@@ -1627,6 +1735,8 @@ fn html_label(uuid: &str) -> String {
 
 fn main() {
     let hidden = std::env::args().any(|a| a == "--hidden");
+    // First, so even a crash during startup ends up in errors.log.
+    errlog::init(&data_dir());
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
@@ -1669,7 +1779,12 @@ fn main() {
             open_plugins_folder,
             save_icon,
             plugin_icon,
-            drop_path
+            drop_path,
+            log_error,
+            read_log,
+            open_log,
+            clear_error_log,
+            crash_seen
         ])
         .register_uri_scheme_protocol("plugin", |ctx, req| {
             let app = ctx.app_handle();
@@ -1696,6 +1811,8 @@ fn main() {
             let _ = std::fs::write(&log_path, format!("LiteDock {}\n", updater::CURRENT));
             let _ = device::LOG_PATH.set(log_path);
             let first_run = !paths.config.exists();
+            let broken = keep_broken_json(&paths.config);
+            keep_broken_json(&paths.state);
             let mut cfg = Config::load(&paths.config);
             if first_run && updater::portable_dir().is_some() {
                 // A portable copy shouldn't add itself to Windows startup unless asked.
@@ -1718,7 +1835,7 @@ fn main() {
                 host: OnceLock::new(),
                 kbd: Mutex::new(KbdState::default()),
             });
-            if first_run {
+            if first_run || broken {
                 sh.save_config();
             }
             app.manage(sh.clone());
@@ -1805,7 +1922,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building LiteDock")
+        .expect("error while building LiteDock") // the panic hook logs it
         .run(|_app, ev| {
             // Closing the editor window frees the WebView; LiteDock keeps running in the tray.
             if let RunEvent::ExitRequested { api, code, .. } = ev {
@@ -1824,6 +1941,6 @@ mod changelog_tests {
         assert!(!log.is_empty());
         assert_eq!(log[0].version, super::updater::CURRENT, "add a CHANGELOG.md entry for this version");
         assert!(log.iter().all(|e| !e.items.is_empty()));
-        assert_eq!(log[0].date, "2026-11-27");
+        assert_eq!(log[0].date, "2026-11-28");
     }
 }
