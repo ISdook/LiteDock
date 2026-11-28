@@ -374,6 +374,20 @@ input.switch:checked::after { transform: translateX(18px); background: #fff; }
 .about-hero h2 { margin: 0; }
 .logo.big { width: 54px; height: 54px; border-radius: 16px; box-shadow: 0 8px 22px rgba(124,92,255,.35); }
 
+/* error log */
+.set-dot.bad { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+.log-tools { align-items: center; gap: 8px; flex-wrap: wrap; }
+.log-view { margin: 0; padding: 12px 14px; height: 300px; overflow: auto; background: #0d0e14; border: 1px solid var(--line); border-radius: 12px; font: 12px/1.5 Consolas, "Cascadia Mono", monospace; color: #c9cbd6; white-space: pre-wrap; word-break: break-word; user-select: text; }
+.log-view.small { height: auto; max-height: 160px; }
+.log-view .l-err { color: #ff8da1; }
+.log-view .l-crash { color: #fff; background: rgba(255,92,122,.22); border-radius: 3px; }
+.log-view .l-warn { color: #ffd479; }
+.log-view .l-head { color: var(--accent2); }
+.wn-badge.bad { background: var(--bad); box-shadow: 0 6px 18px rgba(255,92,122,.35); }
+#crash-dlg .wn-head { background: radial-gradient(420px 160px at 0% 0%, rgba(255,92,122,.28), transparent 70%); }
+#crash-dlg > p { margin: 16px 24px 10px; }
+#crash-dlg > pre { margin: 0 24px; }
+
 /* update card */
 .upd-card { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel2); }
 .upd-card.new { border-color: var(--accent); background: linear-gradient(135deg, rgba(124,92,255,.18), var(--panel2) 60%); }

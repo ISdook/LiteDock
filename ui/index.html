@@ -82,6 +82,7 @@
       <button data-pane="lcd"><i>▦</i>LCD keys</button>
       <button data-pane="updates"><i>⟳</i>Updates<span class="set-dot hidden" id="set-upd-dot"></span></button>
       <button data-pane="backup"><i>⇩</i>Backup</button>
+      <button data-pane="logs"><i>⚠</i>Error log<span class="set-dot bad hidden" id="set-log-dot"></span></button>
       <button data-pane="about"><i>ⓘ</i>About</button>
       <div class="spacer"></div>
       <button class="primary set-done" data-close>Done</button>
@@ -135,6 +136,24 @@
         </div>
       </section>
 
+      <section class="set-pane" data-pane="logs">
+        <h2>Error log</h2>
+        <div class="upd-card" id="log-card">
+          <div class="upd-icon" id="log-icon">✓</div>
+          <div class="upd-text"><b id="log-title">No problems logged</b><span id="log-sub"></span></div>
+          <div class="upd-actions">
+            <button id="log-open" class="ghost" title="Open the log file in Notepad">Open file</button>
+            <button id="log-copy" class="primary">Copy</button>
+          </div>
+        </div>
+        <div class="set-line log-tools">
+          <div class="seg set-seg" id="log-pick"><button data-log="errors.log" class="on">Errors &amp; crashes</button><button data-log="device.log">Keyboard connection</button><button data-log="plugins.log">Plugins</button></div>
+          <div><button id="log-refresh" class="ghost small">Refresh</button> <button id="log-clear" class="ghost small danger">Clear</button></div>
+        </div>
+        <pre class="log-view" id="log-view"></pre>
+        <button class="set-row link-row" id="log-report"><div><b>Report a problem</b><span>Opens a new issue on GitHub. Click Copy first and paste the log into it.</span></div><i>›</i></button>
+      </section>
+
       <section class="set-pane" data-pane="about">
         <div class="about-hero"><span class="logo big"></span><div><h2>LiteDock</h2><span class="muted" id="about"></span></div></div>
         <p>A light, fast replacement for Stream Dock, made for the K1 Pro keyboard. Free and open source (MIT).</p>
@@ -144,6 +163,20 @@
         </div>
       </section>
     </div>
+  </dialog>
+
+  <!-- Crash notice -->
+  <dialog id="crash-dlg" class="whatsnew">
+    <div class="wn-head">
+      <div class="wn-badge bad">!</div>
+      <div>
+        <h2>LiteDock closed unexpectedly</h2>
+        <p class="muted" id="crash-when"></p>
+      </div>
+    </div>
+    <p>The details are saved in the error log. Reporting it on GitHub helps get it fixed.</p>
+    <pre class="log-view small" id="crash-what"></pre>
+    <div class="dlg-foot"><button id="crash-log" class="ghost">View error log</button><button id="crash-report" class="ghost">Report on GitHub</button><div class="spacer"></div><button id="crash-ok" class="primary" autofocus>OK</button></div>
   </dialog>
 
   <!-- What's new -->
@@ -206,6 +239,7 @@
 
   <div id="drag-ghost" class="drag-ghost hidden"></div>
   <div id="toast" class="toast hidden"></div>
+  <script src="errors.js"></script>
   <script src="icons.js"></script>
   <script src="library.js"></script>
   <script src="app.js"></script>
