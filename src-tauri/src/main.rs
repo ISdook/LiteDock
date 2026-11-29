@@ -1941,6 +1941,6 @@ mod changelog_tests {
         assert!(!log.is_empty());
         assert_eq!(log[0].version, super::updater::CURRENT, "add a CHANGELOG.md entry for this version");
         assert!(log.iter().all(|e| !e.items.is_empty()));
-        assert_eq!(log[0].date, "2026-11-28");
+        assert_eq!(log[0].date, "2026-11-30");
     }
 }

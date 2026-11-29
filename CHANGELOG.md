@@ -3,6 +3,9 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.3.7 — 2026-11-30
+- New **Start minimized** switch in Settings → General: LiteDock starts in the tray without opening its window. Click the tray icon whenever you need it. (It replaces the old "Open the editor when I start LiteDock" switch, and your current choice is kept.)
+
 ## 0.3.6 — 2026-11-28
 - **Error log**: LiteDock now writes errors and crashes to `errors.log` in its data folder. See it in the new **Settings → Error log**, with buttons to open it, copy it and report a problem on GitHub. The keyboard-connection and plugin logs are there too.
 - If LiteDock crashes, it tells you the next time you open it, with what went wrong.
