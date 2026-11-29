@@ -891,7 +891,7 @@ function setupDialogs(boot) {
     $("#set-brightness-val").textContent = s.brightness + "%";
     $("#set-animations").checked = s.animations;
     $("#set-autostart").checked = s.startWithWindows;
-    $("#set-openeditor").checked = s.openEditorOnStart !== false;
+    $("#set-startmin").checked = s.openEditorOnStart === false;
     $("#set-whatsnew").checked = s.showWhatsNew !== false;
     $("#set-ver").textContent = `v${version}`;
     $("#set-datadir").textContent = boot.dataDir;
@@ -904,7 +904,8 @@ function setupDialogs(boot) {
   $("#set-brightness").oninput = (e) => { $("#set-brightness-val").textContent = e.target.value + "%"; setSetting("brightness", Number(e.target.value)); };
   $("#set-animations").onchange = (e) => setSetting("animations", e.target.checked);
   $("#set-autostart").onchange = (e) => setSetting("startWithWindows", e.target.checked);
-  $("#set-openeditor").onchange = (e) => setSetting("openEditorOnStart", e.target.checked);
+  // "Start minimized" is the opposite of the stored openEditorOnStart, so existing choices carry over.
+  $("#set-startmin").onchange = (e) => setSetting("openEditorOnStart", !e.target.checked);
   $("#set-whatsnew").onchange = (e) => setSetting("showWhatsNew", e.target.checked);
   document.querySelectorAll("#upd-modes input").forEach((r) => (r.onchange = async () => {
     cfg.settings.updateMode = r.value;
