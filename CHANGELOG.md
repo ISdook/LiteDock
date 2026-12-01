@@ -3,6 +3,11 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.3.8 — 2026-12-01
+- **Choose whose volume a knob changes.** For Volume up, Volume down and Mute there's a new **Sound of** choice: the whole PC, the **app in front**, the **microphone**, a specific **output device** (speakers, headphones…) or a specific **app** like Spotify, Discord or a game. Changing it on one part of a knob updates the rest of that knob too.
+- Pick how big each volume step is: 2 %, 5 % or 10 %.
+- New knob preset in the library: **Volume of the app in front**.
+
 ## 0.3.7 — 2026-11-30
 - New **Start minimized** switch in Settings → General: LiteDock starts in the tray without opening its window. Click the tray icon whenever you need it. (It replaces the old "Open the editor when I start LiteDock" switch, and your current choice is kept.)
 

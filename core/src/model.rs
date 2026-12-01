@@ -44,6 +44,47 @@ pub enum MediaKey {
     Mute,
 }
 
+impl MediaKey {
+    pub fn is_volume(self) -> bool {
+        matches!(self, MediaKey::VolumeUp | MediaKey::VolumeDown | MediaKey::Mute)
+    }
+}
+
+/// Whose sound Volume up / Volume down / Mute change.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AudioTarget {
+    /// The whole PC (the default speakers / headphones), like the volume keys.
+    #[default]
+    Default,
+    /// One output device, whether or not it's the default one.
+    Device {
+        id: String,
+        #[serde(default)]
+        name: String,
+    },
+    /// The default microphone.
+    Mic,
+    /// The app whose window is in front.
+    Focused,
+    /// One app, matched by its program file name (e.g. `spotify.exe`), on every output device.
+    App {
+        exe: String,
+        #[serde(default)]
+        name: String,
+    },
+}
+
+impl AudioTarget {
+    pub fn is_default(&self) -> bool {
+        *self == AudioTarget::Default
+    }
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
 /// An action provided by a Stream Deck / Stream Dock compatible plugin.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +124,12 @@ pub enum Action {
     },
     Media {
         key: MediaKey,
+        /// For the volume keys: whose sound to change.
+        #[serde(default, skip_serializing_if = "AudioTarget::is_default")]
+        target: AudioTarget,
+        /// For volume up / down: percent per step (0 = Windows' own 2 %).
+        #[serde(default, skip_serializing_if = "is_zero")]
+        step: u8,
     },
     Command {
         command: String,
@@ -108,6 +155,13 @@ pub enum Action {
         uuid: String,
         name: String,
     },
+}
+
+impl Action {
+    /// A media key acting on the whole PC.
+    pub fn media(key: MediaKey) -> Action {
+        Action::Media { key, target: AudioTarget::Default, step: 0 }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,9 +347,9 @@ pub fn default_knobs() -> Vec<Option<Knob>> {
         Some(Knob { title: "Scenes".into(), left: Action::PrevScene, right: Action::NextScene, ..Default::default() }),
         Some(Knob {
             title: "Volume".into(),
-            left: Action::Media { key: MediaKey::VolumeDown },
-            right: Action::Media { key: MediaKey::VolumeUp },
-            press: Action::Media { key: MediaKey::Mute },
+            left: Action::media(MediaKey::VolumeDown),
+            right: Action::media(MediaKey::VolumeUp),
+            press: Action::media(MediaKey::Mute),
             plugin: None,
         }),
         Some(Knob { title: "Pages".into(), left: Action::PrevPage, right: Action::NextPage, ..Default::default() }),
@@ -407,4 +461,23 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, data)?;
     std::fs::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media_volume_target_json() {
+        // Old files have no target / step: the whole PC, Windows' own step.
+        let a: Action = serde_json::from_str(r#"{"type":"media","key":"volumeUp"}"#).unwrap();
+        assert_eq!(a, Action::media(MediaKey::VolumeUp));
+        assert_eq!(serde_json::to_string(&a).unwrap(), r#"{"type":"media","key":"volumeUp"}"#);
+        let app = Action::Media { key: MediaKey::VolumeDown, target: AudioTarget::App { exe: "spotify.exe".into(), name: "Spotify".into() }, step: 5 };
+        let json = serde_json::to_string(&app).unwrap();
+        assert_eq!(json, r#"{"type":"media","key":"volumeDown","target":{"kind":"app","exe":"spotify.exe","name":"Spotify"},"step":5}"#);
+        assert_eq!(serde_json::from_str::<Action>(&json).unwrap(), app);
+        let f: Action = serde_json::from_str(r#"{"type":"media","key":"mute","target":{"kind":"focused"}}"#).unwrap();
+        assert!(matches!(f, Action::Media { target: AudioTarget::Focused, .. }));
+    }
 }

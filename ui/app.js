@@ -113,6 +113,99 @@ const ACTIONS = [
   ["media", "Media / volume"], ["command", "Run command"], ["nextPage", "Next page"], ["prevPage", "Previous page"], ["goToPage", "Go to page…"],
   ["nextScene", "Next scene"], ["prevScene", "Previous scene"], ["goToScene", "Switch to scene…"], ["brightness", "Key brightness"],
 ];
+const VOLUME_KEYS = ["volumeUp", "volumeDown", "mute"];
+const STEPS = [[0, "2 % per step"], [5, "5 % per step"], [10, "10 % per step"]];
+
+// Output devices and apps with sound (for "Sound of"); refreshed at most every 5 s.
+let audioList = { devices: [], apps: [] };
+let audioAt = 0;
+async function loadAudio(force) {
+  if (force || Date.now() - audioAt > 5000) {
+    audioList = await invoke("audio_targets").catch(() => audioList);
+    audioAt = Date.now();
+  }
+  return audioList;
+}
+
+function targetValue(t) {
+  if (!t || t.kind === "default") return "default";
+  if (t.kind === "device") return "dev:" + t.id;
+  if (t.kind === "app") return "app:" + t.exe;
+  return t.kind;
+}
+
+/// Short text for whose volume a knob/key changes ("" for the whole PC).
+function targetText(t) {
+  if (!t || t.kind === "default") return "";
+  if (t.kind === "focused") return "app in front";
+  if (t.kind === "mic") return "microphone";
+  return t.name || t.exe || t.id || "";
+}
+
+/// "Sound of" + step pickers for Volume up / down / Mute.
+function volumeEditor(action, onChange) {
+  const tsel = h("select", { class: "audio-target" });
+  const opt = ([v, n, dis]) => h("option", { value: v, disabled: !!dis }, n);
+  const fill = (list) => {
+    const t = action.target || { kind: "default" };
+    const devs = list.devices.map((d) => ["dev:" + d.id, d.name + (d.isDefault ? " (default)" : "")]);
+    const apps = list.apps.map((a) => ["app:" + a.exe, a.name]);
+    if (t.kind === "device" && !list.devices.some((d) => d.id === t.id)) devs.push(["dev:" + t.id, (t.name || "Output device") + " (not connected)"]);
+    if (t.kind === "app" && !list.apps.some((a) => a.exe === t.exe)) apps.push(["app:" + t.exe, (t.name || t.exe) + " (not playing now)"]);
+    tsel.replaceChildren(
+      opt(["default", "Whole PC"]),
+      opt(["focused", "App in front"]),
+      opt(["mic", "Microphone"]),
+      devs.length ? h("optgroup", { label: "Output device" }, devs.map(opt)) : null,
+      h("optgroup", { label: "App" }, apps.length ? apps.map(opt) : [opt(["", "No app is playing sound right now", true])]));
+    tsel.value = targetValue(t);
+    const hints = { default: "Your main speakers or headphones, like the volume keys", focused: "Whatever app's window you're using right now", mic: "Your default microphone" };
+    tsel.title = hints[tsel.value] || (tsel.selectedOptions[0] ? tsel.selectedOptions[0].textContent : "");
+  };
+  fill(audioList);
+  loadAudio(false).then(fill);
+  tsel.onchange = () => {
+    const v = tsel.value;
+    let t = null;
+    if (v === "focused" || v === "mic") t = { kind: v };
+    else if (v.startsWith("dev:")) {
+      const d = audioList.devices.find((x) => "dev:" + x.id === v);
+      t = { kind: "device", id: v.slice(4), name: d ? d.name : (action.target && action.target.name) || "" };
+    } else if (v.startsWith("app:")) {
+      const a = audioList.apps.find((x) => "app:" + x.exe === v);
+      t = { kind: "app", exe: v.slice(4), name: a ? a.name : (action.target && action.target.name) || "" };
+    }
+    if (t) action.target = t; else delete action.target;
+    onChange(action, true, "target");
+  };
+  const refresh = h("button", { class: "small ghost", title: "Start the app and play something, then refresh" }, "↻");
+  refresh.onclick = async () => fill(await loadAudio(true));
+  const box = h("div", { class: "vol-target" },
+    h("span", { class: "muted small-text" }, "Sound of"),
+    h("div", { class: "inline" }, tsel, refresh));
+  if (action.key !== "mute") {
+    const ssel = h("select", {}, STEPS.map(([v, n]) => h("option", { value: v, selected: (action.step || 0) === v }, n)));
+    ssel.onchange = () => {
+      const n = Number(ssel.value);
+      if (n) action.step = n; else delete action.step;
+      onChange(action, true, "step");
+    };
+    box.append(ssel);
+  }
+  return box;
+}
+
+/// Keep a knob's volume actions on the same target / step when one of them changes.
+function syncKnobVolume(k, slot, what) {
+  const a = k[slot];
+  for (const o of ["left", "right", "press"]) {
+    const b = k[o];
+    if (o === slot || !b || b.type !== "media" || !VOLUME_KEYS.includes(b.key)) continue;
+    if (what === "target") { if (a.target) b.target = clone(a.target); else delete b.target; }
+    if (what === "step" && b.key !== "mute") { if (a.step) b.step = a.step; else delete b.step; }
+  }
+}
+
 const MEDIA = [["playPause", "Play / Pause"], ["next", "Next track"], ["prev", "Previous track"], ["stop", "Stop"], ["volumeUp", "Volume up"], ["volumeDown", "Volume down"], ["mute", "Mute"]];
 
 function defaultsFor(type) {
@@ -139,6 +232,11 @@ function actionName(a) {
   if (a.type === "hotkey") return a.combos.map(comboText).join(", ");
   if (a.type === "open") return (a.path || "").split(/[\\/]/).pop() || "Open app / file";
   if (a.type === "website") return a.url.replace(/^https?:\/\//, "");
+  if (a.type === "media") {
+    const n = (MEDIA.find((x) => x[0] === a.key) || [, "Media"])[1];
+    const t = targetText(a.target);
+    return t ? `${n} · ${t}` : n;
+  }
   return (ACTIONS.find((x) => x[0] === a.type) || [, ""])[1];
 }
 
@@ -201,8 +299,14 @@ function actionEditor(action, onChange, label) {
     }
     case "media": {
       const s = h("select", {}, MEDIA.map(([v, n]) => h("option", { value: v, selected: action.key === v }, n)));
-      s.onchange = () => set("key", s.value);
+      s.onchange = () => {
+        action.key = s.value;
+        if (!VOLUME_KEYS.includes(action.key)) { delete action.target; delete action.step; }
+        if (action.key === "mute") delete action.step;
+        onChange(action, true);
+      };
       box.append(s);
+      if (VOLUME_KEYS.includes(action.key)) box.append(volumeEditor(action, onChange));
       break;
     }
     case "command": {
@@ -651,7 +755,12 @@ function renderInspector() {
       for (const [slot, label] of [["left", "Turn left"], ["right", "Turn right"], ["press", "Press"]]) {
         editors.append(k[slot].type === "plugin"
           ? h("div", { class: "box" }, h("b", {}, label), pluginPanel(k[slot], contextOf("knob", i)), h("button", { class: "small ghost", onclick: () => { k[slot] = { type: "none" }; save(); renderInspector(); } }, "Remove"))
-          : actionEditor(k[slot], (a, rerender) => { k[slot] = a; save(false); if (rerender) renderInspector(); }, label));
+          : actionEditor(k[slot], (a, rerender, what) => {
+            k[slot] = a;
+            if (what) syncKnobVolume(k, slot, what);
+            save(false);
+            if (rerender) renderInspector();
+          }, label));
       }
       body = h("div", { class: "insp-body knob-body" }, h("div", { class: "insp-look" }, h("label", { class: "field" }, h("span", {}, "Name"), title)), editors);
     }

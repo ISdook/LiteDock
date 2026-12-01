@@ -86,12 +86,12 @@ fn convert(uuid: &str, name: &str, settings: &Value, on_knob: bool, dial: bool, 
         "system.volume" => {
             if on_knob {
                 Conv::Knob(
-                    Action::Media { key: MediaKey::VolumeDown },
-                    Action::Media { key: MediaKey::VolumeUp },
-                    Action::Media { key: MediaKey::Mute },
+                    Action::media(MediaKey::VolumeDown),
+                    Action::media(MediaKey::VolumeUp),
+                    Action::media(MediaKey::Mute),
                 )
             } else {
-                Conv::Key(Action::Media { key: MediaKey::Mute })
+                Conv::Key(Action::media(MediaKey::Mute))
             }
         }
         "profile.rotate" => {
@@ -529,7 +529,7 @@ mod tests {
         assert_eq!(k4.action, Action::Hotkey { combos: vec![Combo { ctrl: true, vk: 66, ..Default::default() }] });
         assert!(matches!(&anime.pages[0].keys[2].as_ref().unwrap().action, Action::Plugin(p) if p.uuid == "com.mirabox.streamdock.weather"));
         assert_eq!(anime.pages[0].knobs[0].as_ref().unwrap().right, Action::NextScene);
-        assert_eq!(anime.pages[0].knobs[1].as_ref().unwrap().press, Action::Media { key: MediaKey::Mute });
+        assert_eq!(anime.pages[0].knobs[1].as_ref().unwrap().press, Action::media(MediaKey::Mute));
         assert_eq!(anime.pages[0].knobs[2].as_ref().unwrap().left, Action::PrevPage);
         assert_eq!(anime.pages[1].keys[4].as_ref().unwrap().action, Action::Open { path: "C:/Games/x.exe".into(), args: String::new() });
         let word = &scenes[0].pages[0].knobs[1].as_ref().unwrap();

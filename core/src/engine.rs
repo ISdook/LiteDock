@@ -264,7 +264,7 @@ mod tests {
         assert_eq!(e.state.page, 1);
         // volume knob produces an OS action
         let o = e.handle_input(Input::KnobTurn { knob: 1, dir: 1 });
-        assert_eq!(o.run, Some(Action::Media { key: MediaKey::VolumeUp }));
+        assert_eq!(o.run, Some(Action::media(MediaKey::VolumeUp)));
         // plugin key: down + up reach the plugin, nothing runs locally
         let pr = PluginRef { uuid: "x.y.mute".into(), ..Default::default() };
         let pid = e.page().id.clone();

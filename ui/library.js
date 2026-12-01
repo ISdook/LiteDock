@@ -92,6 +92,7 @@ const APP_PACKS = [
 
 const KNOB_PRESETS = [
   { id: "k-volume", name: "Volume (press = mute)", icon: "volUp", knob: () => ({ title: "Volume", left: { type: "media", key: "volumeDown" }, right: { type: "media", key: "volumeUp" }, press: { type: "media", key: "mute" } }) },
+  { id: "k-appvol", name: "Volume of the app in front", icon: "volUp", knob: () => ({ title: "App volume", left: { type: "media", key: "volumeDown", target: { kind: "focused" }, step: 5 }, right: { type: "media", key: "volumeUp", target: { kind: "focused" }, step: 5 }, press: { type: "media", key: "mute", target: { kind: "focused" } } }) },
   { id: "k-scenes", name: "Switch scenes", icon: "layers", knob: () => ({ title: "Scenes", left: { type: "prevScene" }, right: { type: "nextScene" }, press: { type: "none" } }) },
   { id: "k-pages", name: "Switch pages", icon: "hash", knob: () => ({ title: "Pages", left: { type: "prevPage" }, right: { type: "nextPage" }, press: { type: "none" } }) },
   { id: "k-media", name: "Tracks (press = play/pause)", icon: "playPause", knob: () => ({ title: "Media", left: { type: "media", key: "prev" }, right: { type: "media", key: "next" }, press: { type: "media", key: "playPause" } }) },
