@@ -21,7 +21,9 @@ pub fn run(action: &Action) {
             imp::shell_open(&url, "")
         }
         Action::Text { text } => imp::type_text(text),
-        Action::Media { key } => imp::media(*key),
+        // Volume of an app / device / the mic, or in other steps than Windows' 2 %: Core Audio.
+        Action::Media { key, target, step } if key.is_volume() && (!target.is_default() || *step != 0) => crate::audio::run(target, *key, *step),
+        Action::Media { key, .. } => imp::media(*key),
         Action::Command { command } => imp::command(command),
         _ => {}
     }

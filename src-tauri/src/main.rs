@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio;
 mod device;
 mod errlog;
 mod os;
@@ -1487,6 +1488,14 @@ fn open_data_folder(s: S) {
     os::run(&Action::Open { path: s.paths.data.display().to_string(), args: String::new() });
 }
 
+// ---------------------------------------------------------------- audio
+
+/// Output devices and apps with sound, for the volume target picker.
+#[tauri::command]
+async fn audio_targets() -> audio::AudioList {
+    tauri::async_runtime::spawn_blocking(audio::list).await.unwrap_or_default()
+}
+
 // ---------------------------------------------------------------- error log
 
 /// Log files the editor may show.
@@ -1781,6 +1790,7 @@ fn main() {
             plugin_icon,
             drop_path,
             log_error,
+            audio_targets,
             read_log,
             open_log,
             clear_error_log,
@@ -1941,6 +1951,6 @@ mod changelog_tests {
         assert!(!log.is_empty());
         assert_eq!(log[0].version, super::updater::CURRENT, "add a CHANGELOG.md entry for this version");
         assert!(log.iter().all(|e| !e.items.is_empty()));
-        assert_eq!(log[0].date, "2026-11-30");
+        assert_eq!(log[0].date, "2026-12-01");
     }
 }
