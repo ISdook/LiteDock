@@ -3,6 +3,12 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.4.1 — 2026-12-03
+- **Themes!** New **Settings → Appearance** with four looks: **System** (follows Windows' light / dark setting and switches by itself), **Light**, **Dark** and **OLED** (true black, easiest on OLED screens). The tray menu follows it too.
+- **Pick your accent colour**: 11 presets, any colour with the picker or a hex code, and **Reset to default**. Buttons, switches, highlights and focus outlines all follow it, and text on coloured buttons turns black or white by itself so it's always readable — even with yellow, cyan or very dark colours.
+- Changes show instantly, are saved, and LiteDock opens in your theme straight away next time (no flash of the wrong colours). The window's title bar and scrollbars match too.
+- Fixed the volume **Sound of** list not filling in (it broke in 0.4.0).
+
 ## 0.4.0 — 2026-12-03
 - **Stream Dock's built-in keys now work in LiteDock.** Keys that showed ⚠ "needs a plugin" after an import because they were part of the Stream Dock app itself now just work: the K1 Pro **LED+ / LED−**, **LED speed + / −**, **LED mode change**, the **Win / Mac** switch, **Multimedia** and **Multi Action** keys. Setups you already imported are fixed automatically — no need to import again.
 - New **Multi action**: one key runs several actions in a row (open an app, press a shortcut, change the lights…), with a pause you choose between steps.

@@ -4,6 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>LiteDock</title>
+  <!-- Applies the saved theme before anything is drawn (no flash). -->
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -79,6 +81,7 @@
     <nav class="set-nav">
       <div class="set-brand"><span class="logo"></span><div><b>Settings</b><span class="muted" id="set-ver"></span></div></div>
       <button data-pane="general" class="on"><i>⚙</i>General</button>
+      <button data-pane="appearance"><i>◐</i>Appearance</button>
       <button data-pane="lcd"><i>▦</i>LCD keys</button>
       <button data-pane="updates"><i>⟳</i>Updates<span class="set-dot hidden" id="set-upd-dot"></span></button>
       <button data-pane="backup"><i>⇩</i>Backup</button>
@@ -93,6 +96,36 @@
         <label class="set-row"><div><b>Start with Windows</b><span>LiteDock starts quietly in the tray, so your keys work right away.</span></div><input type="checkbox" class="switch" id="set-autostart" /></label>
         <label class="set-row"><div><b>Start minimized</b><span>LiteDock starts in the tray without opening this window. Click the tray icon to open it.</span></div><input type="checkbox" class="switch" id="set-startmin" /></label>
         <label class="set-row"><div><b>Show what's new after updates</b><span>A short list of changes the first time you open LiteDock after an update.</span></div><input type="checkbox" class="switch" id="set-whatsnew" /></label>
+      </section>
+
+      <section class="set-pane" data-pane="appearance">
+        <h2>Appearance</h2>
+        <h3>Theme</h3>
+        <div class="theme-modes" id="theme-modes">
+          <button class="theme-mode" data-mode="system"><div class="tm-prev tm-system"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>System</span></button>
+          <button class="theme-mode" data-mode="light"><div class="tm-prev tm-light"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>Light</span></button>
+          <button class="theme-mode" data-mode="dark"><div class="tm-prev tm-dark"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>Dark</span></button>
+          <button class="theme-mode" data-mode="oled"><div class="tm-prev tm-oled"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>OLED</span></button>
+        </div>
+        <p class="hint" id="theme-mode-hint"></p>
+        <h3>Accent colour</h3>
+        <div class="accent-box">
+          <div class="accent-row" id="accent-presets"></div>
+          <div class="accent-custom">
+            <input type="color" id="accent-picker" title="Pick any colour" />
+            <input class="hex" id="accent-hex" maxlength="7" spellcheck="false" placeholder="#7c5cff" />
+            <button class="small ghost" id="accent-reset">Reset to default</button>
+          </div>
+        </div>
+        <h3>Preview</h3>
+        <div class="theme-preview">
+          <button class="primary small">Primary button</button>
+          <button class="small">Button</button>
+          <span class="chip-demo">Selected</span>
+          <span class="link-text">Link text</span>
+          <input class="demo" placeholder="Text field" />
+          <input type="checkbox" class="switch" checked />
+        </div>
       </section>
 
       <section class="set-pane" data-pane="lcd">

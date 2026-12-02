@@ -53,6 +53,11 @@ pub fn set_autostart(enabled: bool) {
     imp::set_autostart(enabled)
 }
 
+/// Windows is set to light mode for apps (what LiteDock's "System" theme follows).
+pub fn system_light() -> bool {
+    imp::system_light()
+}
+
 /// Lower-case names of running executables (e.g. "discord.exe").
 pub fn running_processes() -> std::collections::HashSet<String> {
     imp::running_processes()
@@ -351,6 +356,15 @@ mod imp {
         img
     }
 
+    pub fn system_light() -> bool {
+        use winreg::enums::HKEY_CURRENT_USER;
+        winreg::RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+            .and_then(|k| k.get_value::<u32, _>("AppsUseLightTheme"))
+            .map(|v| v != 0)
+            .unwrap_or(false)
+    }
+
     pub fn set_autostart(enabled: bool) {
         use winreg::enums::HKEY_CURRENT_USER;
         let Ok((run, _)) = winreg::RegKey::predef(HKEY_CURRENT_USER).create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run") else {
@@ -379,6 +393,9 @@ mod imp {
         let _ = std::process::Command::new("sh").args(["-c", c]).spawn();
     }
     pub fn set_autostart(_: bool) {}
+    pub fn system_light() -> bool {
+        false
+    }
     pub fn running_processes() -> std::collections::HashSet<String> {
         Default::default()
     }

@@ -155,7 +155,7 @@ function targetText(t) {
 function volumeEditor(action, onChange) {
   const tsel = h("select", { class: "audio-target" });
   const opt = ([v, n, dis]) => h("option", { value: v, disabled: !!dis }, n);
-  const fill = (list) => {
+  const fillTargets = (list) => {
     const t = action.target || { kind: "default" };
     const devs = list.devices.map((d) => ["dev:" + d.id, d.name + (d.isDefault ? " (default)" : "")]);
     const apps = list.apps.map((a) => ["app:" + a.exe, a.name]);
@@ -171,8 +171,8 @@ function volumeEditor(action, onChange) {
     const hints = { default: "Your main speakers or headphones, like the volume keys", focused: "Whatever app's window you're using right now", mic: "Your default microphone" };
     tsel.title = hints[tsel.value] || (tsel.selectedOptions[0] ? tsel.selectedOptions[0].textContent : "");
   };
-  fill(audioList);
-  loadAudio(false).then(fill);
+  fillTargets(audioList);
+  loadAudio(false).then(fillTargets);
   tsel.onchange = () => {
     const v = tsel.value;
     let t = null;
@@ -188,7 +188,7 @@ function volumeEditor(action, onChange) {
     onChange(action, true, "target");
   };
   const refresh = h("button", { class: "small ghost", title: "Start the app and play something, then refresh" }, "↻");
-  refresh.onclick = async () => fill(await loadAudio(true));
+  refresh.onclick = async () => fillTargets(await loadAudio(true));
   const box = h("div", { class: "vol-target" },
     h("span", { class: "muted small-text" }, "Sound of"),
     h("div", { class: "inline" }, tsel, refresh));
@@ -1059,6 +1059,7 @@ function setupDialogs(boot) {
     $("#set-autostart").checked = s.startWithWindows;
     $("#set-startmin").checked = s.openEditorOnStart === false;
     $("#set-whatsnew").checked = s.showWhatsNew !== false;
+    renderAppearance();
     $("#set-ver").textContent = `v${version}`;
     $("#set-datadir").textContent = boot.dataDir;
     $("#about").textContent = `Version ${version} · ${boot.portable ? "portable copy" : "installed"} · data in ${boot.dataDir}`;
@@ -1067,6 +1068,7 @@ function setupDialogs(boot) {
   };
   $("#btn-settings").onclick = () => window.openSettings();
   const setSetting = (k, v) => { cfg.settings[k] = v; save(false); };
+  setupAppearance();
   $("#set-brightness").oninput = (e) => { $("#set-brightness-val").textContent = e.target.value + "%"; setSetting("brightness", Number(e.target.value)); };
   $("#set-animations").onchange = (e) => setSetting("animations", e.target.checked);
   $("#set-autostart").onchange = (e) => setSetting("startWithWindows", e.target.checked);
@@ -1095,7 +1097,7 @@ function setupDialogs(boot) {
   $("#btn-restore").onclick = async () => {
     if (!confirm("Restoring replaces all your current scenes. Continue?")) return;
     const r = await call("import_backup");
-    if (r) { cfg = r.config; st = r.state; sel = { kind: "key", index: 0 }; renderAll(); await loadPreviews(); toast("Backup restored."); }
+    if (r) { cfg = r.config; st = r.state; sel = { kind: "key", index: 0 }; syncTheme(); renderAll(); await loadPreviews(); toast("Backup restored."); }
   };
   $("#btn-datadir").onclick = () => call("open_data_folder");
   $("#btn-github").onclick = () => call("open_url", { url: "https://github.com/ISdook/LiteDock" });
@@ -1204,6 +1206,62 @@ function missingPluginsBox(labels) {
   // Re-check when a plugin gets installed (e.g. from the store window).
   onPluginsInstalled = render;
   return box;
+}
+
+// ------------------------------------------------------------ appearance (theme + accent)
+const ACCENT_PRESETS = [
+  ["#7c5cff", "Violet (default)"], ["#3b82f6", "Blue"], ["#06b6d4", "Cyan"], ["#10b981", "Green"], ["#84cc16", "Lime"],
+  ["#f59e0b", "Amber"], ["#f97316", "Orange"], ["#ef4444", "Red"], ["#ec4899", "Pink"], ["#a855f7", "Purple"], ["#64748b", "Slate"],
+];
+const MODE_HINTS = {
+  system: "Follows Windows' light / dark setting and switches by itself when it changes.",
+  light: "Bright, clean surfaces with dark text.",
+  dark: "Comfortable dark grey surfaces.",
+  oled: "True black background with very dark panels — easiest on OLED screens.",
+};
+const Theme = window.LiteDockTheme;
+// Bring the page in line with the saved settings (after start-up, a backup restore…).
+function syncTheme() {
+  const s = cfg.settings;
+  Theme.apply({ mode: s.theme || "dark", accent: s.accent || Theme.DEFAULT_ACCENT });
+}
+function setTheme(mode, accent) {
+  const s = cfg.settings;
+  s.theme = mode;
+  // The default colour is stored as "no custom colour".
+  s.accent = accent && accent !== Theme.DEFAULT_ACCENT ? accent : null;
+  Theme.apply({ mode, accent: accent || Theme.DEFAULT_ACCENT }); // instant, no reload
+  save(false); // debounced write to config.json; the app also updates the window frame
+  renderAppearance();
+}
+function renderAppearance() {
+  const t = Theme.get();
+  document.querySelectorAll("#theme-modes .theme-mode").forEach((b) => b.classList.toggle("on", b.dataset.mode === t.mode));
+  $("#theme-mode-hint").textContent = MODE_HINTS[t.mode] + (t.mode === "system" ? ` (now ${t.resolved === "light" ? "light" : "dark"})` : "");
+  document.querySelectorAll("#accent-presets .accent-sw").forEach((b) => b.classList.toggle("on", b.dataset.hex === t.accent));
+  $("#accent-picker").value = t.accent;
+  const hex = $("#accent-hex");
+  if (document.activeElement !== hex) { hex.value = t.accent; hex.classList.remove("bad"); }
+  $("#accent-reset").disabled = t.accent === Theme.DEFAULT_ACCENT;
+}
+function setupAppearance() {
+  document.querySelectorAll("#theme-modes .theme-mode").forEach((b) => (b.onclick = () => setTheme(b.dataset.mode, Theme.get().accent)));
+  fill($("#accent-presets"), ACCENT_PRESETS.map(([hex, name]) => h("button", { class: "accent-sw", "data-hex": hex, title: name, style: `background:${hex}`, onclick: () => setTheme(Theme.get().mode, hex) })));
+  // The picker previews live while dragging; saving is debounced.
+  $("#accent-picker").oninput = (e) => setTheme(Theme.get().mode, e.target.value.toLowerCase());
+  const hex = $("#accent-hex");
+  hex.oninput = () => {
+    let v = hex.value.trim();
+    if (v && !v.startsWith("#")) v = "#" + v;
+    const ok = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? Theme.normalizeHex(v) : null;
+    hex.classList.toggle("bad", !!hex.value.trim() && !ok);
+    if (ok) setTheme(Theme.get().mode, ok);
+  };
+  hex.onblur = () => renderAppearance();
+  hex.onkeydown = (e) => { if (e.key === "Enter") hex.blur(); };
+  $("#accent-reset").onclick = () => setTheme(Theme.get().mode, Theme.DEFAULT_ACCENT);
+  // System mode: keep the pane's labels right when Windows switches light / dark.
+  Theme.onChange(() => { if ($("#settings-dlg").open) renderAppearance(); });
 }
 
 // ------------------------------------------------------------ error log
@@ -1349,6 +1407,7 @@ function showReleaseNotes(info) {
 async function boot() {
   const b = await call("bootstrap");
   cfg = b.config;
+  syncTheme();
   st = b.state;
   version = b.version;
   setDevice(b.device);

@@ -321,6 +321,32 @@ pub struct Settings {
     /// Open the editor when LiteDock is started by hand (not at Windows start).
     #[serde(default = "yes")]
     pub open_editor_on_start: bool,
+    /// Look of the app: "system", "light", "dark" or "oled".
+    #[serde(default = "dark")]
+    pub theme: String,
+    /// Custom accent colour ("#rrggbb"); None = LiteDock's default violet.
+    #[serde(default)]
+    pub accent: Option<String>,
+}
+
+fn dark() -> String {
+    "dark".into()
+}
+
+impl Settings {
+    /// The theme mode, falling back to dark for anything unknown.
+    pub fn theme_mode(&self) -> &str {
+        match self.theme.as_str() {
+            m @ ("system" | "light" | "dark" | "oled") => m,
+            _ => "dark",
+        }
+    }
+
+    /// The accent colour if it's a valid "#rrggbb" (anything else = the default).
+    pub fn accent_hex(&self) -> Option<String> {
+        let a = self.accent.as_deref()?.trim().to_ascii_lowercase();
+        (a.len() == 7 && a.starts_with('#') && a[1..].chars().all(|c| c.is_ascii_hexdigit())).then_some(a)
+    }
 }
 
 fn six() -> u32 {
@@ -348,6 +374,8 @@ impl Default for Settings {
             update_every_hours: 6,
             show_whats_new: true,
             open_editor_on_start: true,
+            theme: dark(),
+            accent: None,
         }
     }
 }
@@ -502,6 +530,17 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn theme_settings_default_and_validate() {
+        // Configs from before themes: Dark with the default accent (looks the same as before).
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!((s.theme_mode(), s.accent_hex()), ("dark", None));
+        let s: Settings = serde_json::from_str(r##"{"theme":"oled","accent":"#FFFF00"}"##).unwrap();
+        assert_eq!((s.theme_mode(), s.accent_hex()), ("oled", Some("#ffff00".into())));
+        let s: Settings = serde_json::from_str(r##"{"theme":"neon","accent":"red"}"##).unwrap();
+        assert_eq!((s.theme_mode(), s.accent_hex()), ("dark", None));
+    }
 
     #[test]
     fn media_volume_target_json() {

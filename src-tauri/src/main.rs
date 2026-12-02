@@ -180,6 +180,62 @@ fn after_move(app: &AppHandle) {
     let _ = app.emit("location", st);
 }
 
+// ---------------------------------------------------------------- theme
+
+/// "light" / "dark" / "oled" for a theme mode ("system" follows Windows).
+fn resolved_theme(mode: &str) -> &'static str {
+    match mode {
+        "light" => "light",
+        "oled" => "oled",
+        "system" if os::system_light() => "light",
+        _ => "dark",
+    }
+}
+
+/// Theme mode + accent from config.json.
+fn theme_settings(app: &AppHandle) -> (String, Option<String>) {
+    let s = shared(app);
+    let e = s.engine.lock().unwrap();
+    (e.cfg.settings.theme_mode().to_string(), e.cfg.settings.accent_hex())
+}
+
+/// Runs before a window's page loads: theme.js reads it and applies the theme before first paint.
+fn theme_script(app: &AppHandle) -> String {
+    let (mode, accent) = theme_settings(app);
+    format!("window.__LD_THEME = {};", serde_json::json!({ "mode": mode, "accent": accent.unwrap_or_else(|| "#7c5cff".into()) }))
+}
+
+/// Window background (shown for a moment before the page draws) matching the theme.
+fn theme_bg(mode: &str) -> tauri::window::Color {
+    match resolved_theme(mode) {
+        "light" => tauri::window::Color(245, 246, 248, 255),
+        "oled" => tauri::window::Color(0, 0, 0, 255),
+        _ => tauri::window::Color(18, 18, 20, 255),
+    }
+}
+
+/// Title bar / native controls: light or dark, or None = follow Windows (System).
+fn theme_frame(mode: &str) -> Option<tauri::Theme> {
+    match mode {
+        "light" => Some(tauri::Theme::Light),
+        "dark" | "oled" => Some(tauri::Theme::Dark),
+        _ => None,
+    }
+}
+
+/// After the theme changed in Settings: update the open windows' frames, and the tray menu's page.
+fn apply_window_theme(app: &AppHandle) {
+    let (mode, accent) = theme_settings(app);
+    for label in ["main", TRAY_LABEL] {
+        if let Some(w) = app.get_webview_window(label) {
+            let _ = w.set_theme(theme_frame(&mode));
+            let _ = w.set_background_color(Some(theme_bg(&mode)));
+        }
+    }
+    // Not to the editor: it already shows the new theme (and may be mid-drag on the colour picker).
+    let _ = app.emit_to(TRAY_LABEL, "theme", serde_json::json!({ "mode": mode, "accent": accent.unwrap_or_else(|| "#7c5cff".into()) }));
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -187,8 +243,12 @@ fn show_window(app: &AppHandle) {
         let _ = w.set_focus();
         return;
     }
+    let mode = theme_settings(app).0;
     let built = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("LiteDock")
+        .initialization_script(theme_script(app))
+        .theme(theme_frame(&mode))
+        .background_color(theme_bg(&mode))
         .inner_size(1360.0, 860.0)
         .min_inner_size(1080.0, 680.0)
         .on_new_window(popup_handler(app.clone()))
@@ -441,7 +501,8 @@ fn toggle_tray_menu(app: &AppHandle, at: tauri::PhysicalPosition<f64>) {
                     .always_on_top(true)
                     .skip_taskbar(true)
                     .visible(false)
-                    .background_color(tauri::window::Color(20, 21, 29, 255))
+                    .initialization_script(theme_script(&app))
+                    .background_color(theme_bg(&theme_settings(&app).0))
                     .build();
                 match built {
                     Ok(w) => {
@@ -723,7 +784,7 @@ fn apply_settings(s: &Shared, before: &Settings, after: &Settings) {
 }
 
 #[tauri::command]
-fn save_config(s: S, config: Config) -> AppState {
+fn save_config(app: AppHandle, s: S, config: Config) -> AppState {
     let before = s.engine.lock().unwrap().cfg.settings.clone();
     let state = {
         let mut e = s.engine.lock().unwrap();
@@ -734,6 +795,9 @@ fn save_config(s: S, config: Config) -> AppState {
     s.save_config();
     s.save_state();
     apply_settings(&s, &before, &after);
+    if before.theme != after.theme || before.accent != after.accent {
+        apply_window_theme(&app);
+    }
     s.push_page();
     let used = s.used_plugin_actions();
     s.host().stop_unused(&used);
@@ -1325,6 +1389,7 @@ fn import_backup(app: AppHandle, s: S) -> Result<Option<ImportResult>, String> {
     let after = s.engine.lock().unwrap().cfg.settings.clone();
     apply_settings(&s, &before, &after);
     s.save_config();
+    apply_window_theme(&app);
     after_move(&app);
     Ok(Some(ImportResult { config: s.snapshot().0, state, report: ImportReport::default() }))
 }
