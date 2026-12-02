@@ -4,6 +4,8 @@ const { invoke } = T.core;
 const { listen } = T.event;
 
 const $ = (s) => document.querySelector(s);
+// replaceChildren() without the "null" text it makes from null / false children.
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false).map((k) => (k.nodeType ? k : document.createTextNode(k))));
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -112,7 +114,14 @@ const ACTIONS = [
   ["none", "Nothing"], ["hotkey", "Hotkey / shortcut"], ["open", "Open app / file"], ["website", "Open website"], ["text", "Type text"],
   ["media", "Media / volume"], ["command", "Run command"], ["nextPage", "Next page"], ["prevPage", "Previous page"], ["goToPage", "Go to page…"],
   ["nextScene", "Next scene"], ["prevScene", "Previous scene"], ["goToScene", "Switch to scene…"], ["brightness", "Key brightness"],
+  ["keyboard", "Keyboard lighting / layout"], ["multi", "Multi action (several steps)"],
 ];
+// K1 Pro keyboard keys (Stream Dock's LED+, LED−, LEDSPEED±, LEDMODECHANGE, WinqMac).
+const KBD_OPS = [
+  ["brightnessUp", "Lighting brighter"], ["brightnessDown", "Lighting dimmer"], ["speedUp", "Lighting effect faster"], ["speedDown", "Lighting effect slower"],
+  ["nextEffect", "Next lighting effect"], ["prevEffect", "Previous lighting effect"], ["toggleOs", "Switch Windows / Mac layout"],
+];
+const DELAYS = [[0, "No pause"], [50, "0.05 s"], [100, "0.1 s"], [250, "0.25 s"], [500, "0.5 s"], [1000, "1 s"], [2000, "2 s"]];
 const VOLUME_KEYS = ["volumeUp", "volumeDown", "mute"];
 const STEPS = [[0, "2 % per step"], [5, "5 % per step"], [10, "10 % per step"]];
 
@@ -152,7 +161,7 @@ function volumeEditor(action, onChange) {
     const apps = list.apps.map((a) => ["app:" + a.exe, a.name]);
     if (t.kind === "device" && !list.devices.some((d) => d.id === t.id)) devs.push(["dev:" + t.id, (t.name || "Output device") + " (not connected)"]);
     if (t.kind === "app" && !list.apps.some((a) => a.exe === t.exe)) apps.push(["app:" + t.exe, (t.name || t.exe) + " (not playing now)"]);
-    tsel.replaceChildren(
+    fill(tsel,
       opt(["default", "Whole PC"]),
       opt(["focused", "App in front"]),
       opt(["mic", "Microphone"]),
@@ -219,6 +228,8 @@ function defaultsFor(type) {
     case "goToPage": return { type, page: 0 };
     case "goToScene": return { type, sceneId: cfg.scenes[0].id };
     case "brightness": return { type, delta: 10 };
+    case "keyboard": return { type, op: "brightnessUp" };
+    case "multi": return { type, steps: [], delayMs: 100 };
     default: return { type };
   }
 }
@@ -237,13 +248,17 @@ function actionName(a) {
     const t = targetText(a.target);
     return t ? `${n} · ${t}` : n;
   }
+  if (a.type === "keyboard") return (KBD_OPS.find((x) => x[0] === a.op) || [, "Keyboard"])[1];
+  if (a.type === "multi") return `Multi action · ${a.steps.length} step${a.steps.length === 1 ? "" : "s"}`;
   return (ACTIONS.find((x) => x[0] === a.type) || [, ""])[1];
 }
 
 // ------------------------------------------------------------ built-in action editor
-function actionEditor(action, onChange, label) {
-  const box = h("div", { class: "box" }, label ? h("b", {}, label) : null);
-  const typeSel = h("select", {}, ACTIONS.map(([v, n]) => h("option", { value: v, selected: action.type === v }, n)));
+function actionEditor(action, onChange, label, nested) {
+  const box = h("div", { class: "box" + (nested ? " step" : "") }, label ? h("b", {}, label) : null);
+  // A Multi action can't hold another Multi action.
+  const types = nested ? ACTIONS.filter(([v]) => v !== "multi") : ACTIONS;
+  const typeSel = h("select", {}, types.map(([v, n]) => h("option", { value: v, selected: action.type === v }, n)));
   typeSel.onchange = () => onChange(defaultsFor(typeSel.value), true);
   box.append(typeSel);
 
@@ -333,6 +348,33 @@ function actionEditor(action, onChange, label) {
       box.append(s);
       break;
     }
+    case "keyboard": {
+      const s = h("select", {}, KBD_OPS.map(([v, n]) => h("option", { value: v, selected: action.op === v }, n)));
+      s.onchange = () => set("op", s.value);
+      box.append(s, h("p", { class: "muted small-text" }, "Changes the K1 Pro's own keyboard lights or layout, like the K1 Pro keys in Stream Dock."));
+      break;
+    }
+    case "multi": {
+      const list = h("div", { class: "steps" });
+      action.steps.forEach((st, i) => {
+        const move = (d) => { const j = i + d; [action.steps[i], action.steps[j]] = [action.steps[j], action.steps[i]]; onChange(action, true); };
+        const tools = h("div", { class: "step-tools" },
+          h("span", { class: "muted small-text" }, `Step ${i + 1}`), h("div", { class: "spacer" }),
+          i > 0 ? h("button", { class: "icon small ghost", title: "Move up", onclick: () => move(-1) }, "↑") : null,
+          i < action.steps.length - 1 ? h("button", { class: "icon small ghost", title: "Move down", onclick: () => move(1) }, "↓") : null,
+          h("button", { class: "icon small ghost danger", title: "Remove step", onclick: () => { action.steps.splice(i, 1); onChange(action, true); } }, "✕"));
+        const ed = actionEditor(st, (na, rerender) => { action.steps[i] = na; onChange(action, rerender); }, null, true);
+        ed.prepend(tools);
+        list.append(ed);
+      });
+      if (!action.steps.length) list.append(h("p", { class: "muted small-text" }, "No steps yet. Add the things this key should do, in order."));
+      const delay = h("select", {}, DELAYS.map(([v, n]) => h("option", { value: v, selected: (action.delayMs ?? 100) === v }, n)));
+      delay.onchange = () => set("delayMs", Number(delay.value));
+      box.append(list,
+        h("button", { class: "small", onclick: () => { action.steps.push(defaultsFor("hotkey")); onChange(action, true); } }, "+ Add step"),
+        h("label", { class: "field" }, h("span", {}, "Pause between steps"), delay));
+      break;
+    }
   }
   if (action.type !== "none") {
     box.append(h("button", { class: "small", onclick: () => call("test_action", { action }) }, "▶ Test"));
@@ -348,6 +390,7 @@ function pluginPanel(action, context) {
     box.append(
       h("p", { class: "warn" }, `This uses the plugin action “${action.name || action.uuid}”, but that plugin isn't installed.`),
       h("div", { class: "inline" },
+        h("button", { class: "small primary", title: "Find this plugin in the Stream Dock store", onclick: () => call("open_store", { store: "streamdock", search: storeQuery({ name: action.name, uuid: action.uuid }) }) }, "Get it from the store"),
         h("button", { class: "small", onclick: () => installPlugin(false) }, "Install plugin…"),
         h("button", { class: "small ghost", onclick: () => $("#btn-plugins").click() }, "Manage plugins")));
     return box;
@@ -939,9 +982,11 @@ function linkMsg(text, kind = "") {
   m.className = "pl-msg" + (kind ? " " + kind : "") + (text ? "" : " hidden");
 }
 
+let onPluginsInstalled = null;
 async function afterInstall(names) {
   await refreshPlugins();
   renderAll();
+  onPluginsInstalled?.();
   await loadPreviews();
   linkMsg(`Installed ${names.join(", ")}. Its actions are in the library on the right.`, "ok");
 }
@@ -1104,12 +1149,10 @@ function setupDialogs(boot) {
       renderAll();
       await loadPreviews();
       const rep = r.report;
-      const missing = rep.pluginActions.filter((l) => { const m = l.match(/\(([^()]+)\)$/); return !findPluginAction(m ? m[1] : l); });
       const res = $("#import-result");
-      res.replaceChildren(
+      fill(res,
         h("p", {}, `Imported ${rep.scenes} scene(s), ${rep.pages} page(s) and ${rep.buttons} key(s).`),
-        rep.pluginActions.length ? h("p", { class: "muted" }, `${rep.pluginActions.length - missing.length} of ${rep.pluginActions.length} kinds of plugin action work with the plugins found.`) : null,
-        missing.length ? h("div", {}, h("p", { class: "warn" }, "These need a plugin that isn't installed (marked ⚠ on the keys):"), h("ul", {}, missing.map((u) => h("li", {}, u)))) : null,
+        missingPluginsBox(rep.pluginActions),
         rep.warnings.length ? h("details", {}, h("summary", { class: "muted" }, `${rep.warnings.length} note(s)`), h("ul", {}, rep.warnings.map((u) => h("li", {}, u)))) : null,
         h("p", { class: "muted" }, "Tip: quit the Stream Dock app (and remove it from startup) so both apps don't fight over the keyboard."));
       $("#import-form").classList.add("hidden");
@@ -1120,6 +1163,47 @@ function setupDialogs(boot) {
       btn.textContent = "Import";
     }
   };
+}
+
+// Plugins an import needs that aren't installed, each with a button that finds it in the store.
+function pluginOf(label) {
+  const m = label.match(/^(.*?)\s*\(([^()]+)\)$/);
+  return { name: m ? m[1] : "", uuid: m ? m[2] : label };
+}
+// Store search words for a plugin: "com.hotspot.streamdock.discord.mute" → "discord".
+function storeQuery({ name, uuid }) {
+  const skip = new Set(["com", "cn", "net", "org", "io", "dev", "pro", "hotspot", "streamdock", "mirabox", "elgato", "streamdeck", "plugin", "plugins", "sdplugin", "action", "actions"]);
+  const parts = uuid.split(".").filter((p) => !skip.has(p.toLowerCase()));
+  if (parts.length > 1) parts.pop(); // the last part names the action, not the plugin
+  // What's left is usually "<developer>.<plugin>": search for the plugin part only.
+  const words = (parts.pop() || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").trim();
+  return words || name || uuid;
+}
+function missingPluginsBox(labels) {
+  const box = h("div", { class: "missing-box" });
+  const render = () => {
+    const missing = labels.map(pluginOf).filter((p) => !findPluginAction(p.uuid));
+    // One row per plugin (several actions can come from the same plugin).
+    const rows = new Map();
+    for (const p of missing) {
+      const q = storeQuery(p);
+      if (!rows.has(q)) rows.set(q, []);
+      rows.get(q).push(p);
+    }
+    fill(box,
+      labels.length ? h("p", { class: "muted" }, `${labels.length - missing.length} of ${labels.length} kinds of plugin action work with the plugins you have.`) : null,
+      missing.length
+        ? h("div", {},
+            h("p", { class: "warn" }, "These keys need a plugin that isn't installed (marked ⚠ on the keys). Click Get to find it in the Stream Dock store — its Download button installs it straight into LiteDock:"),
+            h("ul", { class: "missing-list" }, [...rows].map(([q, ps]) => h("li", {},
+              h("div", { class: "grow" }, h("b", {}, q), h("div", { class: "muted small-text" }, ps.map((p) => p.name || p.uuid).join(", "))),
+              h("button", { class: "small primary", onclick: () => call("open_store", { store: "streamdock", search: q }) }, "Get")))))
+        : labels.length ? h("p", { class: "ok-text" }, "✓ Every plugin these keys use is installed.") : null);
+  };
+  render();
+  // Re-check when a plugin gets installed (e.g. from the store window).
+  onPluginsInstalled = render;
+  return box;
 }
 
 // ------------------------------------------------------------ error log

@@ -60,9 +60,89 @@ enum Conv {
     Dial(PluginRef),
 }
 
-fn convert(uuid: &str, name: &str, settings: &Value, on_knob: bool, dial: bool, state: u32, report: &mut ImportReport) -> Conv {
+/// The actions inside a Stream Dock "Multi Action", in order.
+fn multi_steps(whole: &Value, report: &mut ImportReport) -> Action {
+    fn walk<'a>(v: &'a Value, top: bool, out: &mut Vec<&'a Value>) {
+        match v {
+            Value::Object(o) => {
+                if !top && o.get("UUID").and_then(|u| u.as_str()).is_some() {
+                    out.push(v);
+                    return;
+                }
+                let mut keys: Vec<&String> = o.keys().filter(|k| !(top && (*k == "UUID" || *k == "States"))).collect();
+                // Steps kept as {"0": …, "1": …, "10": …}: numeric order, not text order.
+                keys.sort_by_key(|k| (k.parse::<u64>().unwrap_or(u64::MAX), (*k).clone()));
+                for k in keys {
+                    walk(&o[k.as_str()], false, out);
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, false, out)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    walk(whole, true, &mut found);
+    let settings = whole.get("Settings").cloned().unwrap_or(Value::Null);
+    let delay_ms = ["delay", "Delay", "interval", "Interval"]
+        .iter()
+        .find_map(|k| settings.get(*k).and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))))
+        .unwrap_or(100)
+        .min(60_000) as u32;
+    let mut steps = Vec::new();
+    for a in found {
+        let sub = a.get("Settings").cloned().unwrap_or(Value::Null);
+        let hint = state_hint(a);
+        match convert(s(a, "UUID"), s(a, "Name"), &sub, false, false, 0, report, &hint, a) {
+            Conv::Key(Action::Plugin(p)) => {
+                report.warnings.push(format!("A Multi Action step uses the plugin action “{}”; LiteDock skips plugin steps inside Multi Actions.", if p.name.is_empty() { &p.uuid } else { &p.name }));
+            }
+            Conv::Key(Action::None) => {}
+            Conv::Key(x) => steps.push(x),
+            Conv::Knob(_, _, x) if x != Action::None => steps.push(x),
+            _ => {}
+        }
+    }
+    if steps.is_empty() {
+        report.warnings.push("A Multi Action had no steps LiteDock could read — open that key and add its steps.".into());
+    }
+    Action::Multi { steps, delay_ms }
+}
+
+/// Text that may tell what a Stream Dock key does: its title and picture name.
+fn state_hint(a: &Value) -> String {
+    let states = a.get("States").and_then(|x| x.as_array());
+    let mut t = String::new();
+    for st in states.into_iter().flatten() {
+        for k in ["Title", "Image"] {
+            let v = s(st, k);
+            let v = v.rsplit(['/', '\\']).next().unwrap_or(v);
+            t.push_str(v);
+            t.push(' ');
+        }
+    }
+    t
+}
+
+#[allow(clippy::too_many_arguments)]
+fn convert(uuid: &str, name: &str, settings: &Value, on_knob: bool, dial: bool, state: u32, report: &mut ImportReport, hint: &str, whole: &Value) -> Conv {
     let short = uuid.strip_prefix("com.hotspot.streamdock.").unwrap_or(uuid);
     let key_or_press = |a: Action| if on_knob { Conv::Knob(Action::None, Action::None, a) } else { Conv::Key(a) };
+    if let Some(n) = crate::builtin::native(uuid, settings, hint) {
+        if n.guess {
+            report.warnings.push(format!(
+                "A “{}” key was set to {} — Stream Dock doesn't say which media key it was, so check it in the editor.",
+                if name.is_empty() { "Multimedia" } else { name },
+                match &n.key {
+                    Action::Media { key, .. } => format!("{key:?}"),
+                    _ => "a media key".into(),
+                }
+            ));
+        }
+        return if on_knob { Conv::Knob(n.knob.0, n.knob.1, n.knob.2) } else { Conv::Key(n.key) };
+    }
+    if crate::builtin::is_multi_action(uuid) {
+        return key_or_press(multi_steps(whole, report));
+    }
     match short {
         "system.hotkey" | "system.super.hotkey" => {
             let list: Vec<Option<Combo>> = settings
@@ -183,7 +263,8 @@ fn convert_page(manifest: &Value, page_id: &str, page_dir: &Path, scene_dir: &Pa
         let st_i = a.get("State").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
         let state = states.get(st_i).or(states.first()).cloned().unwrap_or(Value::Null);
         let dial = s(a, "Controller").eq_ignore_ascii_case("knob") || s(a, "Controller").eq_ignore_ascii_case("encoder");
-        let conv = convert(uuid, name, &settings, is_knob, dial, st_i as u32, report);
+        let hint = state_hint(a);
+        let conv = convert(uuid, name, &settings, is_knob, dial, st_i as u32, report, &hint, a);
         if is_knob {
             let knob = match conv {
                 Conv::Knob(left, right, press) => Knob { title: name.to_string(), left, right, press, plugin: None },
@@ -564,5 +645,50 @@ mod tests {
         assert_eq!(sc.len(), 1);
         assert_eq!(sc[0].pages.len(), 2);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn imports_stream_dock_builtins_and_multi_actions() {
+        use serde_json::json;
+        let p = |a: Value| {
+            let mut rep = ImportReport::default();
+            let page = convert_page(&json!({"Actions": a}), "p", Path::new("/nope"), Path::new("/nope"), Path::new("/nope"), &mut rep);
+            (page, rep)
+        };
+        let dev = |u: &str| json!({"UUID": format!("com.hotspot.streamdock.device.{u}"), "Name": u, "Settings": {}, "States": [{"Image": ""}]});
+        let (page, rep) = p(json!({
+            "0,0": dev("k1proLED+"), "1,0": dev("k1proLEDSPEED-"), "2,0": dev("k1proLEDMODECHANGE"), "0,1": dev("k1proWinqMac"),
+            "1,1": {"UUID": "com.hotspot.streamdock.system.multimedia", "Name": "Multimedia", "Settings": {"actionIdx": 2}, "States": [{"Image": "", "Title": "Next"}]},
+            "2,1": {"UUID": "com.hotspot.streamdock.multiactions.routine", "Name": "Multi Action", "Settings": {},
+                    "Actions": [{"Actions": {
+                        "0": {"UUID": "com.hotspot.streamdock.system.website", "Settings": {"path": "https://a.b"}},
+                        "1": {"UUID": "com.hotspot.streamdock.device.k1proLED-", "Settings": {}},
+                        "2": {"UUID": "com.someone.plugin.thing", "Name": "Thing", "Settings": {}}}}],
+                    "States": [{"Image": ""}]},
+            "3,0": dev("k1proLED+")
+        }));
+        let key = |i: usize| page.keys[i].as_ref().unwrap().action.clone();
+        assert_eq!(key(0), Action::Keyboard { op: KbdOp::BrightnessUp });
+        assert_eq!(key(1), Action::Keyboard { op: KbdOp::SpeedDown });
+        assert_eq!(key(2), Action::Keyboard { op: KbdOp::NextEffect });
+        assert_eq!(key(3), Action::Keyboard { op: KbdOp::ToggleOs });
+        assert_eq!(key(4), Action::media(MediaKey::Next));
+        assert_eq!(key(5), Action::Multi { steps: vec![Action::Website { url: "https://a.b".into() }, Action::Keyboard { op: KbdOp::BrightnessDown }], delay_ms: 100 });
+        let k = page.knobs[0].as_ref().unwrap();
+        assert_eq!((k.left.clone(), k.right.clone()), (Action::Keyboard { op: KbdOp::BrightnessDown }, Action::Keyboard { op: KbdOp::BrightnessUp }));
+        // Only the real plugin inside the Multi Action is reported; the built-ins aren't "missing plugins".
+        assert_eq!(rep.plugin_actions, vec!["Thing (com.someone.plugin.thing)".to_string()]);
+    }
+
+    #[test]
+    fn old_imports_get_builtins_fixed_on_load() {
+        use serde_json::json;
+        let pr = |u: &str| Action::Plugin(PluginRef { uuid: u.into(), name: String::new(), settings: json!({}), state: 0 });
+        let mut cfg = Config::default();
+        cfg.scenes[0].pages[0].keys[0] = Some(Button { action: pr("com.hotspot.streamdock.device.k1proLED-"), ..Default::default() });
+        cfg.scenes[0].pages[0].keys[1] = Some(Button { action: pr("com.someone.plugin.thing"), ..Default::default() });
+        cfg.normalize();
+        assert_eq!(cfg.scenes[0].pages[0].keys[0].as_ref().unwrap().action, Action::Keyboard { op: KbdOp::BrightnessDown });
+        assert!(matches!(cfg.scenes[0].pages[0].keys[1].as_ref().unwrap().action, Action::Plugin(_)));
     }
 }

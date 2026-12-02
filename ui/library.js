@@ -46,6 +46,28 @@ const BUILTIN_KEY_GROUPS = [
       { id: "mute", name: "Mute", icon: "mute", make: () => ({ type: "media", key: "mute" }) },
     ],
   },
+  {
+    id: "k1pro",
+    name: "K1 Pro keyboard",
+    icon: "keyboard",
+    items: [
+      { id: "kbdUp", name: "Lighting brighter", icon: "sun", make: () => ({ type: "keyboard", op: "brightnessUp" }) },
+      { id: "kbdDown", name: "Lighting dimmer", icon: "sunDim", make: () => ({ type: "keyboard", op: "brightnessDown" }) },
+      { id: "kbdNext", name: "Next lighting effect", icon: "next", make: () => ({ type: "keyboard", op: "nextEffect" }) },
+      { id: "kbdPrev", name: "Previous lighting effect", icon: "prev", make: () => ({ type: "keyboard", op: "prevEffect" }) },
+      { id: "kbdFast", name: "Lighting effect faster", icon: "skipNext", make: () => ({ type: "keyboard", op: "speedUp" }) },
+      { id: "kbdSlow", name: "Lighting effect slower", icon: "skipPrev", make: () => ({ type: "keyboard", op: "speedDown" }) },
+      { id: "kbdOs", name: "Switch Windows / Mac", icon: "keyboard", make: () => ({ type: "keyboard", op: "toggleOs" }) },
+    ],
+  },
+  {
+    id: "multi",
+    name: "Multi action",
+    icon: "layers",
+    items: [
+      { id: "multi", name: "Multi action (several steps)", icon: "layers", make: () => ({ type: "multi", steps: [], delayMs: 100 }) },
+    ],
+  },
 ];
 
 // App shortcut packs: [name, short label for the key, combo]
@@ -101,5 +123,6 @@ const KNOB_PRESETS = [
   { id: "k-undo", name: "Undo / redo", icon: "undo", knob: () => ({ title: "Undo / Redo", left: HK(C(90, "c")), right: HK(C(89, "c")), press: { type: "none" } }) },
   { id: "k-scroll", name: "Scroll (arrow keys)", icon: "scroll", knob: () => ({ title: "Scroll", left: HK(C(38)), right: HK(C(40)), press: { type: "none" } }) },
   { id: "k-tabs", name: "Browser tabs", icon: "globe", knob: () => ({ title: "Tabs", left: HK(C(9, "cs")), right: HK(C(9, "c")), press: HK(C(84, "c")) }) },
+  { id: "k-kbdlight", name: "Keyboard lighting (press = next effect)", icon: "sun", knob: () => ({ title: "Lighting", left: { type: "keyboard", op: "brightnessDown" }, right: { type: "keyboard", op: "brightnessUp" }, press: { type: "keyboard", op: "nextEffect" } }) },
   { id: "k-custom", name: "Custom knob", icon: "knob", knob: () => ({ title: "Knob", left: { type: "none" }, right: { type: "none" }, press: { type: "none" } }) },
 ];
