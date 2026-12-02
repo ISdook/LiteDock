@@ -82,9 +82,10 @@ body.has-banner .layout { height: calc(100% - 52px - 43px); }
 .tab .x:hover { color: var(--bad); }
 .live { color: var(--ok); font-size: 12px; }
 .deck-wrap { flex: 1; display: grid; place-items: center; }
-.deck { display: flex; gap: 22px; align-items: center; background: linear-gradient(180deg, #e9e9ee, #cfd0d8); padding: 20px; border-radius: 22px; box-shadow: 0 20px 50px #0008; }
-.keys { display: grid; grid-template-columns: repeat(3, 96px); gap: 12px; background: #17181f; padding: 14px; border-radius: 14px; }
-.key { width: 96px; height: 96px; border-radius: 12px; background: #0b0b0f; border: 2px solid #2a2c38; cursor: pointer; position: relative; overflow: hidden; display: grid; place-items: center; transition: transform .08s, border-color .1s; touch-action: none; }
+/* K1 Pro layout: 3 knobs across the top, 6 LCD keys below. --ks (key size) shrinks on short windows. */
+.deck { --ks: clamp(56px, calc(22.6vh - 91px), 96px); display: flex; flex-direction: column; gap: 12px; background: linear-gradient(180deg, #292b3a, #1c1d28); border: 1px solid #343850; padding: 18px; border-radius: 22px; box-shadow: 0 20px 50px #0008, inset 0 1px 0 #ffffff12; }
+.keys { display: grid; grid-template-columns: repeat(3, var(--ks)); gap: 12px; background: #12131a; padding: 14px; border-radius: 14px; box-shadow: inset 0 2px 6px #000a; }
+.key { width: var(--ks); height: var(--ks); border-radius: 12px; background: #0b0b0f; border: 2px solid #2a2c38; cursor: pointer; position: relative; overflow: hidden; display: grid; place-items: center; transition: transform .08s, border-color .1s; touch-action: none; }
 .key img { width: 100%; height: 100%; pointer-events: none; }
 .key.empty::after { content: "＋"; color: #444757; font-size: 28px; }
 .key.selected { border-color: var(--accent); box-shadow: 0 0 0 3px #7c5cff55; }
@@ -92,13 +93,32 @@ body.has-banner .layout { height: calc(100% - 52px - 43px); }
 .key.drop, .knob.drop .cap { border-color: var(--warn) !important; box-shadow: 0 0 0 3px #ffb54755; }
 .key .badge { position: absolute; top: 4px; left: 6px; font-size: 10px; color: #fff9; text-shadow: 0 0 3px #000; pointer-events: none; }
 .key .warnbadge { position: absolute; bottom: 4px; right: 6px; font-size: 13px; pointer-events: none; }
-.knobs { display: flex; flex-direction: column; gap: 12px; }
-.knob { display: flex; align-items: center; gap: 10px; cursor: pointer; color: #222; }
-.knob .cap { width: 52px; height: 52px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fafafa, #9a9ca8 60%, #6c6e79); border: 3px solid #b4b6c0; position: relative; transition: transform .15s; flex: none; }
-.knob .cap::after { content: ""; position: absolute; top: 6px; left: 50%; width: 3px; height: 12px; margin-left: -1.5px; background: #333; border-radius: 2px; }
-.knob .label { font-size: 12px; font-weight: 600; width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.knob.selected .cap { border-color: var(--accent); box-shadow: 0 0 0 3px #7c5cff77; }
+.knobs { display: grid; grid-template-columns: repeat(3, var(--ks)); gap: 12px; padding: 4px 14px 0; }
+.knob { display: flex; flex-direction: column; align-items: center; gap: 7px; cursor: pointer; color: var(--text); min-width: 0; padding: 4px 0 2px; border-radius: 12px; }
+.knob .dial { --d: calc(var(--ks) * .56); position: relative; width: var(--d); height: var(--d); }
+/* dashed ring = "this is a control you can set"; turns solid purple on hover / when selected */
+.knob .dial::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px dashed #4a4f69; transition: border-color .15s, box-shadow .15s; }
+.knob .cap { width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fbfbfd, #c3c5cf 42%, #858894 78%, #6a6d79); border: 2px solid #3c4052; box-shadow: 0 4px 10px #000a, inset 0 -2px 4px #0004; position: relative; transition: transform .15s, border-color .1s; }
+.knob .cap::after { content: ""; position: absolute; top: 10%; left: 50%; width: 3px; height: 26%; margin-left: -1.5px; background: #2b2d38; border-radius: 2px; }
+.knob .edit { position: absolute; right: -6px; bottom: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; line-height: 1; color: #fff; background: var(--accent); box-shadow: 0 0 0 2px #232533, 0 2px 4px #0008; transition: transform .15s; pointer-events: none; }
+.knob .turn { position: absolute; top: 50%; margin-top: -9px; font-size: 14px; line-height: 18px; color: var(--accent2); opacity: 0; transition: opacity .15s, transform .15s; pointer-events: none; }
+.knob .turn.l { left: -21px; transform: translateX(4px); }
+.knob .turn.r { right: -21px; transform: translateX(-4px); }
+.knob .label { font-size: 12px; font-weight: 600; max-width: calc(100% + 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c9cbd8; }
+.knob:hover .dial::before { border-style: solid; border-color: var(--accent2); }
+.knob:hover .turn, .knob.selected .turn { opacity: 1; transform: none; }
+.knob:hover .edit { transform: scale(1.15); }
+.knob:hover .label { color: #fff; }
+.knob.selected .dial::before { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 3px #7c5cff55, 0 0 16px #7c5cff66; }
+.knob.selected .label { color: #fff; }
 .knob.flash .cap { border-color: var(--ok); }
+.knob.off .cap { opacity: .45; }
+.knob.off .label { color: var(--muted); font-weight: 400; }
+/* until the first knob is clicked, the rings pulse gently so people notice they can be set */
+.knobs.first .dial::before { animation: knobHint 1.8s ease-in-out infinite; }
+.knobs.first .knob:nth-child(2) .dial::before { animation-delay: .2s; }
+.knobs.first .knob:nth-child(3) .dial::before { animation-delay: .4s; }
+@keyframes knobHint { 0%, 100% { border-color: #4a4f69; box-shadow: none; } 50% { border-color: var(--accent2); box-shadow: 0 0 12px #7c5cff66; } }
 .center-hint { text-align: center; margin: 0; }
 
 /* bottom settings panel */
