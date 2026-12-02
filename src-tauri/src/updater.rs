@@ -175,13 +175,14 @@ pub fn download_update_with(info: &UpdateInfo, progress: &mut dyn FnMut(u64, Opt
     Err("LiteDock.exe was not found in the portable zip.".into())
 }
 
-/// Applies the update after we exit, then starts the new version.
-pub fn launch_update(update: &Path, start_hidden: bool) -> Result<(), String> {
+/// Applies the update after we exit, then starts the new version with `--updated`,
+/// which opens its window (with What's new) even when LiteDock normally starts minimized.
+pub fn launch_update(update: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let flag = if start_hidden { " --hidden" } else { "" };
+        let flag = " --updated";
         let apply = if portable_dir().is_some() {
             format!("move /Y \"{}\" \"{}\" >nul", update.display(), exe.display())
         } else {
@@ -197,7 +198,7 @@ pub fn launch_update(update: &Path, start_hidden: bool) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = (update, start_hidden);
+        let _ = update;
         Err("Updating is only supported on Windows.".into())
     }
 }

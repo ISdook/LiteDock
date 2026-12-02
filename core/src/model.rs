@@ -148,6 +148,18 @@ pub enum Action {
     Brightness {
         delta: i32,
     },
+    /// K1 Pro keyboard lighting / layout (Stream Dock's built-in K1 Pro keys).
+    Keyboard {
+        op: KbdOp,
+    },
+    /// Several actions in a row (Stream Dock's "Multi Action").
+    #[serde(rename_all = "camelCase")]
+    Multi {
+        steps: Vec<Action>,
+        /// Pause between steps, in milliseconds.
+        #[serde(default)]
+        delay_ms: u32,
+    },
     /// Plugin action (Stream Deck / Stream Dock SDK).
     Plugin(PluginRef),
     /// Old LiteDock (<0.2) placeholder for plugin actions; migrated to `Plugin` on load.
@@ -155,6 +167,20 @@ pub enum Action {
         uuid: String,
         name: String,
     },
+}
+
+/// What a [`Action::Keyboard`] key does to the keyboard part of the K1 Pro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum KbdOp {
+    BrightnessUp,
+    BrightnessDown,
+    SpeedUp,
+    SpeedDown,
+    NextEffect,
+    PrevEffect,
+    /// Switch between the Windows and Mac layout.
+    ToggleOs,
 }
 
 impl Action {
@@ -387,11 +413,21 @@ impl Config {
                     if let Action::Unsupported { uuid, name } = a {
                         *a = Action::Plugin(PluginRef { uuid: uuid.clone(), name: name.clone(), settings: empty_object(), state: 0 });
                     }
+                    // Stream Dock built-ins imported by LiteDock < 0.4 as "plugin not installed".
+                    if let Action::Plugin(pr) = a {
+                        if let Some(n) = crate::builtin::native(&pr.uuid, &pr.settings, &pr.name) {
+                            *a = n.key;
+                        }
+                    }
                 };
                 for b in p.keys.iter_mut().flatten() {
                     fix(&mut b.action);
                 }
                 for k in p.knobs.iter_mut().flatten() {
+                    if let Some(n) = k.plugin.as_ref().and_then(|pr| crate::builtin::native(&pr.uuid, &pr.settings, &pr.name)) {
+                        k.plugin = None;
+                        (k.left, k.right, k.press) = n.knob;
+                    }
                     fix(&mut k.left);
                     fix(&mut k.right);
                     fix(&mut k.press);

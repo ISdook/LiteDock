@@ -767,12 +767,91 @@ fn test_action(app: AppHandle, s: S, action: Action, context: Option<String>) {
         return;
     }
     let out = s.engine.lock().unwrap().perform(&action);
+    apply_outcome(&app, out);
+}
+
+/// Do what the engine asked for after a key press, knob turn or test.
+fn apply_outcome(h: &AppHandle, out: litedock_core::engine::Outcome) {
+    let s = shared(h);
     if out.moved {
-        after_move(&app);
+        after_move(h);
     }
-    if let Some(a) = out.run {
-        std::thread::spawn(move || os::run(&a));
+    if let Some(b) = out.brightness {
+        let _ = s.dev.send(DevCmd::Brightness(b));
+        s.save_config();
+        let _ = h.emit("brightness", b);
     }
+    if let Some(op) = out.kbd {
+        kbd_op(h, op);
+    }
+    match out.run {
+        Some(Action::Multi { steps, delay_ms }) => {
+            let h = h.clone();
+            std::thread::spawn(move || run_steps(&h, &steps, delay_ms));
+        }
+        Some(a) => {
+            std::thread::spawn(move || os::run(&a));
+        }
+        None => {}
+    }
+    for ev in &out.plugin {
+        s.host().input(ev);
+    }
+}
+
+/// A Multi Action: each step in turn, waiting `delay_ms` between them.
+fn run_steps(h: &AppHandle, steps: &[Action], delay_ms: u32) {
+    for (i, step) in steps.iter().enumerate() {
+        if i > 0 && delay_ms > 0 {
+            std::thread::sleep(Duration::from_millis(delay_ms as u64));
+        }
+        let out = shared(h).engine.lock().unwrap().perform(step);
+        match out.run {
+            // Run in this thread so the steps stay in order.
+            Some(Action::Multi { steps, delay_ms }) => run_steps(h, &steps, delay_ms),
+            Some(a) => {
+                os::run(&a);
+                apply_outcome(h, litedock_core::engine::Outcome { run: None, ..out });
+            }
+            None => apply_outcome(h, out),
+        }
+    }
+}
+
+/// A K1 Pro lighting / layout key (LED+, LED-, speed, effect, Win/Mac).
+fn kbd_op(h: &AppHandle, op: KbdOp) {
+    let s = shared(h);
+    let mut st = s.kbd.lock().unwrap();
+    let i = &mut st.info;
+    let n = kbd::EFFECTS.len() as i32;
+    let step = |v: Option<u8>, def: u8, d: i32, max: i32| (v.unwrap_or(def) as i32 + d).clamp(0, max) as u8;
+    let cmd = match op {
+        KbdOp::BrightnessUp | KbdOp::BrightnessDown => {
+            let b = step(i.brightness, 100, if op == KbdOp::BrightnessUp { 10 } else { -10 }, 100);
+            i.brightness = Some(b);
+            kbd::brightness(b)
+        }
+        KbdOp::SpeedUp | KbdOp::SpeedDown => {
+            let v = step(i.speed, 3, if op == KbdOp::SpeedUp { 1 } else { -1 }, 5);
+            i.speed = Some(v);
+            kbd::speed(v)
+        }
+        KbdOp::NextEffect | KbdOp::PrevEffect => {
+            let e = (i.effect.unwrap_or(0) as i32 + if op == KbdOp::NextEffect { 1 } else { -1 }).rem_euclid(n) as u8;
+            i.effect = Some(e);
+            kbd::effect(e)
+        }
+        KbdOp::ToggleOs => {
+            let mac = !i.mac.unwrap_or(false);
+            i.mac = Some(mac);
+            kbd::os(mac)
+        }
+    };
+    let info = i.clone();
+    drop(st);
+    let _ = s.dev.send(DevCmd::Kbd(vec![cmd]));
+    let _ = h.emit("kbd-info", info);
+    let _ = h.emit_to("tray", "kbd-changed", ());
 }
 
 // ---------------------------------------------------------------- plugins
@@ -904,9 +983,17 @@ fn install_plugin_link(app: AppHandle, s: S, url: String) -> Result<LinkResult, 
 
 /// Open a plugin store inside LiteDock. Its Get/Download buttons install straight into LiteDock.
 #[tauri::command(async)]
-fn open_store(app: AppHandle, store: String) -> Result<(), String> {
-    let url = match store.as_str() {
-        "elgato" => "https://marketplace.elgato.com/stream-deck/plugins",
+fn open_store(app: AppHandle, store: String, search: Option<String>) -> Result<(), String> {
+    let found;
+    let url = match (store.as_str(), search.as_deref().map(str::trim)) {
+        ("elgato", _) => "https://marketplace.elgato.com/stream-deck/plugins",
+        // The Stream Dock store's own search page, e.g. for a plugin an import needs.
+        (_, Some(q)) if !q.is_empty() => {
+            let mut u = url::Url::parse("https://space.key123.vip/search?lang=en").unwrap();
+            u.query_pairs_mut().append_pair("searchContent", q);
+            found = u.to_string();
+            &found
+        }
         _ => "https://space.key123.vip/StreamDock/plugins?lang=en",
     };
     #[cfg(debug_assertions)]
@@ -1403,7 +1490,7 @@ fn maybe_auto_install(app: &AppHandle) -> bool {
         return false;
     }
     upd_set(app, |u| u.status.state = "installing");
-    if updater::launch_update(&path, true).is_ok() {
+    if updater::launch_update(&path).is_ok() {
         quit(app);
         return true;
     }
@@ -1471,7 +1558,7 @@ fn install_update(app: AppHandle, s: S) -> Result<(), String> {
         }
     };
     upd_set(&app, |u| u.status.state = "installing");
-    updater::launch_update(&path, false)?;
+    updater::launch_update(&path)?;
     quit(&app);
     Ok(())
 }
@@ -1744,6 +1831,8 @@ fn html_label(uuid: &str) -> String {
 
 fn main() {
     let hidden = std::env::args().any(|a| a == "--hidden");
+    // Started by the updater: always open the window so the user sees the new version.
+    let updated = std::env::args().any(|a| a == "--updated");
     // First, so even a crash during startup ends up in errors.log.
     errlog::init(&data_dir());
 
@@ -1876,20 +1965,7 @@ fn main() {
                 }
                 let out = s.engine.lock().unwrap().handle_input(input);
                 let _ = h.emit("input", input);
-                if out.moved {
-                    after_move(&h);
-                }
-                if let Some(b) = out.brightness {
-                    let _ = s.dev.send(DevCmd::Brightness(b));
-                    s.save_config();
-                    let _ = h.emit("brightness", b);
-                }
-                if let Some(a) = out.run {
-                    std::thread::spawn(move || os::run(&a));
-                }
-                for ev in &out.plugin {
-                    s.host().input(ev);
-                }
+                apply_outcome(&h, out);
             });
             let h = app.handle().clone();
             let on_status: device::StatusFn = Arc::new(move |name: Option<String>| {
@@ -1920,7 +1996,7 @@ fn main() {
             tray.build(app)?;
 
             let open_editor = shared(app.handle()).engine.lock().unwrap().cfg.settings.open_editor_on_start;
-            if !hidden && open_editor {
+            if updated || (!hidden && open_editor) {
                 show_window(app.handle());
             }
             #[cfg(debug_assertions)]

@@ -3,6 +3,14 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.4.0 — 2026-12-03
+- **Stream Dock's built-in keys now work in LiteDock.** Keys that showed ⚠ "needs a plugin" after an import because they were part of the Stream Dock app itself now just work: the K1 Pro **LED+ / LED−**, **LED speed + / −**, **LED mode change**, the **Win / Mac** switch, **Multimedia** and **Multi Action** keys. Setups you already imported are fixed automatically — no need to import again.
+- New **Multi action**: one key runs several actions in a row (open an app, press a shortcut, change the lights…), with a pause you choose between steps.
+- New **K1 Pro keyboard** actions in the library: lighting brighter / dimmer, next / previous effect, effect faster / slower and Windows / Mac layout — plus a **Keyboard lighting** knob preset.
+- For plugins that really are missing, the import window and the key's settings now have a **Get** button that opens the Stream Dock store already searched for that plugin. Its Download button installs it straight into LiteDock, and the list updates by itself.
+- After an update, LiteDock now **opens its window by itself** so you can see what's new — even if you start it minimized.
+- Fixed a stray "null" line in the import window.
+
 ## 0.3.9 — 2026-12-03
 - **Knobs are easier to spot and set up.** The editor now shows the knobs above the LCD keys, like on the keyboard. Each knob has a ✎ edit badge and a ring around it; hover a knob and turn arrows appear. Click it to choose what turning left, turning right and pressing it does.
 - Until you click a knob for the first time, the rings pulse gently so you know they can be changed.

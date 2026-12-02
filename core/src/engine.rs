@@ -1,6 +1,6 @@
 //! Turns device input into actions and handles scene/page navigation.
 
-use crate::model::{Action, AppState, Config, Page, PluginRef};
+use crate::model::{Action, AppState, Config, KbdOp, Page, PluginRef};
 use crate::protocol::Input;
 
 /// Stream Deck SDK coordinates for each slot (knobs use Stream Dock's positions).
@@ -59,6 +59,8 @@ pub struct Outcome {
     pub run: Option<Action>,
     /// Brightness change requested.
     pub brightness: Option<u8>,
+    /// Keyboard lighting / layout change requested.
+    pub kbd: Option<KbdOp>,
     /// Events for plugins.
     pub plugin: Vec<PluginEvent>,
 }
@@ -132,6 +134,8 @@ impl Engine {
                 self.cfg.settings.brightness = b;
                 out.brightness = Some(b);
             }
+            Action::Keyboard { op } => out.kbd = Some(*op),
+            // Everything else (including Multi, which main.rs runs step by step) goes to the OS layer.
             other => out.run = Some(other.clone()),
         }
         out
