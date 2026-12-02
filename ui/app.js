@@ -652,6 +652,10 @@ function renderPages() {
   });
 }
 
+// The knob rings pulse until the user has clicked a knob once, so it's clear they can be set up.
+function knobHintSeen() { try { return localStorage.getItem("knobHintSeen") === "1"; } catch { return true; } }
+function markKnobHintSeen() { try { localStorage.setItem("knobHintSeen", "1"); } catch {} }
+
 function renderDeck() {
   const keys = $("#keys");
   keys.replaceChildren();
@@ -667,11 +671,19 @@ function renderDeck() {
   });
   const knobs = $("#knobs");
   knobs.replaceChildren();
+  knobs.classList.toggle("first", !knobHintSeen());
   page().knobs.forEach((k, i) => {
     const label = k ? (k.plugin ? k.title || actionName({ type: "plugin", ...k.plugin }) : k.title) : "";
-    const el = h("div", { class: "knob" + (sel.kind === "knob" && sel.index === i ? " selected" : ""), "data-k": i, title: "Click to edit · drag onto another knob to swap them" },
-      h("div", { class: "cap" }), h("div", { class: "label" }, label || "Knob " + (i + 1)));
-    startDragOn(el, () => ({ type: "knob", index: i }), () => { sel = { kind: "knob", index: i }; renderDeck(); renderInspector(); });
+    const name = k ? label || "Knob " + (i + 1) : `Knob ${i + 1} · off`;
+    const el = h("div", { class: "knob" + (k ? "" : " off") + (sel.kind === "knob" && sel.index === i ? " selected" : ""), "data-k": i,
+        title: `Knob ${i + 1}: ${name}\nClick to change what turning left, turning right and pressing it does.\nDrag onto another knob to swap them.` },
+      h("div", { class: "dial" },
+        h("span", { class: "turn l" }, "↺"),
+        h("div", { class: "cap" }),
+        h("span", { class: "turn r" }, "↻"),
+        h("span", { class: "edit" }, "✎")),
+      h("div", { class: "label" }, name));
+    startDragOn(el, () => ({ type: "knob", index: i }), () => { markKnobHintSeen(); sel = { kind: "knob", index: i }; renderDeck(); renderInspector(); });
     knobs.append(el);
   });
 }

@@ -3,6 +3,12 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.3.9 — 2026-12-03
+- **Knobs are easier to spot and set up.** The editor now shows the knobs above the LCD keys, like on the keyboard. Each knob has a ✎ edit badge and a ring around it; hover a knob and turn arrows appear. Click it to choose what turning left, turning right and pressing it does.
+- Until you click a knob for the first time, the rings pulse gently so you know they can be changed.
+- A knob that's turned off on a page now looks dimmed and says "off".
+- The keys and knobs shrink a little on small windows so everything fits.
+
 ## 0.3.8 — 2026-12-01
 - **Choose whose volume a knob changes.** For Volume up, Volume down and Mute there's a new **Sound of** choice: the whole PC, the **app in front**, the **microphone**, a specific **output device** (speakers, headphones…) or a specific **app** like Spotify, Discord or a game. Changing it on one part of a knob updates the rest of that knob too.
 - Pick how big each volume step is: 2 %, 5 % or 10 %.
