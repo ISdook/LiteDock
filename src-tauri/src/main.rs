@@ -854,12 +854,58 @@ fn apply_outcome(h: &AppHandle, out: litedock_core::engine::Outcome) {
             std::thread::spawn(move || run_steps(&h, &steps, delay_ms));
         }
         Some(a) => {
-            std::thread::spawn(move || os::run(&a));
+            let h = h.clone();
+            std::thread::spawn(move || run_os(&h, &a));
         }
         None => {}
     }
     for ev in &out.plugin {
         s.host().input(ev);
+    }
+}
+
+/// Run an action on the PC. Keys sent to a program that runs as administrator are
+/// silently dropped by Windows, so say so (log + a notice in the editor) instead of failing quietly.
+fn run_os(h: &AppHandle, a: &Action) {
+    if matches!(a, Action::Hotkey { .. } | Action::Text { .. }) {
+        if let Some(app) = os::foreground_blocks_input() {
+            input_blocked(h, &app);
+        }
+    }
+    os::run(a);
+}
+
+fn input_blocked(h: &AppHandle, app: &str) {
+    static LAST: Mutex<Option<(String, std::time::Instant)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    // Once per program every 10 minutes is enough.
+    if last.as_ref().is_some_and(|(a, t)| a == app && t.elapsed() < Duration::from_secs(600)) {
+        return;
+    }
+    *last = Some((app.to_string(), std::time::Instant::now()));
+    drop(last);
+    errlog::warn(
+        "keys",
+        &format!("{app} runs as administrator, so Windows blocked the keys LiteDock sent to it. Restart LiteDock as administrator (Settings → General) to use your keys there."),
+    );
+    let _ = h.emit("input-blocked", serde_json::json!({ "app": app }));
+}
+
+/// LiteDock runs as administrator (keys then also work in games that run as administrator).
+#[tauri::command]
+fn admin_status() -> bool {
+    os::is_elevated()
+}
+
+/// Restart LiteDock as administrator (Windows asks the user first).
+#[tauri::command]
+fn restart_as_admin(app: AppHandle) -> Result<(), String> {
+    if os::restart_elevated() {
+        shared(&app).save_config();
+        app.exit(0);
+        Ok(())
+    } else {
+        Err("LiteDock wasn't restarted as administrator (Windows' question was answered No).".into())
     }
 }
 
@@ -874,7 +920,7 @@ fn run_steps(h: &AppHandle, steps: &[Action], delay_ms: u32) {
             // Run in this thread so the steps stay in order.
             Some(Action::Multi { steps, delay_ms }) => run_steps(h, &steps, delay_ms),
             Some(a) => {
-                os::run(&a);
+                run_os(h, &a);
                 apply_outcome(h, litedock_core::engine::Outcome { run: None, ..out });
             }
             None => apply_outcome(h, out),
@@ -1897,7 +1943,8 @@ fn html_label(uuid: &str) -> String {
 fn main() {
     let hidden = std::env::args().any(|a| a == "--hidden");
     // Started by the updater: always open the window so the user sees the new version.
-    let updated = std::env::args().any(|a| a == "--updated");
+    // --show: started by "Restart as administrator", open the window too.
+    let updated = std::env::args().any(|a| a == "--updated" || a == "--show");
     // First, so even a crash during startup ends up in errors.log.
     errlog::init(&data_dir());
 
@@ -1905,6 +1952,8 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            admin_status,
+            restart_as_admin,
             bootstrap,
             previews,
             preview_button,

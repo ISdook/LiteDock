@@ -3,6 +3,11 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.4.2 — 2026-12-03
+- **Hotkeys now work in games and emulators.** LCD keys and knobs set to a shortcut (Insert, Delete, Home, End, Page Up / Down, arrows, letters, F-keys…) now press the key like a real keyboard does — with its hardware scan code and held down for a moment — so games and emulators that ignored them before now see them. Insert / Delete / Home / End / Page Up / Down no longer turn into number-pad keys in games.
+- Fast knob turns send their shortcuts one after another instead of mixing them up.
+- **Games that run as administrator**: Windows blocks keys sent to them from normal programs. LiteDock now tells you when that happens, with a **Restart LiteDock as administrator** button — also in **Settings → General**.
+
 ## 0.4.1 — 2026-12-03
 - **Themes!** New **Settings → Appearance** with four looks: **System** (follows Windows' light / dark setting and switches by itself), **Light**, **Dark** and **OLED** (true black, easiest on OLED screens). The tray menu follows it too.
 - **Pick your accent colour**: 11 presets, any colour with the picker or a hex code, and **Reset to default**. Buttons, switches, highlights and focus outlines all follow it, and text on coloured buttons turns black or white by itself so it's always readable — even with yellow, cyan or very dark colours.
