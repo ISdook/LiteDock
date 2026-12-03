@@ -35,12 +35,14 @@ const store = {
 const collapsed = new Set(store.get("collapsed", ["word", "excel", "powerpoint", "photoshop", "premiere", "illustrator", "aftereffects"]));
 
 // ------------------------------------------------------------ helpers
-function toast(msg, err = false) {
+function toast(msg, err = false, action = null) {
   const t = $("#toast");
   t.textContent = msg;
-  t.className = "toast" + (err ? " err" : "");
+  // Optional button, e.g. { label: "Restart as administrator", run: () => … }.
+  if (action) t.append(h("button", { class: "small primary toast-btn", onclick: () => { t.classList.add("hidden"); action.run(); } }, action.label));
+  t.className = "toast" + (err ? " err" : "") + (action ? " has-btn" : "");
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => t.classList.add("hidden"), err ? 6000 : 2600);
+  toast.t = setTimeout(() => t.classList.add("hidden"), action ? 15000 : err ? 6000 : 2600);
 }
 async function call(cmd, args) {
   try {
@@ -1059,6 +1061,7 @@ function setupDialogs(boot) {
     $("#set-autostart").checked = s.startWithWindows;
     $("#set-startmin").checked = s.openEditorOnStart === false;
     $("#set-whatsnew").checked = s.showWhatsNew !== false;
+    renderAdmin();
     renderAppearance();
     $("#set-ver").textContent = `v${version}`;
     $("#set-datadir").textContent = boot.dataDir;
@@ -1069,6 +1072,7 @@ function setupDialogs(boot) {
   $("#btn-settings").onclick = () => window.openSettings();
   const setSetting = (k, v) => { cfg.settings[k] = v; save(false); };
   setupAppearance();
+  $("#set-admin-btn").onclick = restartAsAdmin;
   $("#set-brightness").oninput = (e) => { $("#set-brightness-val").textContent = e.target.value + "%"; setSetting("brightness", Number(e.target.value)); };
   $("#set-animations").onchange = (e) => setSetting("animations", e.target.checked);
   $("#set-autostart").onchange = (e) => setSetting("startWithWindows", e.target.checked);
@@ -1207,6 +1211,20 @@ function missingPluginsBox(labels) {
   onPluginsInstalled = render;
   return box;
 }
+
+// ------------------------------------------------------------ run as administrator
+// Windows drops keys that a normal program sends to one running as administrator
+// (many games and their anti-cheat do), so LiteDock's keys need it to run as admin too.
+const restartAsAdmin = () => call("restart_as_admin");
+async function renderAdmin() {
+  const admin = await call("admin_status");
+  $("#set-admin-state").textContent = admin
+    ? "LiteDock is running as administrator — your keys work in every game."
+    : "Needed only for games that run as administrator: Windows blocks keys sent to them from normal programs.";
+  $("#set-admin-btn").classList.toggle("hidden", !!admin);
+}
+listen("input-blocked", (e) =>
+  toast(`Windows blocked your key in ${e.payload.app} because it runs as administrator.`, true, { label: "Restart LiteDock as administrator", run: restartAsAdmin }));
 
 // ------------------------------------------------------------ appearance (theme + accent)
 const ACCENT_PRESETS = [

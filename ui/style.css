@@ -602,3 +602,6 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 .theme-preview .link-text { color: var(--accent-text); font-weight: 600; }
 .theme-preview .chip-demo { padding: 4px 10px; border-radius: 99px; background: var(--accent-subtle-2); color: var(--accent-text); font-size: 12px; font-weight: 600; }
 .theme-preview input.demo { width: 150px; }
+.toast.has-btn { display: flex; align-items: center; gap: 12px; }
+.toast .toast-btn { flex: none; }
+#set-admin-btn { white-space: nowrap; flex: none; }

@@ -58,6 +58,22 @@ pub fn system_light() -> bool {
     imp::system_light()
 }
 
+/// LiteDock runs as administrator.
+pub fn is_elevated() -> bool {
+    imp::is_elevated()
+}
+
+/// The program in front runs as administrator and LiteDock doesn't, so Windows blocks
+/// the keys LiteDock would send it. Returns the program's file name.
+pub fn foreground_blocks_input() -> Option<String> {
+    imp::foreground_blocks_input()
+}
+
+/// Start LiteDock again as administrator (Windows asks the user). False if that didn't happen.
+pub fn restart_elevated() -> bool {
+    imp::restart_elevated()
+}
+
 /// Lower-case names of running executables (e.g. "discord.exe").
 pub fn running_processes() -> std::collections::HashSet<String> {
     imp::running_processes()
@@ -112,21 +128,56 @@ mod imp {
         matches!(vk, 0x21..=0x28 | 0x2D | 0x2E | 0x5B | 0x5C | 0x5D | 0x6F | 0x90 | 0xA3 | 0xA5 | 0xAD..=0xB7)
     }
 
+    /// The hardware scan code of a key (and whether it has the E0 "extended" prefix), as a
+    /// real keyboard sends it. Games and emulators that read DirectInput / raw input only
+    /// look at scan codes, so keys sent as just a virtual-key code don't reach them.
+    /// None = this key has no plain scan code (media keys, Pause, Print Screen…).
+    fn scan_of(vk: u16) -> Option<(u16, bool)> {
+        if matches!(vk, 0x00..=0x07 | 0x13 | 0x2C | 0xA6..=0xB7 | 0xFF) {
+            return None;
+        }
+        let ex = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC_EX) };
+        let scan = (ex & 0xFF) as u16;
+        if scan == 0 || ex >> 8 == 0xE1 {
+            return None;
+        }
+        let extended = ex >> 8 == 0xE0 || is_extended(vk);
+        // Only use it if it maps back to the same key on the current keyboard layout.
+        let code = if extended { 0xE000 | scan as u32 } else { scan as u32 };
+        let back = unsafe { MapVirtualKeyW(code, MAPVK_VSC_TO_VK_EX) } as u16;
+        let same = back == vk
+            || match vk {
+                0x10 => matches!(back, 0xA0 | 0xA1), // Shift → left / right Shift
+                0x11 => matches!(back, 0xA2 | 0xA3), // Ctrl
+                0x12 => matches!(back, 0xA4 | 0xA5), // Alt
+                _ => false,
+            };
+        same.then_some((scan, extended))
+    }
+
     fn key(vk: u16, up: bool) -> INPUT {
         let mut flags = if up { KEYEVENTF_KEYUP } else { 0 };
-        if is_extended(vk) {
-            flags |= KEYEVENTF_EXTENDEDKEY;
-        }
+        let scan = match scan_of(vk) {
+            Some((scan, extended)) => {
+                flags |= KEYEVENTF_SCANCODE;
+                if extended {
+                    // Insert / Delete / Home / End / Page Up / Page Down / arrows: without this
+                    // flag games see the number-pad keys (Num0, Num., Num7…) instead.
+                    flags |= KEYEVENTF_EXTENDEDKEY;
+                }
+                scan
+            }
+            None => {
+                if is_extended(vk) {
+                    flags |= KEYEVENTF_EXTENDEDKEY;
+                }
+                unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) as u16 }
+            }
+        };
         INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: vk,
-                    wScan: unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16,
-                    dwFlags: flags,
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
+                ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 },
             },
         }
     }
@@ -155,7 +206,16 @@ mod imp {
         }
     }
 
+    /// One shortcut at a time, so fast knob turns can't mix up each other's key presses.
+    static SENDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    /// How long a key stays down. Games read the keyboard once per frame, so a press that
+    /// goes down and up in the same instant is often missed; a real key press is ~30–100 ms.
+    const HOLD: std::time::Duration = std::time::Duration::from_millis(30);
+    /// Pause between the modifiers (Ctrl, Shift…) and the key, for games that check them separately.
+    const GAP: std::time::Duration = std::time::Duration::from_millis(12);
+
     pub fn send_combo(c: &Combo) {
+        let _one_at_a_time = SENDING.lock().unwrap_or_else(|e| e.into_inner());
         let mut mods = Vec::new();
         if c.ctrl {
             mods.push(VK_CONTROL);
@@ -169,13 +229,93 @@ mod imp {
         if c.win {
             mods.push(VK_LWIN);
         }
-        let mut v: Vec<INPUT> = mods.iter().map(|m| key(*m, false)).collect();
-        if c.vk != 0 {
-            v.push(key(c.vk, false));
-            v.push(key(c.vk, true));
+        if !mods.is_empty() {
+            send(&mods.iter().map(|m| key(*m, false)).collect::<Vec<_>>());
+            std::thread::sleep(GAP);
         }
-        v.extend(mods.iter().rev().map(|m| key(*m, true)));
-        send(&v);
+        if c.vk != 0 {
+            send(&[key(c.vk, false)]);
+            std::thread::sleep(HOLD);
+            send(&[key(c.vk, true)]);
+        } else {
+            std::thread::sleep(HOLD); // modifiers only, e.g. the Windows key on its own
+        }
+        if !mods.is_empty() {
+            std::thread::sleep(GAP);
+            send(&mods.iter().rev().map(|m| key(*m, true)).collect::<Vec<_>>());
+        }
+    }
+
+    fn elevated(process: windows_sys::Win32::Foundation::HANDLE) -> Option<bool> {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+        use windows_sys::Win32::System::Threading::OpenProcessToken;
+        unsafe {
+            let mut token = std::ptr::null_mut();
+            if OpenProcessToken(process, TOKEN_QUERY, &mut token) == 0 {
+                return None;
+            }
+            let mut e = TOKEN_ELEVATION { TokenIsElevated: 0 };
+            let mut len = 0u32;
+            let ok = GetTokenInformation(token, TokenElevation, &mut e as *mut _ as *mut _, std::mem::size_of::<TOKEN_ELEVATION>() as u32, &mut len);
+            CloseHandle(token);
+            (ok != 0).then_some(e.TokenIsElevated != 0)
+        }
+    }
+
+    /// LiteDock itself runs as administrator.
+    pub fn is_elevated() -> bool {
+        elevated(unsafe { windows_sys::Win32::System::Threading::GetCurrentProcess() }).unwrap_or(false)
+    }
+
+    /// The window in front belongs to a program running as administrator (many games and
+    /// their anti-cheat do) while LiteDock doesn't: Windows then silently throws away the
+    /// keys LiteDock sends. Returns that program's file name.
+    pub fn foreground_blocks_input() -> Option<String> {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+        if is_elevated() {
+            return None;
+        }
+        unsafe {
+            let w = GetForegroundWindow();
+            if w.is_null() {
+                return None;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(w, &mut pid);
+            if pid == 0 || pid == GetCurrentProcessId() {
+                return None;
+            }
+            let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if p.is_null() {
+                return None;
+            }
+            // A normal program can't read an administrator program's token, so "can't" counts as elevated.
+            let up = elevated(p).unwrap_or(true);
+            let mut buf = [0u16; 520];
+            let mut n = buf.len() as u32;
+            let name = if QueryFullProcessImageNameW(p, 0, buf.as_mut_ptr(), &mut n) != 0 {
+                let full = String::from_utf16_lossy(&buf[..n as usize]);
+                full.rsplit(['\\', '/']).next().unwrap_or(&full).to_string()
+            } else {
+                format!("process {pid}")
+            };
+            CloseHandle(p);
+            up.then_some(name)
+        }
+    }
+
+    /// Start LiteDock again as administrator (Windows asks first). False if the user said no.
+    pub fn restart_elevated() -> bool {
+        let Ok(exe) = std::env::current_exe() else { return false };
+        // An elevated cmd waits for this copy to quit, then starts LiteDock (elevated too) with its window open.
+        let args = format!("/c ping -n 3 127.0.0.1 >nul & start \"\" \"{}\" --show", exe.display());
+        let r = unsafe {
+            ShellExecuteW(std::ptr::null_mut(), wide("runas").as_ptr(), wide("cmd.exe").as_ptr(), wide(&args).as_ptr(), std::ptr::null(), 0)
+        };
+        r as isize > 32
     }
 
     pub fn media(k: MediaKey) {
@@ -394,6 +534,15 @@ mod imp {
     }
     pub fn set_autostart(_: bool) {}
     pub fn system_light() -> bool {
+        false
+    }
+    pub fn is_elevated() -> bool {
+        false
+    }
+    pub fn foreground_blocks_input() -> Option<String> {
+        None
+    }
+    pub fn restart_elevated() -> bool {
         false
     }
     pub fn running_processes() -> std::collections::HashSet<String> {
