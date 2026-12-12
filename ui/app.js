@@ -67,11 +67,16 @@ function findPluginAction(uuid) {
 }
 
 let saveTimer = null;
+let onSaved = null; // set by the Settings dialog to show "Saved"
+async function writeConfig() {
+  st = { ...st, ...(await call("save_config", { config: cfg })) };
+  onSaved?.();
+}
 function save(refresh = true) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     saveTimer = null;
-    st = { ...st, ...(await call("save_config", { config: cfg })) };
+    await writeConfig();
     if (refresh) await loadPreviews();
   }, 250);
 }
@@ -79,9 +84,34 @@ async function flushSave() {
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
-    st = { ...st, ...(await call("save_config", { config: cfg })) };
+    await writeConfig();
   }
 }
+
+// Themed confirmation for destructive actions. Resolves true only on the confirm button.
+function askConfirm({ title, body = "", ok = "OK", danger = false }) {
+  const d = $("#confirm-dlg");
+  if (!d) return Promise.resolve(confirm(body || title));
+  // A newer question replaces one still open: the older one counts as "no".
+  pendingConfirm?.(false);
+  return new Promise((done) => {
+    const settle = (v) => { if (pendingConfirm !== settle) return; pendingConfirm = null; done(v); };
+    pendingConfirm = settle;
+    $("#confirm-title").textContent = title;
+    $("#confirm-body").textContent = body;
+    const btn = $("#confirm-yes");
+    btn.textContent = ok;
+    btn.className = danger ? "primary danger-fill" : "primary";
+    btn.onclick = () => { settle(true); d.close(); };
+    $("#confirm-no").onclick = () => { settle(false); d.close(); };
+    // Esc. A close left over from an earlier question arrives while the dialog is open again: ignore it.
+    d.onclose = () => { if (!d.open) pendingConfirm?.(false); };
+    if (!d.open) d.showModal();
+    $("#confirm-no").focus();
+  });
+}
+let pendingConfirm = null;
+window.askConfirm = askConfirm;
 
 // ------------------------------------------------------------ key names
 const VK = {};
@@ -417,13 +447,15 @@ function pluginPanel(action, context) {
   box.append(h("div", { class: "pi-head" },
     found.action.iconUrl ? h("img", { src: found.action.iconUrl, class: "pi-icon" }) : null,
     h("div", {}, h("b", {}, found.action.name), h("div", { class: "muted small-text" }, `${found.plugin.name}${found.plugin.version ? " · v" + found.plugin.version : ""}${found.action.tooltip ? " — " + found.action.tooltip : ""}`))));
-  const frameBox = h("div", { class: "pi-frame-box" }, h("p", { class: "muted" }, "Loading settings…"));
+  const frameBox = h("div", { class: "pi-frame-box", "aria-busy": "true" },
+    h("div", { class: "skel-lines", title: "Loading settings…" }, h("div", { class: "skeleton" }), h("div", { class: "skeleton" }), h("div", { class: "skeleton" })));
   box.append(frameBox);
   invoke("inspector_url", { context }).then((url) => {
     if (!url) {
       frameBox.replaceChildren(h("p", { class: "muted" }, found.plugin.kind === "hotkeys" ? "This action sends a preset shortcut — nothing to set up." : "This action has no settings."));
       return;
     }
+    frameBox.removeAttribute("aria-busy");
     frameBox.replaceChildren(h("iframe", { class: "pi-frame", src: url, title: "Plugin settings" }));
   }).catch((e) => frameBox.replaceChildren(h("p", { class: "warn" }, String(e))));
   return box;
@@ -459,14 +491,15 @@ function libraryItems() {
 }
 
 function renderLibrary() {
-  const box = $("#lib-groups");
-  box.replaceChildren();
+  const target = $("#lib-groups");
+  // Build off-screen and swap in once: one layout pass instead of one per row.
+  const box = document.createDocumentFragment();
   const q = libSearch.trim();
   for (const g of libraryItems()) {
     const open = q || !collapsed.has(g.id);
     const head = h("div", { class: "lib-head" + (open ? " open" : "") },
       h("span", { class: "chev" }, "›"),
-      g.iconUrl ? h("img", { src: g.iconUrl, class: "lib-gicon" })
+      g.iconUrl ? h("img", { src: g.iconUrl, class: "lib-gicon", loading: "lazy", decoding: "async", alt: "" })
         : g.badge ? h("span", { class: "lib-gicon badge-tile", style: `background:linear-gradient(135deg,${g.badge.from},${g.badge.to})` }, g.badge.badge[0])
         : h("span", { class: "lib-gicon svg", html: iconSvg(g.svg || "plugin", "currentColor", 18) }),
       h("span", { class: "lib-gname" }, g.name),
@@ -480,7 +513,7 @@ function renderLibrary() {
     if (!open) continue;
     const list = h("div", { class: "lib-items" });
     for (const it of g.items) {
-      const icon = it.iconUrl ? h("img", { src: it.iconUrl, class: "lib-icon", draggable: "false" })
+      const icon = it.iconUrl ? h("img", { src: it.iconUrl, class: "lib-icon", draggable: "false", loading: "lazy", decoding: "async", alt: "" })
         : it.badgeText ? h("span", { class: "lib-icon text", style: `background:linear-gradient(135deg,${g.badge.from},${g.badge.to})` }, it.badgeText.slice(0, 6))
         : h("span", { class: "lib-icon svg", html: iconSvg(it.svg || "plugin", "currentColor", 18) });
       const row = h("div", { class: "lib-item", title: (it.tooltip || it.name) + " — drag onto a key, or click to put it on the selected one" }, icon, h("span", {}, it.name));
@@ -489,7 +522,8 @@ function renderLibrary() {
     }
     box.append(list);
   }
-  if (!box.children.length) box.append(h("p", { class: "muted pad" }, "No actions match."));
+  if (!box.children.length) box.append(h("div", { class: "empty-state" }, h("b", {}, "No actions match"), h("span", {}, "Try a shorter word, or switch between Key and Knob.")));
+  target.replaceChildren(box);
 }
 
 // Put a library item on a key/knob.
@@ -544,6 +578,7 @@ function startDragOn(el, payload, onClick) {
     const sx = e.clientX, sy = e.clientY;
     let started = false;
     const ghost = $("#drag-ghost");
+    let frame = 0, lastX = sx, lastY = sy;
     const move = (ev) => {
       if (!started && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 5) {
         drag = payload();
@@ -554,16 +589,30 @@ function startDragOn(el, payload, onClick) {
         document.body.classList.add("dragging");
       }
       if (started) {
-        ghost.style.transform = `translate(${ev.clientX + 10}px, ${ev.clientY + 10}px)`;
-        highlightDrop(ev.clientX, ev.clientY);
+        lastX = ev.clientX; lastY = ev.clientY;
+        // One move + hit-test per frame, however fast the pointer events come.
+        if (!frame) frame = requestAnimationFrame(() => {
+          frame = 0;
+          ghost.style.transform = `translate(${lastX + 10}px, ${lastY + 10}px)`;
+          highlightDrop(lastX, lastY);
+        });
       }
     };
-    const up = async (ev) => {
+    const end = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", cancel);
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
       ghost.classList.add("hidden");
       document.body.classList.remove("dragging");
       clearDrop();
+    };
+    // Lost pointer (Alt+Tab, touch cancelled…): drop nothing and clean up.
+    const cancel = () => { end(); drag = null; };
+    const up = async (ev) => {
+      end();
       if (!started) return onClick && onClick(ev);
       const t = dropTarget(ev.clientX, ev.clientY);
       const d = drag;
@@ -588,6 +637,8 @@ function startDragOn(el, payload, onClick) {
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", cancel);
   });
 }
 // Swap two knobs (all their turn/press actions, plugin and title).
@@ -609,13 +660,14 @@ function dropTarget(x, y) {
   if (knob) return { kind: "knob", index: Number(knob.dataset.k) };
   return null;
 }
-function clearDrop() { document.querySelectorAll(".drop").forEach((e) => e.classList.remove("drop")); }
+let dropEl = null;
+function clearDrop() { dropEl?.classList.remove("drop"); dropEl = null; }
 function highlightDrop(x, y) {
-  clearDrop();
   const t = dropTarget(x, y);
-  if (!t) return;
-  const el = t.kind === "key" ? document.querySelector(`.key[data-i="${t.index}"]`) : document.querySelector(`.knob[data-k="${t.index}"]`);
-  if (el) el.classList.add("drop");
+  const el = !t ? null : t.kind === "key" ? document.querySelector(`.key[data-i="${t.index}"]`) : document.querySelector(`.knob[data-k="${t.index}"]`);
+  if (el === dropEl) return; // same target: no class churn
+  clearDrop();
+  if (el) { el.classList.add("drop"); dropEl = el; }
 }
 
 // Apps / files dragged in from the desktop or Explorer.
@@ -632,14 +684,19 @@ async function setupFileDrop() {
     if (!t || t.kind !== "key") return toast("Drop apps and files on a key.");
     const pg = page();
     let i = t.index;
+    let placed = 0;
     for (const [n, path] of p.paths.entries()) {
       if (n > 0) while (i < 6 && pg.keys[i]) i++; // more files fill the next empty keys
       if (i >= 6) break;
-      const r = await call("drop_path", { path });
+      // One bad file shouldn't lose the ones already placed (call() shows its error).
+      let r;
+      try { r = await call("drop_path", { path }); } catch { continue; }
       pg.keys[i] = { ...newButton(), title: r.image ? "" : r.title, image: r.image, action: r.action };
       sel = { kind: "key", index: i };
+      placed++;
       i++;
     }
+    if (!placed) return;
     save();
     renderDeck();
     renderInspector();
@@ -654,7 +711,8 @@ function renderScenes() {
     const li = h("li", { class: sc.id === st.sceneId ? "active" : "" });
     const name = h("span", { class: "name" }, sc.name);
     const rename = () => {
-      const inp = h("input", { value: sc.name });
+      // Clicks inside the box mustn't reach the row (which would switch scene and redraw it away).
+      const inp = h("input", { value: sc.name, "aria-label": "Scene name", onclick: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation(), onpointerdown: (e) => e.stopPropagation() });
       const done = () => { sc.name = inp.value.trim() || sc.name; save(false); renderScenes(); };
       inp.onkeydown = (e) => { if (e.key === "Enter") inp.blur(); if (e.key === "Escape") { inp.value = sc.name; inp.blur(); } };
       inp.onblur = done;
@@ -669,10 +727,14 @@ function renderScenes() {
       h("button", { title: "Delete", class: "danger", onclick: (e) => {
         e.stopPropagation();
         if (cfg.scenes.length === 1) return toast("You need at least one scene.");
-        if (!confirm(`Delete scene “${sc.name}”?`)) return;
-        cfg.scenes.splice(i, 1);
-        if (sc.id === st.sceneId) st.sceneId = cfg.scenes[0].id;
-        save(); go(st.sceneId, 0);
+        askConfirm({ title: `Delete scene “${sc.name}”?`, body: "Its pages and keys are removed. This can't be undone.", ok: "Delete scene", danger: true }).then((yes) => {
+          const at = cfg.scenes.indexOf(sc);
+          if (!yes || at < 0 || cfg.scenes.length === 1) return;
+          cfg.scenes.splice(at, 1);
+          // Deleting another scene keeps you on the page you were on.
+          if (sc.id === st.sceneId) { st.sceneId = cfg.scenes[0].id; save(); go(st.sceneId, 0); }
+          else { save(); go(st.sceneId, st.page); }
+        });
       } }, "🗑"));
     li.append(name, tools);
     li.onclick = () => go(sc.id, 0);
@@ -688,10 +750,17 @@ function renderPages() {
     const x = h("span", { class: "x", title: "Delete page", onclick: (e) => {
       e.stopPropagation();
       if (scene().pages.length === 1) return toast("A scene needs at least one page.");
-      if (!confirm(`Delete page ${i + 1}?`)) return;
-      scene().pages.splice(i, 1);
-      save();
-      go(st.sceneId, Math.max(0, Math.min(st.page, scene().pages.length - 1)));
+      // A knob can switch scene or page while the question is open: delete the page that was asked about.
+      const sc = scene(), pgObj = sc.pages[i];
+      askConfirm({ title: `Delete page ${i + 1}?`, body: "Its keys and knob setup are removed. This can't be undone.", ok: "Delete page", danger: true }).then((yes) => {
+        const at = sc.pages.indexOf(pgObj);
+        if (!yes || at < 0 || sc.pages.length === 1) return;
+        sc.pages.splice(at, 1);
+        save();
+        // Pages after the deleted one move up by one; stay on the page you were looking at.
+        const cur = scene() === sc ? (at < st.page ? st.page - 1 : st.page) : st.page;
+        go(st.sceneId, Math.max(0, Math.min(cur, scene().pages.length - 1)));
+      });
     } }, "✕");
     tabs.append(h("div", { class: "tab" + (i === st.page ? " active" : ""), onclick: () => go(st.sceneId, i) }, "Page " + (i + 1), x));
   });
@@ -753,7 +822,12 @@ function renderInspector() {
       h("button", { class: "small ghost danger", onclick: () => { pg.keys[i] = null; save(); renderAll(); } }, "Clear key"));
 
     const prev = h("img", { class: "preview", src: previews[i] || "" });
-    const refreshPreview = async () => { prev.src = await call("preview_button", { button: k, context }); };
+    let previewSeq = 0;
+    const refreshPreview = async () => {
+      const n = ++previewSeq;
+      const src = await call("preview_button", { button: k, context }).catch(() => null);
+      if (src && n === previewSeq) prev.src = src; // only the newest reply counts
+    };
     const changed = (rerender) => { save(); if (rerender) renderInspector(); else refreshPreview(); };
     const title = h("input", { value: k.title, placeholder: "Title (optional)" });
     title.oninput = () => { k.title = title.value; changed(false); };
@@ -832,8 +906,14 @@ function renderAll() {
   renderInspector();
 }
 
+let previewsSeq = 0;
 async function loadPreviews() {
-  previews = await call("previews", { sceneId: st.sceneId, page: st.page });
+  const n = ++previewsSeq;
+  const loc = { sceneId: st.sceneId, page: st.page };
+  const list = await call("previews", loc);
+  // A newer request (or a page switch) has started since: this reply is out of date.
+  if (n !== previewsSeq || loc.sceneId !== st.sceneId || loc.page !== st.page) return;
+  previews = list;
   renderDeck();
   const prev = $("#inspector .preview");
   if (prev && sel.kind === "key" && previews[sel.index]) prev.src = previews[sel.index];
@@ -1029,14 +1109,14 @@ function renderPluginList() {
     btn.onclick = async () => { btn.disabled = true; btn.textContent = "Downloading…"; try { await call("get_node"); await refreshPlugins(); toast("Node.js installed."); } catch { btn.disabled = false; btn.textContent = "Get Node.js (≈30 MB)"; } };
     node.replaceChildren(h("span", {}, "Some plugins need Node.js, which isn't on this PC. "), btn);
   }
-  if (!plugins.plugins.length) ul.append(h("li", { class: "muted" }, "No plugins yet."));
+  if (!plugins.plugins.length) ul.append(h("li", { class: "muted" }, "No plugins yet. Paste a link above or browse a store to add one."));
   for (const p of plugins.plugins) {
     const kind = { node: "Node.js", exe: "Program", html: "Web", hotkeys: "Hotkeys" }[p.kind] || p.kind;
     ul.append(h("li", {},
-      p.iconUrl ? h("img", { src: p.iconUrl }) : h("span", { class: "lib-icon svg", html: iconSvg("plugin") }),
+      p.iconUrl ? h("img", { src: p.iconUrl, loading: "lazy", decoding: "async", alt: "" }) : h("span", { class: "lib-icon svg", html: iconSvg("plugin") }),
       h("div", { class: "pl-main" }, h("b", {}, p.name), h("div", { class: "muted small-text" }, `${p.actions.length} actions · ${kind}${p.version ? " · v" + p.version : ""}${p.author ? " · " + p.author : ""}`)),
       h("span", { class: "tag" }, p.source === "litedock" ? "LiteDock" : "Stream Dock folder"),
-      p.source === "litedock" ? h("button", { class: "small ghost danger", onclick: async () => { if (!confirm(`Remove ${p.name}?`)) return; await call("remove_plugin", { uuid: p.uuid }); await refreshPlugins(); renderAll(); } }, "Remove") : null));
+      p.source === "litedock" ? h("button", { class: "small ghost danger", onclick: async () => { if (!(await askConfirm({ title: `Remove ${p.name}?`, body: "Keys that use this plugin stop working until you install it again.", ok: "Remove", danger: true }))) return; await call("remove_plugin", { uuid: p.uuid }); await refreshPlugins(); renderAll(); } }, "Remove") : null));
   }
 }
 
@@ -1046,14 +1126,89 @@ function setupDialogs(boot) {
   document.querySelectorAll("[data-url]").forEach((b) => (b.onclick = () => call("open_url", { url: b.dataset.url })));
 
   const sd = $("#settings-dlg");
+  const tabs = [...sd.querySelectorAll(".set-nav [data-pane]")];
+  const search = $("#set-search");
+  let current = "general";
   const pane = (name) => {
-    sd.querySelectorAll(".set-nav [data-pane]").forEach((x) => x.classList.toggle("on", x.dataset.pane === name));
+    current = name;
+    if (search.value) clearSearch();
+    tabs.forEach((x) => { const on = x.dataset.pane === name; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; });
     sd.querySelectorAll(".set-pane").forEach((x) => x.classList.toggle("on", x.dataset.pane === name));
+    $("#set-main").scrollTop = 0;
     if (name === "updates") invoke("update_status").then(setUpdStatus).catch(() => {});
     if (name === "logs") loadLog();
   };
-  sd.querySelectorAll(".set-nav [data-pane]").forEach((x) => (x.onclick = () => pane(x.dataset.pane)));
-  window.openSettings = (name = "general") => {
+  tabs.forEach((x) => (x.onclick = () => pane(x.dataset.pane)));
+  // Arrow keys / Home / End move between sections, like any tab list.
+  sd.querySelector(".set-tabs").addEventListener("keydown", (e) => {
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    const t = tabs[(to + tabs.length) % tabs.length];
+    t.focus();
+    pane(t.dataset.pane);
+  });
+
+  // ---- instant search over titles, descriptions and keywords
+  const words = (q) => q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = (text, ws) => { const t = text.toLowerCase(); return ws.every((w) => t.includes(w)); };
+  function clearSearch() {
+    search.value = "";
+    sd.classList.remove("searching");
+    sd.querySelectorAll(".s-miss").forEach((x) => x.classList.remove("s-miss"));
+    tabs.forEach((x) => x.classList.remove("hit"));
+    $("#set-noresults").classList.add("hidden");
+  }
+  function runSearch() {
+    const ws = words(search.value);
+    if (!ws.length) { const keep = current; clearSearch(); pane(keep); return; }
+    sd.classList.add("searching");
+    let total = 0;
+    sd.querySelectorAll(".set-pane").forEach((p) => {
+      const paneText = p.querySelector("h2")?.textContent || "";
+      let paneHits = 0;
+      p.querySelectorAll(".set-group").forEach((g) => {
+        const head = `${paneText} ${g.querySelector(":scope > h3")?.textContent || ""} ${g.dataset.k || ""}`;
+        const units = [...g.querySelectorAll("[data-k]")];
+        let n = 0;
+        if (units.length) {
+          const all = hits(head, ws);
+          for (const u of units) { const ok = all || hits(`${head} ${u.dataset.k} ${u.textContent}`, ws); u.classList.toggle("s-miss", !ok); n += ok ? 1 : 0; }
+        } else n = hits(`${head} ${g.textContent}`, ws) ? 1 : 0;
+        g.classList.toggle("s-miss", !n);
+        paneHits += n;
+      });
+      p.classList.toggle("s-miss", !paneHits);
+      tabs.find((t) => t.dataset.pane === p.dataset.pane)?.classList.toggle("hit", paneHits > 0);
+      total += paneHits;
+    });
+    $("#set-noresults").classList.toggle("hidden", total > 0);
+    $("#set-main").scrollTop = 0;
+  }
+  search.oninput = runSearch;
+  search.onkeydown = (e) => {
+    if (e.key === "Escape" && search.value) { e.preventDefault(); e.stopPropagation(); const keep = current; clearSearch(); pane(keep); }
+    if (e.key === "Enter") { const first = sd.querySelector(".set-pane:not(.s-miss) [data-k]:not(.s-miss) input, .set-pane:not(.s-miss) [data-k]:not(.s-miss) button"); first?.focus(); }
+  };
+  // Esc clears an active search before it closes the dialog.
+  sd.addEventListener("cancel", (e) => { if (search.value) { e.preventDefault(); const keep = current; clearSearch(); pane(keep); search.focus(); } });
+  sd.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey && e.key.toLowerCase() === "f") || (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName))) { e.preventDefault(); search.focus(); search.select(); }
+  });
+  sd.addEventListener("close", () => { if (search.value) clearSearch(); onSaved = null; });
+
+  // ---- "Saved" confirmation after a setting is written
+  let savedT = 0;
+  const showSaved = () => {
+    const el = $("#set-saved");
+    el.classList.add("on");
+    clearTimeout(savedT);
+    savedT = setTimeout(() => el.classList.remove("on"), 1400);
+  };
+
+  window.openSettings = (name = current) => {
     const s = cfg.settings;
     $("#set-brightness").value = s.brightness;
     $("#set-brightness-val").textContent = s.brightness + "%";
@@ -1061,15 +1216,27 @@ function setupDialogs(boot) {
     $("#set-autostart").checked = s.startWithWindows;
     $("#set-startmin").checked = s.openEditorOnStart === false;
     $("#set-whatsnew").checked = s.showWhatsNew !== false;
+    $("#set-glass").checked = Theme.glass();
+    syncUpdDeps();
     renderAdmin();
     renderAppearance();
     $("#set-ver").textContent = `v${version}`;
     $("#set-datadir").textContent = boot.dataDir;
     $("#about").textContent = `Version ${version} · ${boot.portable ? "portable copy" : "installed"} · data in ${boot.dataDir}`;
     pane(name);
+    onSaved = showSaved;
     if (!sd.open) sd.showModal();
   };
   $("#btn-settings").onclick = () => window.openSettings();
+  // "How often to check" only matters while LiteDock checks by itself.
+  function syncUpdDeps() {
+    const off = (cfg.settings.updateMode || (cfg.settings.autoUpdate === false ? "notify" : "auto")) === "off";
+    const row = $("#upd-every-row");
+    row.classList.toggle("dep-off", off);
+    row.querySelectorAll("button").forEach((b) => (b.disabled = off));
+    $("#upd-every-hint").textContent = off ? "Turned off: LiteDock won't check by itself. You can still check by hand above." : "Also checked shortly after LiteDock starts.";
+  }
+  $("#set-glass").onchange = (e) => { Theme.setGlass(e.target.checked); showSaved(); };
   const setSetting = (k, v) => { cfg.settings[k] = v; save(false); };
   setupAppearance();
   $("#set-admin-btn").onclick = restartAsAdmin;
@@ -1082,6 +1249,7 @@ function setupDialogs(boot) {
   document.querySelectorAll("#upd-modes input").forEach((r) => (r.onchange = async () => {
     cfg.settings.updateMode = r.value;
     cfg.settings.autoUpdate = r.value === "auto";
+    syncUpdDeps();
     save(false);
     await flushSave();
     // Switching to a downloading mode with an update waiting starts the download.
@@ -1099,13 +1267,33 @@ function setupDialogs(boot) {
   $("#set-go-kbd").onclick = () => { sd.close(); document.querySelector('#viewseg button[data-view="keyboard"]')?.click(); };
   $("#btn-export").onclick = async () => { await flushSave(); const p = await call("export_backup"); if (p) toast("Backup saved to " + p); };
   $("#btn-restore").onclick = async () => {
-    if (!confirm("Restoring replaces all your current scenes. Continue?")) return;
+    if (!(await askConfirm({ title: "Restore a backup?", body: "Restoring replaces all your current scenes, pages and keys with the ones in the file. Consider saving a backup first.", ok: "Choose file and restore", danger: true }))) return;
     const r = await call("import_backup");
     if (r) { cfg = r.config; st = r.state; sel = { kind: "key", index: 0 }; syncTheme(); renderAll(); await loadPreviews(); toast("Backup restored."); }
   };
   $("#btn-datadir").onclick = () => call("open_data_folder");
   $("#btn-github").onclick = () => call("open_url", { url: "https://github.com/ISdook/LiteDock" });
   setupLogPane(boot);
+
+  // Quick theme switch in the top bar: Dark → OLED → Light → System → Dark.
+  const QUICK = ["dark", "oled", "light", "system"];
+  const QUICK_ICON = { dark: "☾", oled: "●", light: "☀", system: "◐" };
+  const QUICK_NAME = { dark: "Dark", oled: "OLED", light: "Light", system: "System" };
+  const syncQuick = () => {
+    const m = Theme.get().mode;
+    const next = QUICK[(QUICK.indexOf(m) + 1) % QUICK.length];
+    const b = $("#btn-theme");
+    b.textContent = QUICK_ICON[m] || "◐";
+    b.title = `Theme: ${QUICK_NAME[m]} (click for ${QUICK_NAME[next]})`;
+    b.setAttribute("aria-label", b.title);
+  };
+  $("#btn-theme").onclick = () => {
+    const m = Theme.get().mode;
+    setTheme(QUICK[(QUICK.indexOf(m) + 1) % QUICK.length], Theme.get().accent);
+    toast(`Theme: ${QUICK_NAME[Theme.get().mode]}`);
+  };
+  Theme.onChange(syncQuick);
+  syncQuick();
 
   $("#btn-plugins").onclick = () => openPluginsDialog();
   const showView = (v) => {
@@ -1339,7 +1527,7 @@ function setupLogPane(boot) {
     catch { const r = document.createRange(); r.selectNodeContents($("#log-view")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Press Ctrl+C to copy the selected log."); }
   };
   $("#log-clear").onclick = async () => {
-    if (!confirm("Delete the error log? (The keyboard and plugin logs stay.)")) return;
+    if (!(await askConfirm({ title: "Clear the error log?", body: "The saved errors and crashes are deleted. The keyboard and plugin logs stay.", ok: "Clear log", danger: true }))) return;
     await call("clear_error_log");
     $("#set-log-dot").classList.add("hidden");
     boot.lastCrash = null;
@@ -1438,7 +1626,13 @@ async function boot() {
     document.querySelectorAll("#lib-tabs button").forEach((x) => x.classList.toggle("on", x === btn));
     renderLibrary();
   }));
-  $("#lib-search").oninput = (e) => { libSearch = e.target.value; renderLibrary(); };
+  let libT = 0;
+  $("#lib-search").oninput = (e) => {
+    libSearch = e.target.value;
+    clearTimeout(libT);
+    libT = setTimeout(renderLibrary, libSearch ? 110 : 0); // redraw once typing pauses
+  };
+  $("#lib-search").onkeydown = (e) => { if (e.key === "Escape" && e.target.value) { clearTimeout(libT); e.target.value = ""; libSearch = ""; renderLibrary(); } };
 
   $("#add-scene").onclick = () => {
     const pageObj = { id: newId(), keys: Array(6).fill(null), knobs: [1, 0, 2].map(defaultKnob) };
@@ -1477,7 +1671,14 @@ async function boot() {
   invoke("update_status").then(setUpdStatus).catch(() => {});
   setInterval(() => { if ($("#settings-dlg").open) renderUpdPane(); }, 30000);
   await listen("check-update", () => checkUpdate(true));
-  await listen("brightness", (e) => { cfg.settings.brightness = e.payload; });
+  await listen("brightness", (e) => {
+    cfg.settings.brightness = e.payload;
+    // Keep the Settings slider in step when a knob changes it.
+    if ($("#settings-dlg").open && document.activeElement !== $("#set-brightness")) {
+      $("#set-brightness").value = e.payload;
+      $("#set-brightness-val").textContent = e.payload + "%";
+    }
+  });
   await listen("config", (e) => mergePluginState(e.payload));
   let refreshT = null;
   await listen("store-install", async (e) => {

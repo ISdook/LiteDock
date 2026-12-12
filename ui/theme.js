@@ -8,7 +8,9 @@
   const STORE_KEY = "ld-theme";
   const MODES = ["system", "light", "dark", "oled"];
   // Panels the accent has to stay readable on (mostly what text and borders sit on).
-  const PANEL = { light: "#ffffff", dark: "#1b1c20", oled: "#0a0a0a" };
+  // These are the effective colours of the glass panels in style.css.
+  const PANEL = { light: "#f7f8fa", dark: "#16181e", oled: "#050506" };
+  const GLASS_KEY = "ld-glass";
   const WHITE = [255, 255, 255];
   const BLACK = [0, 0, 0];
 
@@ -137,6 +139,17 @@
 
   apply(initial());
 
+  // Glass effects (translucent, blurred floating layers) can be turned off in Settings.
+  // Stored per machine; applied here before the first paint like the theme.
+  function glassOn() {
+    try { return localStorage.getItem(GLASS_KEY) !== "off"; } catch { return true; }
+  }
+  function setGlass(on) {
+    document.documentElement.setAttribute("data-glass", on ? "on" : "off");
+    try { localStorage.setItem(GLASS_KEY, on ? "on" : "off"); } catch {}
+  }
+  document.documentElement.setAttribute("data-glass", glassOn() ? "on" : "off");
+
   window.LiteDockTheme = {
     DEFAULT_ACCENT,
     MODES,
@@ -146,5 +159,7 @@
     derive,
     contrast: (a, b) => contrast(parseHex(a), parseHex(b)),
     normalizeHex,
+    glass: glassOn,
+    setGlass,
   };
 })();

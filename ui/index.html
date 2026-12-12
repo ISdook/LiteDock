@@ -25,10 +25,11 @@
       <button data-view="keyboard">Keyboard</button>
     </div>
     <div class="spacer"></div>
-    <button id="btn-import" class="ghost">Import from Stream Dock</button>
+    <button id="btn-import" class="ghost" title="Import from Stream Dock">Import<span class="wide-only"> from Stream Dock</span></button>
     <button id="btn-plugins" class="ghost">Plugins</button>
     <button id="btn-check-update" class="ghost">Check for updates</button>
-    <button id="btn-settings" class="icon" title="Settings">⚙</button>
+    <button id="btn-theme" class="icon ghost theme-quick" title="Theme" aria-label="Switch theme">◐</button>
+    <button id="btn-settings" class="icon" title="Settings" aria-label="Settings">⚙</button>
   </header>
 
   <main id="kb-view" class="kbview hidden"></main>
@@ -77,126 +78,209 @@
   </main>
 
   <!-- Settings -->
-  <dialog id="settings-dlg" class="settings">
-    <nav class="set-nav">
+  <dialog id="settings-dlg" class="settings" aria-label="Settings">
+    <nav class="set-nav" aria-label="Settings sections">
       <div class="set-brand"><span class="logo"></span><div><b>Settings</b><span class="muted" id="set-ver"></span></div></div>
-      <button data-pane="general" class="on"><i>⚙</i>General</button>
-      <button data-pane="appearance"><i>◐</i>Appearance</button>
-      <button data-pane="lcd"><i>▦</i>LCD keys</button>
-      <button data-pane="updates"><i>⟳</i>Updates<span class="set-dot hidden" id="set-upd-dot"></span></button>
-      <button data-pane="backup"><i>⇩</i>Backup</button>
-      <button data-pane="logs"><i>⚠</i>Error log<span class="set-dot bad hidden" id="set-log-dot"></span></button>
-      <button data-pane="about"><i>ⓘ</i>About</button>
+      <div class="set-search"><input id="set-search" type="search" placeholder="Search settings" aria-label="Search settings" spellcheck="false" autocomplete="off" /></div>
+      <div class="set-tabs" role="tablist" aria-orientation="vertical">
+        <button data-pane="general" role="tab" class="on"><i>⚙</i><span>General</span></button>
+        <button data-pane="appearance" role="tab"><i>◐</i><span>Appearance</span></button>
+        <button data-pane="lcd" role="tab"><i>▦</i><span>Keys &amp; device</span></button>
+        <button data-pane="updates" role="tab"><i>⟳</i><span>Updates</span><span class="set-dot hidden" id="set-upd-dot"></span></button>
+        <button data-pane="backup" role="tab"><i>⇩</i><span>Backup &amp; data</span></button>
+        <button data-pane="logs" role="tab"><i>⚠</i><span>Troubleshooting</span><span class="set-dot bad hidden" id="set-log-dot"></span></button>
+        <button data-pane="about" role="tab"><i>ⓘ</i><span>About</span></button>
+      </div>
       <div class="spacer"></div>
       <button class="primary set-done" data-close>Done</button>
     </nav>
-    <div class="set-main">
-      <section class="set-pane on" data-pane="general">
-        <h2>General</h2>
-        <label class="set-row"><div><b>Start with Windows</b><span>LiteDock starts quietly in the tray, so your keys work right away.</span></div><input type="checkbox" class="switch" id="set-autostart" /></label>
-        <label class="set-row"><div><b>Start minimized</b><span>LiteDock starts in the tray without opening this window. Click the tray icon to open it.</span></div><input type="checkbox" class="switch" id="set-startmin" /></label>
-        <label class="set-row"><div><b>Show what's new after updates</b><span>A short list of changes the first time you open LiteDock after an update.</span></div><input type="checkbox" class="switch" id="set-whatsnew" /></label>
-        <div class="set-row"><div><b>Run as administrator</b><span id="set-admin-state"></span></div><button class="small" id="set-admin-btn">Restart as administrator</button></div>
-      </section>
+    <div class="set-main" id="set-main">
+      <div class="set-saved" id="set-saved" role="status" aria-live="polite">✓ Saved</div>
+      <div class="set-col">
+        <div class="empty-state hidden" id="set-noresults"><b>No settings match</b><span>Try another word, like “theme”, “brightness” or “backup”.</span></div>
 
-      <section class="set-pane" data-pane="appearance">
-        <h2>Appearance</h2>
-        <h3>Theme</h3>
-        <div class="theme-modes" id="theme-modes">
-          <button class="theme-mode" data-mode="system"><div class="tm-prev tm-system"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>System</span></button>
-          <button class="theme-mode" data-mode="light"><div class="tm-prev tm-light"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>Light</span></button>
-          <button class="theme-mode" data-mode="dark"><div class="tm-prev tm-dark"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>Dark</span></button>
-          <button class="theme-mode" data-mode="oled"><div class="tm-prev tm-oled"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>OLED</span></button>
-        </div>
-        <p class="hint" id="theme-mode-hint"></p>
-        <h3>Accent colour</h3>
-        <div class="accent-box">
-          <div class="accent-row" id="accent-presets"></div>
-          <div class="accent-custom">
-            <input type="color" id="accent-picker" title="Pick any colour" />
-            <input class="hex" id="accent-hex" maxlength="7" spellcheck="false" placeholder="#7c5cff" />
-            <button class="small ghost" id="accent-reset">Reset to default</button>
+        <section class="set-pane on" data-pane="general" role="tabpanel">
+          <h2>General</h2>
+          <p class="set-lead">How LiteDock starts and runs on this PC.</p>
+          <div class="set-group">
+            <h3>Startup</h3>
+            <div class="set-card">
+              <label class="set-row" data-k="autostart boot login windows startup tray launch"><div><b>Start with Windows</b><span>LiteDock starts quietly in the tray, so your keys work right after you sign in.</span></div><input type="checkbox" class="switch" id="set-autostart" /></label>
+              <label class="set-row" data-k="minimized minimised tray hidden window open editor startup"><div><b>Start minimized</b><span>When you start LiteDock yourself, it goes to the tray without opening this window. Click the tray icon to open it.</span></div><input type="checkbox" class="switch" id="set-startmin" /></label>
+            </div>
           </div>
-        </div>
-        <h3>Preview</h3>
-        <div class="theme-preview">
-          <button class="primary small">Primary button</button>
-          <button class="small">Button</button>
-          <span class="chip-demo">Selected</span>
-          <span class="link-text">Link text</span>
-          <input class="demo" placeholder="Text field" />
-          <input type="checkbox" class="switch" checked />
-        </div>
-      </section>
-
-      <section class="set-pane" data-pane="lcd">
-        <h2>LCD keys</h2>
-        <div class="set-row col"><div class="set-line"><b>Brightness</b><span class="set-val" id="set-brightness-val"></span></div><input id="set-brightness" type="range" min="0" max="100" /></div>
-        <label class="set-row"><div><b>Play animated GIFs</b><span>Off saves a little CPU and USB traffic; keys show the first frame.</span></div><input type="checkbox" class="switch" id="set-animations" /></label>
-        <button class="set-row link-row" id="set-go-kbd"><div><b>Keyboard lighting, key mapping and key test</b><span>In the Keyboard section of the editor.</span></div><i>›</i></button>
-      </section>
-
-      <section class="set-pane" data-pane="updates">
-        <h2>Updates</h2>
-        <div class="upd-card" id="upd-card">
-          <div class="upd-icon" id="upd-icon">✓</div>
-          <div class="upd-text"><b id="upd-title">You're up to date</b><span id="upd-sub"></span>
-            <div class="upd-bar hidden" id="upd-bar"><div id="upd-fill"></div></div>
+          <div class="set-group">
+            <h3>Games</h3>
+            <div class="set-card">
+              <div class="set-row" data-k="administrator admin elevated games anti-cheat uac blocked keys permission"><div><b>Run as administrator</b><span id="set-admin-state"></span></div><button class="small" id="set-admin-btn">Restart as administrator</button></div>
+            </div>
           </div>
-          <div class="upd-actions">
-            <button id="upd-notes" class="ghost hidden">What's in it</button>
-            <button id="upd-main" class="primary">Check now</button>
+        </section>
+
+        <section class="set-pane" data-pane="appearance" role="tabpanel">
+          <h2>Appearance</h2>
+          <p class="set-lead">Changes apply right away and are saved for next time.</p>
+          <div class="set-group" data-k="theme mode dark light oled black system colour color scheme">
+            <h3>Theme</h3>
+            <div class="theme-modes" id="theme-modes" role="radiogroup" aria-label="Theme">
+              <button class="theme-mode" data-mode="system" role="radio"><div class="tm-prev tm-system"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>System</span></button>
+              <button class="theme-mode" data-mode="light" role="radio"><div class="tm-prev tm-light"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>Light</span></button>
+              <button class="theme-mode" data-mode="dark" role="radio"><div class="tm-prev tm-dark"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>Dark</span></button>
+              <button class="theme-mode" data-mode="oled" role="radio"><div class="tm-prev tm-oled"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>OLED</span></button>
+            </div>
+            <p class="hint" id="theme-mode-hint"></p>
           </div>
-        </div>
-        <h3>Install updates</h3>
-        <div class="upd-modes" id="upd-modes">
-          <label><input type="radio" name="updmode" value="auto" /><div><b>Automatically <em>recommended</em></b><span>Downloads in the background and installs when you're not using LiteDock. Your keys keep working.</span></div></label>
-          <label><input type="radio" name="updmode" value="download" /><div><b>Download, then ask me</b><span>Gets the update ready; you choose when to restart.</span></div></label>
-          <label><input type="radio" name="updmode" value="notify" /><div><b>Only tell me</b><span>Shows a banner when there's a new version.</span></div></label>
-          <label><input type="radio" name="updmode" value="off" /><div><b>Never check</b><span>You can still check by hand here.</span></div></label>
-        </div>
-        <div class="set-row"><div><b>Check for updates</b><span>Also checked shortly after LiteDock starts.</span></div>
-          <div class="seg set-seg" id="upd-every"><button data-h="1">Hourly</button><button data-h="6">Every 6 h</button><button data-h="24">Daily</button></div></div>
-        <button class="set-row link-row" id="set-changelog"><div><b>Changelog</b><span>Everything that changed in each version.</span></div><i>›</i></button>
-      </section>
-
-      <section class="set-pane" data-pane="backup">
-        <h2>Backup</h2>
-        <p class="muted">A backup holds all your scenes, pages, keys, knobs and images in one file.</p>
-        <div class="set-tiles">
-          <button id="btn-export" class="set-tile"><i>⇩</i><b>Save backup…</b><span>Export everything to a file</span></button>
-          <button id="btn-restore" class="set-tile"><i>⇧</i><b>Restore backup…</b><span>Replaces your current scenes</span></button>
-          <button id="btn-datadir" class="set-tile"><i>📁</i><b>Open data folder</b><span id="set-datadir"></span></button>
-        </div>
-      </section>
-
-      <section class="set-pane" data-pane="logs">
-        <h2>Error log</h2>
-        <div class="upd-card" id="log-card">
-          <div class="upd-icon" id="log-icon">✓</div>
-          <div class="upd-text"><b id="log-title">No problems logged</b><span id="log-sub"></span></div>
-          <div class="upd-actions">
-            <button id="log-open" class="ghost" title="Open the log file in Notepad">Open file</button>
-            <button id="log-copy" class="primary">Copy</button>
+          <div class="set-group" data-k="accent colour color highlight tint custom hex picker">
+            <h3>Accent colour</h3>
+            <div class="accent-box">
+              <div class="accent-row" id="accent-presets"></div>
+              <div class="accent-custom">
+                <input type="color" id="accent-picker" title="Pick any colour" aria-label="Pick any colour" />
+                <input class="hex" id="accent-hex" maxlength="7" spellcheck="false" placeholder="#7c5cff" aria-label="Accent colour code" />
+                <button class="small ghost" id="accent-reset">Reset to default</button>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="set-line log-tools">
-          <div class="seg set-seg" id="log-pick"><button data-log="errors.log" class="on">Errors &amp; crashes</button><button data-log="device.log">Keyboard connection</button><button data-log="plugins.log">Plugins</button></div>
-          <div><button id="log-refresh" class="ghost small">Refresh</button> <button id="log-clear" class="ghost small danger">Clear</button></div>
-        </div>
-        <pre class="log-view" id="log-view"></pre>
-        <button class="set-row link-row" id="log-report"><div><b>Report a problem</b><span>Opens a new issue on GitHub. Click Copy first and paste the log into it.</span></div><i>›</i></button>
-      </section>
+          <div class="set-group">
+            <h3>Effects</h3>
+            <div class="set-card">
+              <label class="set-row" data-k="glass blur transparency translucent effects solid readability performance"><div><b>Glass effects</b><span>See-through, softly blurred dialogs and pop-ups. Turn off for solid surfaces that are easier to read.</span></div><input type="checkbox" class="switch" id="set-glass" /></label>
+            </div>
+          </div>
+          <div class="set-group" data-k="preview sample">
+            <h3>Preview</h3>
+            <div class="theme-preview">
+              <button class="primary small">Primary button</button>
+              <button class="small">Button</button>
+              <span class="chip-demo">Selected</span>
+              <span class="link-text">Link text</span>
+              <input class="demo" placeholder="Text field" aria-label="Sample text field" />
+              <input type="checkbox" class="switch" checked aria-label="Sample switch" />
+            </div>
+          </div>
+        </section>
 
-      <section class="set-pane" data-pane="about">
-        <div class="about-hero"><span class="logo big"></span><div><h2>LiteDock</h2><span class="muted" id="about"></span></div></div>
-        <p>A light, fast replacement for Stream Dock, made for the K1 Pro keyboard. Free and open source (MIT).</p>
-        <div class="set-tiles">
-          <button id="btn-github" class="set-tile"><i>★</i><b>GitHub page</b><span>Source, issues and releases</span></button>
-          <button id="btn-whatsnew" class="set-tile"><i>✦</i><b>What's new</b><span>Changelog</span></button>
-        </div>
-      </section>
+        <section class="set-pane" data-pane="lcd" role="tabpanel">
+          <h2>Keys &amp; device</h2>
+          <p class="set-lead">The K1 Pro's LCD keys and keyboard.</p>
+          <div class="set-group">
+            <h3>LCD keys</h3>
+            <div class="set-card">
+              <div class="set-row col" data-k="brightness screen lcd dim bright light"><div class="set-line"><b>Brightness</b><span class="set-val" id="set-brightness-val"></span></div><input id="set-brightness" type="range" min="0" max="100" aria-label="LCD key brightness" /><span class="hint">Knob 2 can also change this while you use the keyboard (default setup).</span></div>
+              <label class="set-row" data-k="animated gif animation cpu usb motion"><div><b>Play animated GIFs</b><span>Off saves a little CPU and USB traffic; keys show the first frame.</span></div><input type="checkbox" class="switch" id="set-animations" /></label>
+            </div>
+          </div>
+          <div class="set-group">
+            <h3>Keyboard</h3>
+            <div class="set-card">
+              <button class="set-row link-row" id="set-go-kbd" data-k="keyboard lighting rgb backlight mapping remap key test layers"><div><b>Lighting, key mapping and key test</b><span>Opens the Keyboard section of the editor.</span></div><i>›</i></button>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-pane" data-pane="updates" role="tabpanel">
+          <h2>Updates</h2>
+          <div class="set-group" data-k="update version check download install status">
+            <div class="upd-card" id="upd-card">
+              <div class="upd-icon" id="upd-icon">✓</div>
+              <div class="upd-text"><b id="upd-title">You're up to date</b><span id="upd-sub"></span>
+                <div class="upd-bar hidden" id="upd-bar"><div id="upd-fill"></div></div>
+              </div>
+              <div class="upd-actions">
+                <button id="upd-notes" class="ghost hidden">What's in it</button>
+                <button id="upd-main" class="primary">Check now</button>
+              </div>
+            </div>
+          </div>
+          <div class="set-group" data-k="automatic auto install download notify never update mode">
+            <h3>Install updates</h3>
+            <div class="upd-modes" id="upd-modes" role="radiogroup" aria-label="Install updates">
+              <label><input type="radio" name="updmode" value="auto" /><div><b>Automatically <em>recommended</em></b><span>Downloads in the background and installs when you're not using LiteDock. Your keys keep working.</span></div></label>
+              <label><input type="radio" name="updmode" value="download" /><div><b>Download, then ask me</b><span>Gets the update ready; you choose when to restart.</span></div></label>
+              <label><input type="radio" name="updmode" value="notify" /><div><b>Only tell me</b><span>Shows a banner when there's a new version.</span></div></label>
+              <label><input type="radio" name="updmode" value="off" /><div><b>Never check</b><span>You can still check by hand here.</span></div></label>
+            </div>
+          </div>
+          <div class="set-group">
+            <div class="set-card">
+              <div class="set-row" id="upd-every-row" data-k="update frequency hourly daily interval how often check"><div><b>How often to check</b><span id="upd-every-hint">Also checked shortly after LiteDock starts.</span></div>
+                <div class="seg set-seg" id="upd-every" role="radiogroup" aria-label="How often to check"><button data-h="1">Hourly</button><button data-h="6">Every 6 h</button><button data-h="24">Daily</button></div></div>
+              <label class="set-row" data-k="what's new whats new changes after update release notes popup"><div><b>Show what's new after updates</b><span>A short list of changes the first time you open LiteDock after an update.</span></div><input type="checkbox" class="switch" id="set-whatsnew" /></label>
+              <button class="set-row link-row" id="set-changelog" data-k="changelog history versions release notes"><div><b>Changelog</b><span>Everything that changed in each version.</span></div><i>›</i></button>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-pane" data-pane="backup" role="tabpanel">
+          <h2>Backup &amp; data</h2>
+          <p class="set-lead">A backup holds all your scenes, pages, keys, knobs and images in one file.</p>
+          <div class="set-group">
+            <h3>Backup</h3>
+            <div class="set-card">
+              <div class="set-row" data-k="backup export save file copy"><div><b>Save a backup</b><span>Exports everything to a file you can keep or move to another PC.</span></div><button class="small primary" id="btn-export">Save backup…</button></div>
+              <div class="set-row" data-k="data folder files location config path open explorer"><div><b>Data folder</b><span class="ellipsis" id="set-datadir"></span></div><button class="small" id="btn-datadir">Open folder</button></div>
+            </div>
+          </div>
+          <div class="set-group danger-zone">
+            <h3>Danger zone</h3>
+            <div class="set-card">
+              <div class="set-row" data-k="restore backup import replace load file"><div><b>Restore a backup</b><span>Replaces all your current scenes, pages and keys with the ones in the file.</span></div><button class="small danger" id="btn-restore">Restore backup…</button></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-pane" data-pane="logs" role="tabpanel">
+          <h2>Troubleshooting</h2>
+          <p class="set-lead">Logs that help find and fix problems.</p>
+          <div class="set-group" data-k="error log crash problems bug diagnostics keyboard connection plugins">
+            <div class="upd-card" id="log-card">
+              <div class="upd-icon" id="log-icon">✓</div>
+              <div class="upd-text"><b id="log-title">No problems logged</b><span id="log-sub"></span></div>
+              <div class="upd-actions">
+                <button id="log-open" class="ghost" title="Open the log file in Notepad">Open file</button>
+                <button id="log-copy" class="primary">Copy</button>
+              </div>
+            </div>
+            <div class="set-line log-tools">
+              <div class="seg set-seg" id="log-pick" role="tablist" aria-label="Which log"><button data-log="errors.log" class="on">Errors &amp; crashes</button><button data-log="device.log">Keyboard connection</button><button data-log="plugins.log">Plugins</button></div>
+              <button id="log-refresh" class="ghost small">Refresh</button>
+            </div>
+            <pre class="log-view" id="log-view" tabindex="0"></pre>
+          </div>
+          <div class="set-group">
+            <div class="set-card">
+              <button class="set-row link-row" id="log-report" data-k="report problem issue github bug help"><div><b>Report a problem</b><span>Opens a new issue on GitHub. Click Copy first and paste the log into it.</span></div><i>›</i></button>
+            </div>
+          </div>
+          <div class="set-group danger-zone">
+            <h3>Danger zone</h3>
+            <div class="set-card">
+              <div class="set-row" data-k="clear delete error log reset"><div><b>Clear the error log</b><span>Deletes the saved errors and crashes. The keyboard and plugin logs stay.</span></div><button id="log-clear" class="small danger">Clear log…</button></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-pane" data-pane="about" role="tabpanel">
+          <div class="set-group" data-k="about version licence license mit open source github">
+            <div class="about-hero"><span class="logo big"></span><div><h2>LiteDock</h2><span class="muted" id="about"></span></div></div>
+            <p>A light, fast replacement for Stream Dock, made for the K1 Pro keyboard. Free and open source (MIT).</p>
+          </div>
+          <div class="set-group">
+            <div class="set-card">
+              <button id="btn-github" class="set-row link-row" data-k="github source code issues releases website"><div><b>GitHub page</b><span>Source, issues and releases.</span></div><i>›</i></button>
+              <button id="btn-whatsnew" class="set-row link-row" data-k="what's new whats new changelog"><div><b>What's new</b><span>The latest changes.</span></div><i>›</i></button>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
+  </dialog>
+
+  <!-- Confirmation (destructive actions) -->
+  <dialog id="confirm-dlg" class="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p class="muted" id="confirm-body"></p>
+    <div class="dlg-foot"><div class="spacer"></div><button id="confirm-no" autofocus>Cancel</button><button id="confirm-yes" class="primary"></button></div>
   </dialog>
 
   <!-- Crash notice -->

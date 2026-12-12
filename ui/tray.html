@@ -7,13 +7,13 @@
 <script src="theme.js"></script>
 <style>
   :root, [data-theme="dark"] {
-    --bg: #17181c;
-    --card: #1f2025;
-    --card2: #292a30;
-    --card3: #33343b;
-    --line: #33353d;
-    --text: #ecedf1;
-    --muted: #9095a3;
+    --bg: #101217;
+    --card: #181a21;
+    --card2: #20232b;
+    --card3: #2a2d36;
+    --line: #2a2d36;
+    --text: #eceef3;
+    --muted: #9ba0af;
     --ok: #3ddc97;
     --bad: #ff5c7a;
     --bad-subtle: rgba(255, 92, 122, .12);
@@ -26,13 +26,13 @@
     color-scheme: dark;
   }
   [data-theme="light"] {
-    --bg: #f5f6f8;
-    --card: #ffffff;
+    --bg: #eef0f4;
+    --card: #fbfcfd;
     --card2: #eceef2;
     --card3: #e0e3e9;
-    --line: #dcdfe6;
-    --text: #16181d;
-    --muted: #5d6370;
+    --line: #d8dce4;
+    --text: #14161b;
+    --muted: #565d6c;
     --ok: #12935f;
     --bad: #d42e4c;
     --bad-subtle: rgba(212, 46, 76, .1);
@@ -40,10 +40,10 @@
   }
   [data-theme="oled"] {
     --bg: #000000;
-    --card: #0a0a0a;
-    --card2: #151518;
-    --card3: #1e1e22;
-    --line: #1f1f24;
+    --card: #060607;
+    --card2: #111114;
+    --card3: #1a1a1f;
+    --line: #232329;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
@@ -58,6 +58,7 @@
   body.anim > * { animation: rise .16s ease-out both; }
   body.anim > *:nth-child(2) { animation-delay: .02s; }
   body.anim > *:nth-child(3) { animation-delay: .04s; }
+  @media (prefers-reduced-motion: reduce) { body.anim > * { animation: none; } }
   body.anim > *:nth-child(4) { animation-delay: .06s; }
 
   /* header */
