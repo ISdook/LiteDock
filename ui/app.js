@@ -35,14 +35,30 @@ const store = {
 const collapsed = new Set(store.get("collapsed", ["word", "excel", "powerpoint", "photoshop", "premiere", "illustrator", "aftereffects"]));
 
 // ------------------------------------------------------------ helpers
+// Animation helpers from motion.js. The stub keeps the editor working if that file ever fails to load.
+const Motion = window.LiteDockMotion || { enter() {}, exit: () => Promise.resolve(true), stagger() {}, swap: (f) => f(), attach() {}, ready() {}, reduced: () => true, tokens: () => ({ exit: 0 }) };
 function toast(msg, err = false, action = null) {
   const t = $("#toast");
   t.textContent = msg;
   // Optional button, e.g. { label: "Restart as administrator", run: () => … }.
-  if (action) t.append(h("button", { class: "small primary toast-btn", onclick: () => { t.classList.add("hidden"); action.run(); } }, action.label));
-  t.className = "toast" + (err ? " err" : "") + (action ? " has-btn" : "");
+  if (action) t.append(h("button", { class: "small primary toast-btn", onclick: () => { hideToast(); action.run(); } }, action.label));
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => t.classList.add("hidden"), action ? 15000 : err ? 6000 : 2600);
+  clearTimeout(toast.out);
+  // Setting the class restarts the enter animation, also when a new toast replaces one still showing.
+  t.className = "toast" + (err ? " err" : "") + (action ? " has-btn" : "");
+  t.style.animation = "none";
+  void t.offsetWidth;
+  t.style.animation = "";
+  toast.t = setTimeout(hideToast, action ? 15000 : err ? 6000 : 2600);
+}
+// Plays the exit, then hides. A new toast during the exit cancels the pending hide.
+function hideToast() {
+  const t = $("#toast");
+  clearTimeout(toast.t);
+  clearTimeout(toast.out);
+  if (t.classList.contains("hidden")) return;
+  t.classList.add("out");
+  toast.out = setTimeout(() => t.classList.add("hidden"), Motion.tokens().exit);
 }
 async function call(cmd, args) {
   try {
@@ -106,7 +122,7 @@ function askConfirm({ title, body = "", ok = "OK", danger = false }) {
     $("#confirm-no").onclick = () => { settle(false); d.close(); };
     // Esc. A close left over from an earlier question arrives while the dialog is open again: ignore it.
     d.onclose = () => { if (!d.open) pendingConfirm?.(false); };
-    if (!d.open) d.showModal();
+    if (!d.open || d._closing) d.showModal();
     $("#confirm-no").focus();
   });
 }
@@ -455,8 +471,23 @@ function pluginPanel(action, context) {
       frameBox.replaceChildren(h("p", { class: "muted" }, found.plugin.kind === "hotkeys" ? "This action sends a preset shortcut — nothing to set up." : "This action has no settings."));
       return;
     }
-    frameBox.removeAttribute("aria-busy");
-    frameBox.replaceChildren(h("iframe", { class: "pi-frame", src: url, title: "Plugin settings" }));
+    // Keep the skeleton over the frame until the page has drawn, then fade the frame in under it.
+    const skel = frameBox.querySelector(".skel-lines");
+    const frame = h("iframe", { class: "pi-frame m-wait", src: url, title: "Plugin settings" });
+    let shown = false;
+    const reveal = () => {
+      if (shown) return;
+      shown = true;
+      clearTimeout(slow);
+      frameBox.removeAttribute("aria-busy");
+      frame.classList.remove("m-wait");
+      Motion.enter(frame, { kind: "fade" });
+      skel?.remove();
+    };
+    const slow = setTimeout(reveal, 4000); // a slow plugin page still shows up, just without the wait
+    frame.addEventListener("load", reveal, { once: true });
+    skel?.classList.add("m-cover");
+    frameBox.append(frame);
   }).catch((e) => frameBox.replaceChildren(h("p", { class: "warn" }, String(e))));
   return box;
 }
@@ -490,7 +521,8 @@ function libraryItems() {
   return groups;
 }
 
-function renderLibrary() {
+// anim: "stagger" (switching Key/Knob), "fade" (search results), { open: groupId } (a group just opened).
+function renderLibrary(anim = null) {
   const target = $("#lib-groups");
   // Build off-screen and swap in once: one layout pass instead of one per row.
   const box = document.createDocumentFragment();
@@ -507,11 +539,11 @@ function renderLibrary() {
     head.onclick = () => {
       if (collapsed.has(g.id)) collapsed.delete(g.id); else collapsed.add(g.id);
       store.set("collapsed", [...collapsed]);
-      renderLibrary();
+      renderLibrary(collapsed.has(g.id) ? null : { open: g.id });
     };
     box.append(head);
     if (!open) continue;
-    const list = h("div", { class: "lib-items" });
+    const list = h("div", { class: "lib-items", "data-g": g.id });
     for (const it of g.items) {
       const icon = it.iconUrl ? h("img", { src: it.iconUrl, class: "lib-icon", draggable: "false", loading: "lazy", decoding: "async", alt: "" })
         : it.badgeText ? h("span", { class: "lib-icon text", style: `background:linear-gradient(135deg,${g.badge.from},${g.badge.to})` }, it.badgeText.slice(0, 6))
@@ -524,6 +556,9 @@ function renderLibrary() {
   }
   if (!box.children.length) box.append(h("div", { class: "empty-state" }, h("b", {}, "No actions match"), h("span", {}, "Try a shorter word, or switch between Key and Knob.")));
   target.replaceChildren(box);
+  if (anim === "stagger") Motion.stagger(target.querySelectorAll(".lib-head, .lib-item"));
+  else if (anim === "fade") Motion.enter(target, { kind: "fade", speed: "fast" });
+  else if (anim?.open) Motion.stagger(target.querySelectorAll(`.lib-items[data-g="${CSS.escape(anim.open)}"] > .lib-item`));
 }
 
 // Put a library item on a key/knob.
@@ -567,6 +602,11 @@ async function applyItem(it, target) {
   save();
   renderDeck();
   renderInspector();
+  popSlot(target.kind, i);
+}
+// A short "landed" pop on a key or knob that just got a new action.
+function popSlot(kind, i) {
+  Motion.enter(document.querySelector(kind === "knob" ? `.knob[data-k="${i}"]` : `.key[data-i="${i}"]`), { kind: "pop", speed: "fast" });
 }
 
 // ------------------------------------------------------------ drag & drop
@@ -723,13 +763,16 @@ function renderScenes() {
     const tools = h("span", { class: "tools" },
       h("button", { title: "Move up", onclick: (e) => { e.stopPropagation(); if (i > 0) { [cfg.scenes[i - 1], cfg.scenes[i]] = [cfg.scenes[i], cfg.scenes[i - 1]]; save(false); renderScenes(); } } }, "↑"),
       h("button", { title: "Rename", onclick: (e) => { e.stopPropagation(); rename(); } }, "✎"),
-      h("button", { title: "Duplicate", onclick: (e) => { e.stopPropagation(); const copy = clone(sc); copy.id = newId(); copy.name += " copy"; copy.pages.forEach((p) => (p.id = newId())); cfg.scenes.splice(i + 1, 0, copy); save(false); renderScenes(); } }, "⧉"),
+      h("button", { title: "Duplicate", onclick: (e) => { e.stopPropagation(); const copy = clone(sc); copy.id = newId(); copy.name += " copy"; copy.pages.forEach((p) => (p.id = newId())); cfg.scenes.splice(i + 1, 0, copy); save(false); renderScenes(); Motion.enter($("#scene-list").children[i + 1], { kind: "riseSm" }); } }, "⧉"),
       h("button", { title: "Delete", class: "danger", onclick: (e) => {
         e.stopPropagation();
         if (cfg.scenes.length === 1) return toast("You need at least one scene.");
-        askConfirm({ title: `Delete scene “${sc.name}”?`, body: "Its pages and keys are removed. This can't be undone.", ok: "Delete scene", danger: true }).then((yes) => {
+        askConfirm({ title: `Delete scene “${sc.name}”?`, body: "Its pages and keys are removed. This can't be undone.", ok: "Delete scene", danger: true }).then(async (yes) => {
+          if (!yes || cfg.scenes.indexOf(sc) < 0 || cfg.scenes.length === 1) return;
+          await Motion.exit(li);
+          // Checked again: the list can change while the row fades out.
           const at = cfg.scenes.indexOf(sc);
-          if (!yes || at < 0 || cfg.scenes.length === 1) return;
+          if (at < 0 || cfg.scenes.length === 1) return;
           cfg.scenes.splice(at, 1);
           // Deleting another scene keeps you on the page you were on.
           if (sc.id === st.sceneId) { st.sceneId = cfg.scenes[0].id; save(); go(st.sceneId, 0); }
@@ -752,9 +795,11 @@ function renderPages() {
       if (scene().pages.length === 1) return toast("A scene needs at least one page.");
       // A knob can switch scene or page while the question is open: delete the page that was asked about.
       const sc = scene(), pgObj = sc.pages[i];
-      askConfirm({ title: `Delete page ${i + 1}?`, body: "Its keys and knob setup are removed. This can't be undone.", ok: "Delete page", danger: true }).then((yes) => {
+      askConfirm({ title: `Delete page ${i + 1}?`, body: "Its keys and knob setup are removed. This can't be undone.", ok: "Delete page", danger: true }).then(async (yes) => {
+        if (!yes || sc.pages.indexOf(pgObj) < 0 || sc.pages.length === 1) return;
+        if (tab.isConnected) await Motion.exit(tab, { kind: "pop" });
         const at = sc.pages.indexOf(pgObj);
-        if (!yes || at < 0 || sc.pages.length === 1) return;
+        if (at < 0 || sc.pages.length === 1) return;
         sc.pages.splice(at, 1);
         save();
         // Pages after the deleted one move up by one; stay on the page you were looking at.
@@ -762,7 +807,8 @@ function renderPages() {
         go(st.sceneId, Math.max(0, Math.min(cur, scene().pages.length - 1)));
       });
     } }, "✕");
-    tabs.append(h("div", { class: "tab" + (i === st.page ? " active" : ""), onclick: () => go(st.sceneId, i) }, "Page " + (i + 1), x));
+    const tab = h("div", { class: "tab" + (i === st.page ? " active" : ""), onclick: () => go(st.sceneId, i) }, "Page " + (i + 1), x);
+    tabs.append(tab);
   });
 }
 
@@ -973,12 +1019,15 @@ function setUpdStatus(u) {
   const pct = upd.total ? Math.round((upd.downloaded / upd.total) * 100) : null;
   // Banner
   const show = ["available", "downloading", "ready", "installing"].includes(upd.state) && v;
-  $("#update-banner").classList.toggle("hidden", !show);
+  const banner = $("#update-banner");
+  const wasHidden = banner.classList.contains("hidden");
+  banner.classList.toggle("hidden", !show);
+  if (show && wasHidden) Motion.enter(banner, { kind: "riseSm" });
   document.body.classList.toggle("has-banner", !!show);
   if (show) {
     const btn = $("#update-install");
     $("#update-bar").classList.toggle("hidden", upd.state !== "downloading");
-    $("#update-fill").style.width = (pct ?? 10) + "%";
+    $("#update-fill").style.setProperty("--p", (pct ?? 10) / 100);
     btn.disabled = upd.state === "downloading" || upd.state === "installing";
     if (upd.state === "available") { $("#update-text").textContent = `LiteDock ${v} is available (you have ${upd.info.current}).`; btn.textContent = "Download & install"; }
     if (upd.state === "downloading") { $("#update-text").textContent = `Downloading LiteDock ${v}… ${pct != null ? pct + "%" : mb(upd.downloaded) + " MB"}`; btn.textContent = "Downloading…"; }
@@ -1011,7 +1060,7 @@ function renderUpdPane() {
   main.disabled = ["checking", "downloading", "installing"].includes(upd.state);
   $("#upd-notes").classList.toggle("hidden", !notes);
   $("#upd-bar").classList.toggle("hidden", upd.state !== "downloading");
-  $("#upd-fill").style.width = (pct ?? 8) + "%";
+  $("#upd-fill").style.setProperty("--p", (pct ?? 8) / 100);
   document.querySelectorAll("#upd-modes input").forEach((r) => (r.checked = r.value === (upd.mode || cfg.settings.updateMode || "auto")));
   document.querySelectorAll("#upd-every button").forEach((b) => b.classList.toggle("on", +b.dataset.h === (cfg.settings.updateEveryHours || 6)));
 }
@@ -1093,8 +1142,9 @@ async function installFromLink() {
 
 function openPluginsDialog(focusLink = false) {
   linkMsg("");
-  refreshPlugins();
-  $("#plugins-dlg").showModal();
+  refreshPlugins().then(() => Motion.stagger($("#pl-list").children)).catch(() => {});
+  const d = $("#plugins-dlg");
+  if (!d.open || d._closing) d.showModal();
   if (focusLink) $("#pl-url").focus();
 }
 
@@ -1156,6 +1206,7 @@ function setupDialogs(boot) {
   const hits = (text, ws) => { const t = text.toLowerCase(); return ws.every((w) => t.includes(w)); };
   function clearSearch() {
     search.value = "";
+    runSearch.sig = null;
     sd.classList.remove("searching");
     sd.querySelectorAll(".s-miss").forEach((x) => x.classList.remove("s-miss"));
     tabs.forEach((x) => x.classList.remove("hit"));
@@ -1186,6 +1237,10 @@ function setupDialogs(boot) {
     });
     $("#set-noresults").classList.toggle("hidden", total > 0);
     $("#set-main").scrollTop = 0;
+    // A quick fade when the set of results changes (not on every key press that keeps the same ones).
+    const sig = [...sd.querySelectorAll(".s-miss")].length + ":" + total;
+    if (sig !== runSearch.sig) Motion.enter($("#set-main"), { kind: "fade", speed: "fast" });
+    runSearch.sig = sig;
   }
   search.oninput = runSearch;
   search.onkeydown = (e) => {
@@ -1217,6 +1272,7 @@ function setupDialogs(boot) {
     $("#set-startmin").checked = s.openEditorOnStart === false;
     $("#set-whatsnew").checked = s.showWhatsNew !== false;
     $("#set-glass").checked = Theme.glass();
+    $("#set-motion").checked = Theme.reduceMotionSetting();
     syncUpdDeps();
     renderAdmin();
     renderAppearance();
@@ -1225,7 +1281,7 @@ function setupDialogs(boot) {
     $("#about").textContent = `Version ${version} · ${boot.portable ? "portable copy" : "installed"} · data in ${boot.dataDir}`;
     pane(name);
     onSaved = showSaved;
-    if (!sd.open) sd.showModal();
+    if (!sd.open || sd._closing) sd.showModal();
   };
   $("#btn-settings").onclick = () => window.openSettings();
   // "How often to check" only matters while LiteDock checks by itself.
@@ -1237,6 +1293,7 @@ function setupDialogs(boot) {
     $("#upd-every-hint").textContent = off ? "Turned off: LiteDock won't check by itself. You can still check by hand above." : "Also checked shortly after LiteDock starts.";
   }
   $("#set-glass").onchange = (e) => { Theme.setGlass(e.target.checked); showSaved(); };
+  $("#set-motion").onchange = (e) => { Theme.setReduceMotion(e.target.checked); showSaved(); };
   const setSetting = (k, v) => { cfg.settings[k] = v; save(false); };
   setupAppearance();
   $("#set-admin-btn").onclick = restartAsAdmin;
@@ -1289,7 +1346,7 @@ function setupDialogs(boot) {
   };
   $("#btn-theme").onclick = () => {
     const m = Theme.get().mode;
-    setTheme(QUICK[(QUICK.indexOf(m) + 1) % QUICK.length], Theme.get().accent);
+    Motion.swap(() => setTheme(QUICK[(QUICK.indexOf(m) + 1) % QUICK.length], Theme.get().accent));
     toast(`Theme: ${QUICK_NAME[Theme.get().mode]}`);
   };
   Theme.onChange(syncQuick);
@@ -1297,12 +1354,15 @@ function setupDialogs(boot) {
 
   $("#btn-plugins").onclick = () => openPluginsDialog();
   const showView = (v) => {
+    const changed = $(v === "keyboard" ? "#kb-view" : "#deck-view").classList.contains("hidden");
     document.querySelectorAll("#viewseg button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
     $("#deck-view").classList.toggle("hidden", v !== "deck");
     $("#kb-view").classList.toggle("hidden", v !== "keyboard");
     store.set("view", v);
     if (v === "keyboard") window.LiteDockKeyboard?.show();
     else window.LiteDockKeyboard?.hide();
+    // The new view starts partly visible, so there is never a blank frame between the two.
+    if (changed) Motion.enter($(v === "keyboard" ? "#kb-view" : "#deck-view"), { kind: "view" });
   };
   document.querySelectorAll("#viewseg button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
   if (store.get("view", "deck") === "keyboard") setTimeout(() => showView("keyboard"), 0);
@@ -1584,7 +1644,7 @@ function showWhatsNew(entries, { title, sub, markSeen }) {
     const all = await call("changelog");
     showWhatsNew(all, { title: "Changelog", sub: "Every LiteDock version", markSeen });
   };
-  if (!$("#whatsnew-dlg").open) $("#whatsnew-dlg").showModal();
+  if (!$("#whatsnew-dlg").open || $("#whatsnew-dlg")._closing) $("#whatsnew-dlg").showModal();
 }
 
 async function maybeShowWhatsNew(since) {
@@ -1624,27 +1684,27 @@ async function boot() {
   document.querySelectorAll("#lib-tabs button").forEach((btn) => (btn.onclick = () => {
     libTab = btn.dataset.tab;
     document.querySelectorAll("#lib-tabs button").forEach((x) => x.classList.toggle("on", x === btn));
-    renderLibrary();
+    renderLibrary("stagger");
   }));
   let libT = 0;
   $("#lib-search").oninput = (e) => {
     libSearch = e.target.value;
     clearTimeout(libT);
-    libT = setTimeout(renderLibrary, libSearch ? 110 : 0); // redraw once typing pauses
+    libT = setTimeout(() => renderLibrary("fade"), libSearch ? 110 : 0); // redraw once typing pauses
   };
-  $("#lib-search").onkeydown = (e) => { if (e.key === "Escape" && e.target.value) { clearTimeout(libT); e.target.value = ""; libSearch = ""; renderLibrary(); } };
+  $("#lib-search").onkeydown = (e) => { if (e.key === "Escape" && e.target.value) { clearTimeout(libT); e.target.value = ""; libSearch = ""; renderLibrary("fade"); } };
 
   $("#add-scene").onclick = () => {
     const pageObj = { id: newId(), keys: Array(6).fill(null), knobs: [1, 0, 2].map(defaultKnob) };
     const sc = { id: newId(), name: "Scene " + (cfg.scenes.length + 1), pages: [pageObj] };
     cfg.scenes.push(sc);
     save(false);
-    go(sc.id, 0);
+    go(sc.id, 0).then(() => Motion.enter($("#scene-list").lastElementChild, { kind: "riseSm" }));
   };
   $("#add-page").onclick = () => {
     scene().pages.push({ id: newId(), keys: Array(6).fill(null), knobs: clone(page().knobs) });
     save(false);
-    go(st.sceneId, scene().pages.length - 1);
+    go(st.sceneId, scene().pages.length - 1).then(() => Motion.enter($("#page-tabs").lastElementChild, { kind: "pop", speed: "fast" }));
   };
   $("#btn-check-update").onclick = () => checkUpdate(true);
   $("#update-install").onclick = installUpdate;
@@ -1701,6 +1761,8 @@ async function boot() {
 
   renderAll();
   renderLibrary();
+  Motion.attach(document);
+  Motion.ready();
   await loadPreviews();
 }
 
