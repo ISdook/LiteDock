@@ -38,11 +38,14 @@ jobs:
           $v = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
           "version=$v" >> $env:GITHUB_OUTPUT
           try { gh release view "v$v" --repo "${{ github.repository }}" 2>&1 | Out-Null; $exists = ($LASTEXITCODE -eq 0) } catch { $exists = $false }
-          $new = (-not $exists) -and ("${{ github.event_name }}" -ne "pull_request")
+          # Only main publishes; a run on another branch (e.g. workflow_dispatch) just builds and tests.
+          $new = (-not $exists) -and ("${{ github.event_name }}" -ne "pull_request") -and ("${{ github.ref }}" -eq "refs/heads/main")
           "release=$($new.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           $global:LASTEXITCODE = 0
           Write-Host "version $v, publish release: $new"
 
+      # The app's own tests (plugins, store links, updater, changelog…) need Windows to cover everything.
+      - run: cargo test -p litedock
       - run: npm ci
       - run: npx tauri build
 

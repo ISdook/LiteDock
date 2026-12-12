@@ -58,7 +58,7 @@
   const maps = new Map(); // `${layer}:${usage}` -> action
   const changed = new Map(); // layer -> Set(usage)
   let color = { custom: true, hex: "#7c5cff" };
-  const recent = JSON.parse(localStorage.getItem("kbdRecent") || "[]");
+  const recent = (() => { try { const v = JSON.parse(localStorage.getItem("kbdRecent") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
   let keyEls = [];
   let anim = null;
   // key test
@@ -417,11 +417,16 @@
         el("button", { class: "danger", onclick: factoryReset }, "Reset keyboard…")));
   }
   async function factoryReset() {
-    if (!confirm("Reset all key mapping and lighting on the keyboard to factory defaults?")) return;
+    const ask = window.askConfirm || ((o) => Promise.resolve(confirm(o.body)));
+    const yes = await ask({ title: "Reset the keyboard?", body: "All remapped keys and lighting on the keyboard go back to factory defaults. This can't be undone.", ok: "Reset keyboard", danger: true });
+    if (!yes) return;
+    const ok = await invoke("kbd_set", { set: { type: "factoryReset" } }).then(() => true, (e) => { window.toast?.(String(e), true); return false; });
+    if (!ok) return;
+    // Forget the old mapping only once the keyboard has actually reset, then show its new state.
     maps.clear();
     changed.clear();
-    await set({ type: "factoryReset" });
     window.toast?.("Keyboard reset");
+    refresh().catch(() => render());
   }
 
   let testMode = false;
@@ -465,8 +470,11 @@
       k._r = Math.random();
     }
   }
+  const still = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
   function startAnim() {
     if (anim || tab === "keys" || tab === "test") { if (tab === "keys" || tab === "test") stopAnim(true); return; }
+    // Reduced motion: one still frame of the effect instead of a moving preview.
+    if (still && still.matches) { paint(0); return; }
     const t0 = performance.now();
     let last = 0;
     const step = (now) => {
@@ -551,8 +559,15 @@
     if (action) maps.set(`${l}:${usage}`, action); else maps.delete(`${l}:${usage}`);
     if (l === layer && tab === "keys") render();
   });
-  listen("device", (e) => { view.connected = !!e.payload; if (view.connected) setTimeout(refresh, 600); else render(); });
-  window.addEventListener("resize", () => layoutKeys());
+  const shown = () => !$k("#kb-view")?.classList.contains("hidden");
+  // Only ask the keyboard for its state while this view is open; show() refreshes anyway.
+  listen("device", (e) => { view.connected = !!e.payload; if (view.connected && shown()) setTimeout(refresh, 600); else render(); });
+  // Key positions only change with the window size: measure once per frame at most.
+  let resizeFrame = 0;
+  window.addEventListener("resize", () => {
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; layoutKeys(); });
+  });
 
   window.LiteDockKeyboard = {
     show() { refresh(); },

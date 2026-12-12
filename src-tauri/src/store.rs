@@ -175,6 +175,18 @@ fn is_plugin_type(t: i64) -> bool {
 /// Resolve a Mirabox product (and the plugins it needs) to download links.
 /// `entitled` is true when the store itself handed us the product (the user clicked
 /// Get/Download inside the store window, so the site already checked it's free or owned).
+/// The Stream Dock (Mirabox) store's own sites.
+pub fn is_mirabox_host(host: &str) -> bool {
+    let h = host.trim_end_matches('.').to_ascii_lowercase();
+    ["key123.vip", "mirabox.net", "mirabox.com"].iter().any(|d| h == *d || h.ends_with(&format!(".{d}")))
+}
+
+/// Plugin stores whose downloads LiteDock installs without asking first.
+pub fn is_trusted_store_host(host: &str) -> bool {
+    let h = host.trim_end_matches('.').to_ascii_lowercase();
+    is_mirabox_host(&h) || h == "elgato.com" || h.ends_with(".elgato.com")
+}
+
 pub fn resolve_mirabox(id: &str, entitled: bool) -> Result<Vec<Item>, String> {
     let p = mirabox_product(id)?;
     if !is_plugin_type(p.product_type) {
@@ -266,6 +278,19 @@ pub const STORE_SCRIPT: &str = r#"(function(){
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trusts_only_store_hosts() {
+        assert!(is_trusted_store_host("cdn.mirabox.net"));
+        assert!(is_trusted_store_host("space.key123.vip"));
+        assert!(is_trusted_store_host("marketplace.elgato.com"));
+        assert!(is_trusted_store_host("Media.Elgato.com."));
+        assert!(!is_trusted_store_host("elgato.com.evil.example"));
+        assert!(!is_trusted_store_host("notmirabox.net"));
+        assert!(!is_trusted_store_host("example.com"));
+        assert!(is_mirabox_host("space.key123.vip"));
+        assert!(!is_mirabox_host("marketplace.elgato.com"));
+    }
 
     #[test]
     fn classifies_links() {

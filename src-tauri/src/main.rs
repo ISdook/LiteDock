@@ -208,9 +208,10 @@ fn theme_script(app: &AppHandle) -> String {
 /// Window background (shown for a moment before the page draws) matching the theme.
 fn theme_bg(mode: &str) -> tauri::window::Color {
     match resolved_theme(mode) {
-        "light" => tauri::window::Color(245, 246, 248, 255),
+        // Same as --bg in ui/style.css, so nothing flashes before the page paints.
+        "light" => tauri::window::Color(236, 239, 244, 255),
         "oled" => tauri::window::Color(0, 0, 0, 255),
-        _ => tauri::window::Color(18, 18, 20, 255),
+        _ => tauri::window::Color(12, 13, 17, 255),
     }
 }
 
@@ -1159,9 +1160,29 @@ fn open_store_window(app: &AppHandle, url: &str) -> Result<(), String> {
                         }
                     }
                 }
-                tauri::webview::DownloadEvent::Finished { path: Some(p), success: true, .. } if is_plugin_file(&p) => {
+                tauri::webview::DownloadEvent::Finished { url, path: Some(p), success: true } if is_plugin_file(&p) => {
                     let app = a3.clone();
+                    // Downloads from the Stream Dock / Elgato stores install straight away. Anything
+                    // else (another site opened from the store window) is only installed after a yes.
+                    let host = url.host_str().unwrap_or("").to_string();
+                    let trusted = store::is_trusted_store_host(&host);
                     std::thread::spawn(move || {
+                        if !trusted {
+                            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            let from = if host.is_empty() { "an unknown source".to_string() } else { host.clone() };
+                            let yes = app
+                                .dialog()
+                                .message(format!("“{name}” was downloaded from {from}, not from the Stream Dock or Elgato store.\n\nPlugins run as programs on this PC. Install it only if you trust where it came from."))
+                                .title("Install this plugin?")
+                                .kind(tauri_plugin_dialog::MessageDialogKind::Warning)
+                                .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom("Install".into(), "Don't install".into()))
+                                .blocking_show();
+                            if !yes {
+                                let _ = std::fs::remove_file(&p);
+                                store_toast(&app, "not installed.", false);
+                                return;
+                            }
+                        }
                         let r = install_files(&shared(&app), &[p]);
                         store_result(&app, r);
                     });
@@ -1183,11 +1204,17 @@ fn store_link(app: &AppHandle, link: &str) {
             store_result(app, Err("only plugins can be installed in LiteDock (not icons, scenes or backgrounds).".into()));
             return;
         }
+        // The Stream Dock store only gives this link after its own free/owned check, so a paid
+        // plugin is trusted only when the link comes from the store's own page, not another site.
+        let from_store = app
+            .get_webview_window(STORE_LABEL)
+            .and_then(|w| w.url().ok())
+            .and_then(|u| u.host_str().map(store::is_mirabox_host))
+            .unwrap_or(false);
         store_toast(app, "installing…", false);
         let app = app.clone();
         std::thread::spawn(move || {
-            // The store only gives this link after its own free/owned check.
-            let r = store::resolve_mirabox(&id, true).and_then(|items| install_items(&shared(&app), &items));
+            let r = store::resolve_mirabox(&id, from_store).and_then(|items| install_items(&shared(&app), &items));
             store_result(&app, r);
         });
         return;
@@ -2141,6 +2168,15 @@ mod changelog_tests {
         assert!(!log.is_empty());
         assert_eq!(log[0].version, super::updater::CURRENT, "add a CHANGELOG.md entry for this version");
         assert!(log.iter().all(|e| !e.items.is_empty()));
-        assert_eq!(log[0].date, "2026-12-03");
+        // Every entry is dated YYYY-MM-DD (not a fixed date, so the test keeps passing at the next release).
+        for e in &log {
+            let d = e.date.as_bytes();
+            assert!(
+                d.len() == 10 && d[4] == b'-' && d[7] == b'-' && d.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit()),
+                "bad date {:?} for v{}",
+                e.date,
+                e.version
+            );
+        }
     }
 }
