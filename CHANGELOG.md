@@ -3,6 +3,14 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.5.0 — 2026-12-12
+- **A fresh new look.** LiteDock has a new glass design: soft see-through panels, thin borders, gentle shadows and smoother hovers across the editor, dialogs, tray menu and keyboard view. Prefer solid panels? Turn off **Glass effects** in **Settings → Appearance**.
+- **Darker Dark, truly black OLED.** The Dark theme is deeper, and OLED is now pure black with very dark panels. A new **theme button** in the top bar switches between Dark, OLED, Light and System with one click, and LiteDock opens in your theme with no flash.
+- **Settings, reorganised.** Settings now has clear sections (General, Appearance, Keys & device, Updates, Backup & data, Troubleshooting, About) and a **search box**: type a word and only matching settings show. Changes show a small **Saved** badge, risky buttons like **Restore backup** and **Clear log** sit in a Danger zone and ask first, and you can move around with the arrow keys. All your settings are kept.
+- **Faster.** The action library, dragging, key previews and the keyboard view do less work, so the editor feels quicker, especially on big plugin lists.
+- **Safer plugin installs.** Plugin files from a website other than the Stream Dock or Elgato store now ask before they install.
+- Fixed: deleting a page while turning a knob could remove the wrong page; dropping several files on a key lost them all if one failed; a drag could get stuck after Alt+Tab; clicking inside a scene's name box while renaming switched scenes; and **Reset keyboard** cleared LiteDock's copy of your key mapping even if the reset failed.
+
 ## 0.4.2 — 2026-12-03
 - **Hotkeys now work in games and emulators.** LCD keys and knobs set to a shortcut (Insert, Delete, Home, End, Page Up / Down, arrows, letters, F-keys…) now press the key like a real keyboard does — with its hardware scan code and held down for a moment — so games and emulators that ignored them before now see them. Insert / Delete / Home / End / Page Up / Down no longer turn into number-pad keys in games.
 - Fast knob turns send their shortcuts one after another instead of mixing them up.
