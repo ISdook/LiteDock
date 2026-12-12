@@ -150,6 +150,29 @@
   }
   document.documentElement.setAttribute("data-glass", glassOn() ? "on" : "off");
 
+  // Reduced motion: on when Windows' animation effects are off, or when "Reduce motion" is on in Settings.
+  // data-motion="reduce" swaps the motion tokens in style.css for quick fades; set before the first paint.
+  const MOTION_KEY = "ld-motion";
+  const motionMedia = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  function reduceMotionSetting() {
+    try { return localStorage.getItem(MOTION_KEY) === "reduce"; } catch { return false; }
+  }
+  function syncMotion() {
+    const reduce = reduceMotionSetting() || !!(motionMedia && motionMedia.matches);
+    document.documentElement.setAttribute("data-motion", reduce ? "reduce" : "full");
+  }
+  function setReduceMotion(on) {
+    try { if (on) localStorage.setItem(MOTION_KEY, "reduce"); else localStorage.removeItem(MOTION_KEY); } catch {}
+    syncMotion();
+  }
+  if (motionMedia) {
+    if (motionMedia.addEventListener) motionMedia.addEventListener("change", syncMotion);
+    else if (motionMedia.addListener) motionMedia.addListener(syncMotion);
+  }
+  // The tray menu is a separate window: follow a change made in Settings there too.
+  window.addEventListener("storage", (e) => { if (e.key === MOTION_KEY) syncMotion(); });
+  syncMotion();
+
   window.LiteDockTheme = {
     DEFAULT_ACCENT,
     MODES,
@@ -161,5 +184,8 @@
     normalizeHex,
     glass: glassOn,
     setGlass,
+    reduceMotionSetting,
+    setReduceMotion,
+    motionReduced: () => document.documentElement.getAttribute("data-motion") === "reduce",
   };
 })();

@@ -181,9 +181,27 @@
   --radius: 10px;
   --r-lg: 14px;
   --r-xl: 18px;
-  --ease: cubic-bezier(.2, .8, .2, 1);
-  --fast: 120ms;
-  --med: 200ms;
+  /* Motion tokens. Every animation and transition in the app uses these (ui/motion.js reads them too).
+     Durations: fast = hover, press, toggles; standard = views, tabs, lists, toasts; emphasis = dialogs.
+     Exits are a little quicker than entrances so closing never feels slow. */
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-standard: 220ms;
+  --dur-emphasis: 300ms;
+  --dur-exit: 160ms;
+  --dur-exit-emphasis: 200ms;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);      /* entrances: quick start, soft landing */
+  --ease-in: cubic-bezier(.4, 0, 1, 1);          /* exits: gentle start, clean finish */
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);    /* things moving or sliding on screen */
+  --rise: 8px;          /* how far things travel as they appear */
+  --rise-sm: 4px;
+  --scale-in: .97;      /* dialogs and pop-ins start this size */
+  --press: .97;         /* buttons while pressed */
+  --stagger: 18ms;      /* delay between list items appearing */
+  /* older names, kept so every rule reads the same tokens */
+  --ease: var(--ease-out);
+  --fast: var(--dur-fast);
+  --med: var(--dur-standard);
   --blur: blur(22px) saturate(160%);
   --blur-backdrop: blur(6px);
 }
@@ -219,7 +237,7 @@ button {
   box-shadow: var(--specular); transition: transform var(--fast) var(--ease), opacity var(--fast) var(--ease);
 }
 button:hover { background: var(--panel3); border-color: var(--line-strong); }
-button:active:not(:disabled) { transform: scale(.97); }
+button:active:not(:disabled) { transform: scale(var(--press)); transition-duration: var(--dur-instant); }
 button:focus-visible, .set-row:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 2px; }
 button:disabled { opacity: .55; cursor: default; }
 button.primary {
@@ -247,7 +265,8 @@ input:disabled, select:disabled, textarea:disabled { background: var(--panel3); 
 input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
 /* Native drop-down lists are opaque popups: give them a solid colour so text never sits on see-through grey. */
 select option, select optgroup { background: var(--solid); color: var(--text); }
-input[type=checkbox], input[type=radio] { width: auto; accent-color: var(--accent); box-shadow: none; }
+input[type=checkbox], input[type=radio] { width: auto; accent-color: var(--accent); box-shadow: none; transition: transform var(--dur-fast) var(--ease-out); }
+input[type=checkbox]:not(.switch):active, input[type=radio]:active { transform: scale(.88); }
 input[type=color] { padding: 0; height: 32px; width: 100%; min-width: 44px; cursor: pointer; }
 input[type=range] { accent-color: var(--accent); padding: 0; box-shadow: none; border: 0; background: transparent; }
 textarea { min-height: 70px; resize: vertical; }
@@ -325,7 +344,7 @@ textarea { min-height: 70px; resize: vertical; }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .tab { padding: 5px 12px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); cursor: pointer; display: flex; gap: 6px; align-items: center; font-size: 13px; box-shadow: var(--specular); transition: transform var(--fast) var(--ease); }
 .tab:hover { border-color: var(--line-strong); }
-.tab:active { transform: scale(.97); }
+.tab:active { transform: scale(var(--press)); }
 .tab.active { border-color: color-mix(in srgb, var(--accent-border) 70%, transparent); background: var(--accent-subtle); font-weight: 600; }
 .tab .x { display: none; color: var(--muted); }
 .tab:hover .x { display: inline; }
@@ -341,7 +360,7 @@ textarea { min-height: 70px; resize: vertical; }
 .keys { display: grid; grid-template-columns: repeat(3, var(--ks)); gap: 12px; background: var(--deck-well); padding: 14px; border-radius: 15px; box-shadow: inset 0 2px 8px rgba(0, 0, 0, .7), 0 1px 0 rgba(255, 255, 255, .05); }
 .key { width: var(--ks); height: var(--ks); border-radius: 12px; background: var(--key-bg, #000); border: 2px solid var(--key-border); cursor: pointer; position: relative; overflow: hidden; display: grid; place-items: center; transition: transform var(--fast) var(--ease); touch-action: none; }
 .key:hover { border-color: color-mix(in srgb, var(--accent-border) 55%, var(--key-border)); }
-.key:active { transform: scale(.96); }
+.key:active { transform: scale(.96); transition-duration: var(--dur-instant); }
 .key img { width: 100%; height: 100%; pointer-events: none; }
 .key.empty::after { content: "＋"; color: var(--key-empty); font-size: 28px; }
 .key.selected { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-ring), 0 0 18px -2px var(--accent-glow); }
@@ -356,10 +375,10 @@ textarea { min-height: 70px; resize: vertical; }
 .knob .dial::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px dashed var(--knob-ring); }
 /* glow ring: only its opacity animates (composited) */
 .knob .dial::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--accent-border); box-shadow: 0 0 14px var(--accent-glow); opacity: 0; transition: opacity var(--med) var(--ease); pointer-events: none; }
-.knob .cap { width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fbfbfd, #c3c5cf 42%, #858894 78%, #6a6d79); border: 2px solid #3c4052; box-shadow: 0 4px 10px #000a, inset 0 -2px 4px #0004; position: relative; transition: transform .15s var(--ease); }
+.knob .cap { width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fbfbfd, #c3c5cf 42%, #858894 78%, #6a6d79); border: 2px solid #3c4052; box-shadow: 0 4px 10px #000a, inset 0 -2px 4px #0004; position: relative; transition: transform var(--dur-fast) var(--ease-out); }
 .knob .cap::after { content: ""; position: absolute; top: 10%; left: 50%; width: 3px; height: 26%; margin-left: -1.5px; background: #2b2d38; border-radius: 2px; }
-.knob .edit { position: absolute; right: -6px; bottom: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; line-height: 1; color: var(--on-accent); background: var(--accent); box-shadow: 0 0 0 2px var(--deck-edge), 0 2px 4px rgba(0, 0, 0, .5); transition: transform .15s var(--ease); pointer-events: none; }
-.knob .turn { position: absolute; top: 50%; margin-top: -9px; font-size: 14px; line-height: 18px; color: var(--accent-text); opacity: 0; transition: opacity .15s var(--ease), transform .15s var(--ease); pointer-events: none; }
+.knob .edit { position: absolute; right: -6px; bottom: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; line-height: 1; color: var(--on-accent); background: var(--accent); box-shadow: 0 0 0 2px var(--deck-edge), 0 2px 4px rgba(0, 0, 0, .5); transition: transform var(--dur-fast) var(--ease-out); pointer-events: none; }
+.knob .turn { position: absolute; top: 50%; margin-top: -9px; font-size: 14px; line-height: 18px; color: var(--accent-text); opacity: 0; transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); pointer-events: none; }
 .knob .turn.l { left: -21px; transform: translateX(4px); }
 .knob .turn.r { right: -21px; transform: translateX(-4px); }
 .knob .label { font-size: 12px; font-weight: 600; max-width: calc(100% + 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--deck-text); }
@@ -432,6 +451,7 @@ textarea { min-height: 70px; resize: vertical; }
 .lib-item { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 26px; border-radius: 8px; cursor: grab; touch-action: none; transition: transform var(--fast) var(--ease); }
 .lib-item:hover { background: var(--hover); }
 .lib-item:active { transform: scale(.985); }
+.lib-item:active { transform: scale(.985); }
 .lib-item span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-icon { width: 26px; height: 26px; border-radius: 7px; flex: none; object-fit: contain; background: #0b0b0f; display: grid; place-items: center; }
 .lib-icon.svg { color: var(--tile-icon); background: var(--tile-bg); box-shadow: inset 0 0 0 1px var(--line); }
@@ -453,11 +473,16 @@ dialog {
   background: var(--float); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   border: 1px solid var(--line-strong); border-radius: var(--r-xl); box-shadow: var(--shadow-lg), var(--specular);
 }
-dialog[open] { animation: dlgIn var(--med) var(--ease); }
+dialog[open] { animation: dlgIn var(--dur-emphasis) var(--ease-out); }
+/* ui/motion.js adds .closing and waits for this before really closing the dialog */
+dialog[open].closing { animation: dlgOut var(--dur-exit-emphasis) var(--ease-in) forwards; pointer-events: none; }
+dialog[open].closing::backdrop { animation: fadeOut var(--dur-exit-emphasis) var(--ease-in) forwards; }
 dialog.wide { width: 720px; }
-dialog::backdrop { background: var(--overlay); -webkit-backdrop-filter: var(--blur-backdrop); backdrop-filter: var(--blur-backdrop); animation: fadeIn var(--med) var(--ease); }
-@keyframes dlgIn { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+dialog::backdrop { background: var(--overlay); -webkit-backdrop-filter: var(--blur-backdrop); backdrop-filter: var(--blur-backdrop); animation: fadeIn var(--dur-emphasis) var(--ease-out); }
+@keyframes dlgIn { from { opacity: 0; transform: translateY(var(--rise)) scale(var(--scale-in)); } to { opacity: 1; transform: none; } }
+@keyframes dlgOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(var(--rise-sm)) scale(var(--scale-in)); } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
 dialog h2 { margin: 0 0 12px; font-size: 18px; }
 dialog .row { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
 dialog .row.buttons { flex-wrap: wrap; }
@@ -476,10 +501,12 @@ dialog hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
   position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); max-width: 70%; z-index: 60; padding: 10px 16px;
   background: var(--float); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--shadow), var(--specular);
-  animation: toastIn var(--med) var(--ease);
+  animation: toastIn var(--dur-standard) var(--ease-out);
 }
+.toast.out { animation: toastOut var(--dur-exit) var(--ease-in) forwards; pointer-events: none; }
 .toast.err { border-color: var(--bad); }
-@keyframes toastIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%, var(--rise)) scale(var(--scale-in)); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes toastOut { from { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, var(--rise-sm)); } }
 
 /* Install from link */
 .pl-get { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px; margin-bottom: 12px; background: var(--panel2); box-shadow: var(--specular); }
@@ -516,7 +543,7 @@ dialog hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
   background: linear-gradient(180deg, #2a2d40, #1f2132); border: 1px solid #363a52; color: #dfe1ee;
   display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; cursor: default;
   box-shadow: 0 2px 0 #12131c, 0 0 14px -2px var(--glow), inset 0 0 0 1px color-mix(in srgb, var(--glow) 40%, transparent);
-  border-bottom-color: var(--glow); transition: transform .08s var(--ease);
+  border-bottom-color: var(--glow); transition: transform var(--dur-instant) var(--ease-out);
 }
 [data-theme="oled"] .kb-key { background: linear-gradient(180deg, #16171f, #0c0c12); border-color: #262833; }
 .kb-key:hover { background: linear-gradient(180deg, #2a2d40, #1f2132); border-color: #363a52; }
@@ -591,10 +618,10 @@ dialog hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
 .danger-card button:hover { background: var(--bad-subtle); border-color: var(--bad); }
 
 /* key test */
-.testing .kb-key { box-shadow: 0 2px 0 #12131c; border-bottom-color: #363a52; transition: transform .05s; }
+.testing .kb-key { box-shadow: 0 2px 0 #12131c; border-bottom-color: #363a52; transition: transform var(--dur-instant); }
 .testing .kb-key.tested { background: linear-gradient(180deg, #1e4d3b, #173a2e); border-color: #2f8f66; color: #c9f5e2; }
 .testing .kb-key.down { background: linear-gradient(180deg, #3ddc97, #2bb57a); border-color: #6ff0b8; color: #06281a; transform: translateY(2px); box-shadow: 0 0 18px rgba(61, 220, 151, .55); }
-.kb-knob i { display: block; width: 100%; height: 100%; border-radius: 50%; position: relative; transition: transform .15s var(--ease); }
+.kb-knob i { display: block; width: 100%; height: 100%; border-radius: 50%; position: relative; transition: transform var(--dur-fast) var(--ease-out); }
 .kb-knob i::after { content: ""; position: absolute; left: 50%; top: 10%; width: 3px; height: 28%; margin-left: -1.5px; border-radius: 2px; background: #3a3d4f; }
 .testing .kb-knob.tested { box-shadow: 0 0 0 3px #2f8f66, 0 3px 8px rgba(0, 0, 0, .5); }
 .testing .kb-knob.down { box-shadow: 0 0 0 3px #6ff0b8, 0 0 18px rgba(61, 220, 151, .6); }
@@ -608,7 +635,7 @@ dialog hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
 .kt-meta { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
 .kt-meta b { color: var(--text); font-family: ui-monospace, Consolas, monospace; font-weight: 600; }
 .kt-progress { height: 10px; border-radius: 10px; background: var(--panel3); overflow: hidden; }
-.kt-bar { height: 100%; border-radius: 10px; background: linear-gradient(90deg, #2bb57a, #3ddc97); transition: width .2s; }
+.kt-bar { width: 100%; height: 100%; border-radius: 10px; background: linear-gradient(90deg, #2bb57a, #3ddc97); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); transition: transform var(--dur-standard) var(--ease-standard); }
 .kt-count { font-size: 13px; }
 .kb-card > button.ghost { align-self: flex-start; margin-top: 4px; }
 
@@ -646,8 +673,9 @@ dialog.settings[open] { display: grid; grid-template-columns: 214px minmax(0, 1f
 .set-done { margin: 0 6px; }
 .set-main { overflow: auto; padding: 24px 28px; }
 .set-pane { display: none; flex-direction: column; gap: 10px; }
-.set-pane.on { display: flex; animation: fadeUp .18s var(--ease); }
-@keyframes fadeUp { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.set-pane.on { display: flex; animation: fadeUp var(--dur-standard) var(--ease-out); }
+/* starts part-visible, so switching never shows an empty frame */
+@keyframes fadeUp { from { opacity: .35; transform: translateY(var(--rise-sm)); } to { opacity: 1; transform: none; } }
 .set-pane h2 { margin: 0 0 6px; font-size: 20px; }
 .set-pane h3 { margin: 12px 0 2px; font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
 .set-pane > p { margin: 0 0 6px; }
@@ -668,9 +696,12 @@ label.set-row:hover { border-color: var(--line-strong); }
 .set-seg { display: flex; margin: 0; flex: none; }
 .set-seg button { padding: 5px 12px; white-space: nowrap; }
 input.switch { appearance: none; -webkit-appearance: none; width: 42px; height: 24px; flex: none; border-radius: 99px; background: var(--panel3); border: 1px solid var(--line-strong); position: relative; cursor: pointer; margin: 0; padding: 0; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .2); }
-input.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--switch-knob); transition: transform .18s var(--ease); box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+input.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--switch-knob); transform-origin: 9px 50%; transition: transform var(--dur-fast) var(--ease-standard); box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
 input.switch:checked { background: var(--accent); border-color: var(--accent-border); }
 input.switch:checked::after { transform: translateX(18px); background: var(--on-accent); }
+/* the knob stretches a little while held, like a real switch */
+input.switch:active::after { transform: scaleX(1.18); }
+input.switch:checked:active::after { transform: translateX(18px) scaleX(1.18); }
 input.switch:focus { box-shadow: inset 0 1px 2px rgba(0, 0, 0, .2); }
 input.switch:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 2px; }
 .set-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
@@ -776,7 +807,7 @@ dialog.confirm p { margin: 0; line-height: 1.5; }
 .upd-text b { font-size: 15px; }
 .upd-text span { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
 .upd-bar, .banner-bar { height: 6px; border-radius: 6px; background: var(--panel3); overflow: hidden; margin-top: 6px; }
-.upd-bar > div, .banner-bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-border)); border-radius: 6px; transition: width .2s; }
+.upd-bar > div, .banner-bar > i { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-border)); border-radius: 6px; transform-origin: 0 50%; transform: scaleX(var(--p, 0)); transition: transform var(--dur-standard) var(--ease-standard); }
 .banner-bar { width: 160px; margin: 0; }
 .upd-actions { display: flex; gap: 8px; flex: none; }
 .upd-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -841,9 +872,62 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 .toast .toast-btn { flex: none; }
 #set-admin-btn { white-space: nowrap; flex: none; }
 
-/* ---------------------------------------------------------------- motion preferences */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
-  .knobs.first .dial::after { animation: none; opacity: .6; }
-  .skeleton::after { animation: none; }
+
+/* ---------------------------------------------------------------- motion system
+   Tokens are at the top of this file; ui/motion.js plays the scripted parts with the same tokens. */
+
+/* No transitions or animations while the first screen is drawn (no flicker, nothing sliding in on start). */
+[data-booting] *, [data-booting] *::before, [data-booting] *::after, [data-booting] ::backdrop { transition: none !important; animation: none !important; }
+
+/* Sliding indicator under the selected item of a segmented control or tab list. The selected button's own
+   background moves to one shared pill, which slides (transform only) from the old choice to the new one. */
+.has-ind { position: relative; isolation: isolate; }
+.has-ind > .m-ind {
+  position: absolute; left: 0; top: 0; z-index: -1; pointer-events: none; transform-origin: 0 0;
+  border-radius: 7px; background: var(--panel3); box-shadow: var(--specular), inset 0 -2px 0 var(--accent-border);
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
+.has-ind > .m-ind.m-off { opacity: 0; }
+.has-ind > button.on { background: transparent; box-shadow: none; }
+.viewseg.has-ind > .m-ind { border-radius: 8px; }
+.set-tabs.has-ind > .m-ind { border-radius: 9px; box-shadow: var(--specular), inset 3px 0 0 var(--accent-border); }
+.set-tabs.has-ind > button[data-pane].on { background: transparent; box-shadow: none; }
+.settings.searching .set-tabs > .m-ind { opacity: 0; }
+@media (max-width: 760px) {
+  .set-tabs.has-ind > .m-ind { border-radius: 99px; box-shadow: var(--specular), inset 0 -2px 0 var(--accent-border); }
+}
+
+/* Hover and press feedback: small transform-only moves (colours still change instantly on hover). */
+.key:not(.empty):hover { transform: translateY(-1px); }
+.key.flash, .key.flash:hover { transform: scale(.93); }
+.lib-item:hover { transform: translateX(2px); }
+.tab:hover { transform: translateY(-1px); }
+.sw, .fx, .chip, .set-tile, .scene-list li { transition: transform var(--dur-fast) var(--ease-standard); }
+.fx:active, .chip:active, .set-tile:active { transform: scale(var(--press)); transition-duration: var(--dur-instant); }
+.scene-list li:active { transform: scale(.985); transition-duration: var(--dur-instant); }
+[data-motion="reduce"] .key:hover, [data-motion="reduce"] .lib-item:hover, [data-motion="reduce"] .tab:hover,
+[data-motion="reduce"] .sw:hover, [data-motion="reduce"] .set-tile:hover, [data-motion="reduce"] .link-row:hover > i,
+[data-motion="reduce"] .knob:hover .edit, [data-motion="reduce"] .picking .kb-key:not(.fixed):hover,
+[data-motion="reduce"] .key:active, [data-motion="reduce"] .lib-item:active, [data-motion="reduce"] .scene-list li:active { transform: none; }
+
+/* plugin settings: the skeleton stays on top until the page inside has loaded, then crossfades */
+.pi-frame-box { position: relative; }
+.pi-frame-box > .skel-lines.m-cover { position: absolute; inset: 0; background: var(--pi-bg); z-index: 1; }
+.pi-frame.m-wait { opacity: 0; }
+
+/* theme switch: the whole window crossfades (View Transitions: composited snapshots, no layout work) */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-standard); animation-timing-function: var(--ease-standard); }
+
+/* Reduced motion (Windows "Animation effects" off, or Settings → Appearance → Reduce motion; theme.js sets
+   data-motion before the first paint): nothing moves or zooms, things only fade, quickly. */
+[data-motion="reduce"] {
+  --rise: 0px; --rise-sm: 0px; --scale-in: 1; --press: 1; --stagger: 0ms;
+  --dur-instant: 1ms; --dur-fast: 1ms; --dur-standard: 120ms; --dur-emphasis: 120ms; --dur-exit: 90ms; --dur-exit-emphasis: 90ms;
+}
+[data-motion="reduce"] .knobs.first .dial::after { animation: none; opacity: .6; }
+[data-motion="reduce"] .skeleton::after { animation: none; }
+[data-motion="reduce"] .upd-card.busy .upd-icon { animation: none; }
+[data-motion="reduce"] input.switch:active::after { transform: none; }
+[data-motion="reduce"] input.switch:checked:active::after { transform: translateX(18px); }
+[data-motion="reduce"] input[type=checkbox]:active, [data-motion="reduce"] input[type=radio]:active { transform: none; }
+[data-motion="reduce"]::view-transition-old(root), [data-motion="reduce"]::view-transition-new(root) { animation: none; }

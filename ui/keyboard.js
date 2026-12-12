@@ -186,7 +186,7 @@
     const picker = el("input", { type: "color", value: color.hex, class: "kb-color" });
     picker.oninput = () => applyColor(picker.value, false);
     picker.onchange = () => applyColor(picker.value, true);
-    const modeSeg = el("div", { class: "seg kb-seg" },
+    const modeSeg = el("div", { class: "seg kb-seg", "data-ind": "kb-colour" },
       el("button", { class: color.custom ? "" : "on", onclick: () => { color.custom = false; sendColor(); render(); } }, "Rainbow"),
       el("button", { class: color.custom ? "on" : "", onclick: () => { color.custom = true; sendColor(); render(); } }, "One colour"));
     const swatches = (list) => el("div", { class: "swatches" }, list.map((c) =>
@@ -231,7 +231,7 @@
   }
 
   function keysPanel() {
-    const layers = el("div", { class: "seg kb-layers" }, [0, 1, 2, 3].map((l) =>
+    const layers = el("div", { class: "seg kb-layers", "data-ind": "kb-layers" }, [0, 1, 2, 3].map((l) =>
       el("button", { class: l === layer ? "on" : "", onclick: () => { layer = l; selected = null; loadLayer(); render(); } }, `Layer ${l + 1}`)));
     let body;
     if (selected == null) {
@@ -322,7 +322,7 @@
       el("section", { class: "kb-card" }, el("h3", {}, "Last key"), readout),
       el("section", { class: "kb-card" },
         el("h3", {}, "Progress"),
-        el("div", { class: "kt-progress" }, el("div", { class: "kt-bar", style: `width:${pct}%` })),
+        el("div", { class: "kt-progress" }, el("div", { class: "kt-bar", style: `--p:${pct / 100}` })),
         el("div", { class: "kt-count" }, el("b", {}, `${done} / ${total}`), el("span", { class: "muted" }, " keys work" + (done === total ? " — all keys tested ✓" : ""))),
         el("div", { class: "kt-count" }, el("b", {}, `${testedExtra.size} / 9`), el("span", { class: "muted" }, " LCD keys and knobs (press them, turn the knobs)")),
         el("button", { class: "ghost", onclick: () => { tested.clear(); testedExtra.clear(); down.clear(); lastKey = null; render(); } }, "Start over")),
@@ -402,7 +402,7 @@
     sleepSel.onchange = () => { const v = +sleepSel.value; view.info.sleep = v || null; set({ type: "sleep", seconds: v || null }); };
     return el("div", { class: "kb-panel kbp-sys" },
       el("section", { class: "kb-card" }, el("h3", {}, "Layout"),
-        el("div", { class: "seg kb-seg" },
+        el("div", { class: "seg kb-seg", "data-ind": "kb-os" },
           el("button", { class: mac ? "" : "on", onclick: () => { view.info.mac = false; set({ type: "os", mac: false }); render(); } }, "Windows"),
           el("button", { class: mac ? "on" : "", onclick: () => { view.info.mac = true; set({ type: "os", mac: true }); render(); } }, "macOS")),
         el("p", { class: "hint" }, "macOS swaps Win/Alt to Option/Command and changes the F-row functions.")),
@@ -438,6 +438,7 @@
   window.addEventListener("beforeunload", () => setTestMode(false));
   document.addEventListener("visibilitychange", () => setTestMode(!document.hidden && isTesting()));
 
+  let shownTab = null; // the section on screen, so a change of section can animate
   function render() {
     const root = $k("#kb-view");
     if (!root || root.classList.contains("hidden")) return setTestMode(false);
@@ -454,6 +455,10 @@
     const bottom = el("div", { class: "kb-bottom" }, tab === "light" ? lightingPanel() : tab === "keys" ? keysPanel() : tab === "test" ? testPanel() : systemPanel());
     root.append(el("div", { class: "kb-top" + (tab === "keys" ? " picking" : "") + (tab === "test" ? " testing" : "") }, keyboardEl()), tabs, bottom);
     bottom.scrollTop = scrollTop;
+    // Sliding pills on the segmented controls; a short rise when a different section opens.
+    window.LiteDockMotion?.attach(root);
+    if (shownTab && shownTab !== tab) window.LiteDockMotion?.enter(bottom, { kind: "riseSm" });
+    shownTab = tab;
     layoutKeys();
     startAnim();
   }
@@ -470,14 +475,16 @@
       k._r = Math.random();
     }
   }
-  const still = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  // Reduced motion (Windows setting or LiteDock's own switch; theme.js sets data-motion for both).
+  const still = () => document.documentElement.getAttribute("data-motion") === "reduce";
   function startAnim() {
     if (anim || tab === "keys" || tab === "test") { if (tab === "keys" || tab === "test") stopAnim(true); return; }
     // Reduced motion: one still frame of the effect instead of a moving preview.
-    if (still && still.matches) { paint(0); return; }
+    if (still()) { paint(0); return; }
     const t0 = performance.now();
     let last = 0;
     const step = (now) => {
+      if (still()) { stopAnim(); paint(0); return; }
       anim = requestAnimationFrame(step);
       if (now - last < 33) return; // ~30 fps is plenty for a preview
       last = now;
