@@ -3,6 +3,11 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.5.1 — 2026-12-12
+- **Smoother motion everywhere.** Dialogs, menus and messages now slide and fade in, and fade out before they close (also with Esc). Switching views, tabs and Settings sections is quicker and never shows a blank frame, the selected tab's highlight slides to the one you pick, and lists like the action library and plugins appear one row after another.
+- **Livelier buttons and switches.** Buttons, keys, switches and checkboxes react to hover and press with a small, quick movement, and the update progress bars fill smoothly.
+- **Reduce motion.** A new **Reduce motion** switch in **Settings → Appearance** swaps sliding and zooming for quick fades. LiteDock also does this by itself when Windows' animation effects are off.
+
 ## 0.5.0 — 2026-12-12
 - **A fresh new look.** LiteDock has a new glass design: soft see-through panels, thin borders, gentle shadows and smoother hovers across the editor, dialogs, tray menu and keyboard view. Prefer solid panels? Turn off **Glass effects** in **Settings → Appearance**.
 - **Darker Dark, truly black OLED.** The Dark theme is deeper, and OLED is now pure black with very dark panels. A new **theme button** in the top bar switches between Dark, OLED, Light and System with one click, and LiteDock opens in your theme with no flash.
