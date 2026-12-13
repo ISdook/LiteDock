@@ -3,6 +3,13 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.5.3 — 2026-12-13
+- **Tab highlights follow you again.** The highlight on the top switcher, the Settings sidebar, the Keyboard tabs and every other switcher now slides to the tab you pick, instead of staying on the first one. LiteDock also stays fully idle while nothing changes.
+- **Drag scenes to reorder them.** Grab a scene in the list and drop it where you want it. The new order is saved straight away and the scene knob follows it. You can also use Alt+Up / Alt+Down.
+- **Stronger glass look.** With Glass effects on, panels are more see-through and blurred, with thin bright edges, and the selected tab sits on a sliding glass pill. Switching views fades in gently, unless Reduce motion is on.
+- **Tidier key editor.** Everything in the key editor fits without scrolling at the normal window size, and Title colour and Background are now colour swatches.
+- Fixed: the plus buttons next to Scenes and Page 1 were off-centre, and the theme button showed a plain dot in OLED mode instead of an icon.
+
 ## 0.5.2 — 2026-12-13
 - **Drop browser links on keys.** Drag a link from Chrome, Edge or another browser onto a key and it becomes an Open website key.
 - **Mouse-wheel scrolling.** A new **Scroll (mouse wheel)** action scrolls up, down or sideways. The knob's scrolling preset now uses the mouse wheel; sideways scrolling and the old arrow-key scrolling are presets too.
