@@ -38,8 +38,8 @@ The editor is laid out like Stream Dock: scenes on the left, the keyboard in the
 
 ### Actions
 
-- **Built in:** hotkey (including sequences), open app/file/shortcut, open website, type text, media & volume keys, run a command, next/previous/go-to page, next/previous/go-to scene, key brightness.
-- **Knob presets:** volume, scenes, pages, tracks, brightness, zoom, undo/redo, scrolling, browser tabs, or your own left/right/press actions.
+- **Built in:** hotkey (including sequences), open app/file/shortcut, open website, type text, media & volume keys, mouse-wheel scroll, run a command, next/previous/go-to page, next/previous/go-to scene, key brightness.
+- **Knob presets:** volume, scenes, pages, tracks, brightness, zoom, undo/redo, scrolling (mouse wheel, sideways or arrow keys), browser tabs, or your own left/right/press actions.
 - **Shortcut packs:** Word, Excel, PowerPoint, Photoshop, Premiere Pro, Illustrator, After Effects.
 
 ### Plugins (Stream Dock & Stream Deck)
@@ -60,7 +60,7 @@ LiteDock runs plugins made for Mirabox **Stream Dock** and Elgato **Stream Deck*
 
 ### What isn't supported
 
-The K1 Pro's **keyboard-RGB keys** (LED mode/speed/brightness, Win/Mac switch) are built into Stream Dock, not plugins, and their commands aren't documented. They're marked ⚠; the keyboard's own Fn shortcuts for RGB still work.
+Stream Dock's own K1 Pro keys for lighting (mode, speed, brightness) and the Win/Mac switch import as LiteDock's keyboard actions. Any other Stream Dock built-in K1 Pro key that LiteDock doesn't know stays on its key, marked ⚠, and does nothing; the import summary lists it.
 
 ## Keyboard settings
 
@@ -93,7 +93,7 @@ LiteDock writes errors and crashes to `errors.log` in its data folder (`%APPDATA
 
 ## Publishing a new version (maintainers)
 
-Add a `## x.y.z — date` section with `- ` lines to `CHANGELOG.md` (a test fails without it). That text is shown in LiteDock's What's new panel and used as the GitHub release notes.
+Add a `## x.y.z — date` section with `- ` lines to `CHANGELOG.md` (`cargo test -p litedock-core` fails without it). That text is shown in LiteDock's What's new panel and used as the GitHub release notes.
 
 
 1. Bump `version` in `src-tauri/Cargo.toml` (e.g. `0.1.1`).
