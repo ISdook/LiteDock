@@ -25,6 +25,7 @@ pub fn run(action: &Action) {
         Action::Media { key, target, step } if key.is_volume() && (!target.is_default() || *step != 0) => crate::audio::run(target, *key, *step),
         Action::Media { key, .. } => imp::media(*key),
         Action::Command { command } => imp::command(command),
+        Action::Scroll { delta, horizontal } => imp::scroll(*delta, *horizontal),
         _ => {}
     }
 }
@@ -331,6 +332,31 @@ mod imp {
         send(&[key(vk, false), key(vk, true)]);
     }
 
+    /// Turn the mouse wheel by `notches` (positive = down, or right when `horizontal`).
+    pub fn scroll(notches: i32, horizontal: bool) {
+        const WHEEL_DELTA: i32 = 120;
+        let n = notches.clamp(-50, 50);
+        if n == 0 {
+            return;
+        }
+        // Windows: a positive vertical wheel value scrolls up, a positive horizontal one scrolls right.
+        let data = if horizontal { n * WHEEL_DELTA } else { -n * WHEEL_DELTA };
+        let input = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx: 0,
+                    dy: 0,
+                    mouseData: data as u32,
+                    dwFlags: if horizontal { MOUSEEVENTF_HWHEEL } else { MOUSEEVENTF_WHEEL },
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        };
+        send(&[input]);
+    }
+
     pub fn type_text(text: &str) {
         let mut v = Vec::new();
         for ch in text.encode_utf16() {
@@ -526,6 +552,7 @@ mod imp {
     pub fn send_combo(_: &Combo) {}
     pub fn media(_: MediaKey) {}
     pub fn type_text(_: &str) {}
+    pub fn scroll(_: i32, _: bool) {}
     pub fn shell_open(t: &str, _: &str) {
         let _ = std::process::Command::new("xdg-open").arg(t).spawn();
     }

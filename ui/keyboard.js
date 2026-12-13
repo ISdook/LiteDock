@@ -378,19 +378,44 @@
     if (panel) panel.replaceWith(testPanel());
   };
   // LCD keys and knobs come from LiteDock's own device connection.
+  // Their codes in the K1 Pro's input report (Mirabox SDK / litedock-core protocol.rs).
+  const LCD_CODE = [0x05, 0x03, 0x01, 0x06, 0x04, 0x02];
+  const KNOB_PRESS_CODE = [0x25, 0x30, 0x31];
+  const KNOB_TURN_CODE = [[0x50, 0x51], [0x60, 0x61], [0x90, 0x91]];
+  const hex = (n) => "0x" + n.toString(16).toUpperCase().padStart(2, "0");
+  const devDown = new Map(); // "k0" / "n1" -> press time
   listen("input", (e) => {
     if (!isTesting()) return;
     const p = e.payload;
-    let node = null, id = null;
-    if (p.kind === "key") { id = "k" + p.index; node = document.querySelector(`.kb-lcd [data-lcd="${p.index}"]`); }
-    else { id = "n" + p.knob; node = document.querySelector(`.kb-knob[data-knob="${p.knob}"]`); }
+    let node = null, id = null, code = null;
+    if (p.kind === "key") { id = "k" + p.index; node = document.querySelector(`.kb-lcd [data-lcd="${p.index}"]`); code = LCD_CODE[p.index]; }
+    else {
+      id = "n" + p.knob;
+      node = document.querySelector(`.kb-knob[data-knob="${p.knob}"]`);
+      code = p.kind === "knobTurn" ? (KNOB_TURN_CODE[p.knob] || [])[p.dir > 0 ? 1 : 0] : KNOB_PRESS_CODE[p.knob];
+    }
     if (!node) return;
     const fresh = !testedExtra.has(id);
     testedExtra.add(id);
-    node.classList.add("tested", "down");
-    setTimeout(() => node.classList.remove("down"), 180);
-    if (p.kind === "knobTurn") { const cap = node.querySelector("i"); cap.style.transform = `rotate(${(cap._r = (cap._r || 0) + p.dir * 30)}deg)`; }
-    lastKey = { name: p.kind === "key" ? `LCD key ${p.index + 1}` : `Knob ${p.knob + 1} ${p.kind === "knobTurn" ? (p.dir > 0 ? "turned right" : "turned left") : p.pressed ? "pressed" : "released"}`, code: p.kind, usage: null, ms: null };
+    node.classList.add("tested");
+    let ms = null;
+    if (p.kind === "knobTurn") {
+      node.classList.add("down");
+      setTimeout(() => node.classList.remove("down"), 180);
+      const cap = node.querySelector("i");
+      if (cap) cap.style.transform = `rotate(${(cap._r = (cap._r || 0) + p.dir * 30)}deg)`;
+    } else if (p.pressed) {
+      devDown.set(id, performance.now());
+      node.classList.add("down");
+    } else {
+      const t = devDown.get(id);
+      devDown.delete(id);
+      if (t != null) ms = Math.round(performance.now() - t);
+      node.classList.remove("down");
+    }
+    const what = p.kind === "key" ? `LCD key ${p.index + 1}` : `Knob ${p.knob + 1} ${p.kind === "knobTurn" ? (p.dir > 0 ? "turned right" : "turned left") : p.pressed ? "pressed" : "released"}`;
+    // The LCD keys and knobs aren't keyboard keys, so they have no HID usage; their code is the one in the device's report.
+    lastKey = { name: what, code: code == null ? p.kind : hex(code), usage: null, ms };
     if (fresh) refreshTestPanel(); else refreshLast();
   });
 

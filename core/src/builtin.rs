@@ -19,6 +19,14 @@ pub struct Native {
 
 const PREFIX: &str = "com.hotspot.streamdock.";
 
+/// One of Stream Dock's built-in device keys (`com.hotspot.streamdock.device.*`, e.g. a
+/// K1 Pro RGB or Win/Mac key) that [`native`] doesn't map. They aren't plugins, so they're
+/// flagged ⚠ instead of being listed as plugins to install.
+pub fn is_unsupported_device_key(uuid: &str) -> bool {
+    let Some(short) = uuid.strip_prefix(PREFIX) else { return false };
+    short.to_ascii_lowercase().starts_with("device.") && native(uuid, &Value::Null, "").is_none()
+}
+
 /// Stream Dock's "Multi Action" (a list of actions run one after another).
 pub fn is_multi_action(uuid: &str) -> bool {
     uuid.strip_prefix(PREFIX).is_some_and(|s| s.starts_with("multiactions."))
@@ -136,6 +144,11 @@ mod tests {
         assert_eq!(k("k1proWinqMac"), kbd(KbdOp::ToggleOs));
         assert!(native("com.someone.k1proLED+", &json!({}), "").is_none());
         assert!(native(&format!("{PREFIX}discord.mute"), &json!({}), "").is_none());
+        // Device keys LiteDock doesn't know are flagged (⚠), not treated as plugins.
+        assert!(is_unsupported_device_key(&format!("{PREFIX}device.k1proRGBCUSTOM")));
+        assert!(!is_unsupported_device_key(&format!("{PREFIX}device.k1proLED+")));
+        assert!(!is_unsupported_device_key(&format!("{PREFIX}discord.mute")));
+        assert!(!is_unsupported_device_key("com.someone.device.x"));
     }
 
     #[test]

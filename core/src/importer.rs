@@ -202,7 +202,13 @@ fn convert(uuid: &str, name: &str, settings: &Value, on_knob: bool, dial: bool, 
                 }
             }
             let label = if name.is_empty() { uuid.to_string() } else { format!("{name} ({uuid})") };
-            if !report.plugin_actions.contains(&label) {
+            if crate::builtin::is_unsupported_device_key(uuid) {
+                // A Stream Dock built-in K1 Pro key LiteDock doesn't know: no plugin or store has it.
+                let w = format!("⚠ “{}” is a Stream Dock built-in K1 Pro key LiteDock doesn't support; it's kept on its key, marked ⚠, and does nothing.", if name.is_empty() { short } else { name });
+                if !report.warnings.contains(&w) {
+                    report.warnings.push(w);
+                }
+            } else if !report.plugin_actions.contains(&label) {
                 report.plugin_actions.push(label);
             }
             let settings = if settings.is_object() { settings.clone() } else { Value::Object(Default::default()) };
@@ -678,6 +684,12 @@ mod tests {
         assert_eq!((k.left.clone(), k.right.clone()), (Action::Keyboard { op: KbdOp::BrightnessDown }, Action::Keyboard { op: KbdOp::BrightnessUp }));
         // Only the real plugin inside the Multi Action is reported; the built-ins aren't "missing plugins".
         assert_eq!(rep.plugin_actions, vec!["Thing (com.someone.plugin.thing)".to_string()]);
+
+        // A built-in K1 Pro key LiteDock doesn't know: kept on its key, flagged ⚠, not a "plugin to get".
+        let (page, rep) = p(json!({ "0,0": dev("k1proRGBCUSTOM") }));
+        assert!(matches!(&page.keys[0].as_ref().unwrap().action, Action::Plugin(r) if r.uuid.ends_with("device.k1proRGBCUSTOM")));
+        assert!(rep.plugin_actions.is_empty());
+        assert!(rep.warnings.iter().any(|w| w.starts_with('⚠') && w.contains("k1proRGBCUSTOM")));
     }
 
     #[test]

@@ -368,6 +368,8 @@ textarea { min-height: 70px; resize: vertical; }
 .key.drop, .knob.drop .cap { border-color: var(--warn) !important; box-shadow: 0 0 0 3px rgba(255, 181, 71, .33); }
 .key .badge { position: absolute; top: 4px; left: 6px; font-size: 10px; color: #fff9; text-shadow: 0 0 3px #000; pointer-events: none; }
 .key .warnbadge { position: absolute; bottom: 4px; right: 6px; font-size: 13px; pointer-events: none; }
+.knob { position: relative; }
+.knob .warnbadge { position: absolute; top: 0; right: 10px; font-size: 13px; pointer-events: none; }
 .knobs { display: grid; grid-template-columns: repeat(3, var(--ks)); gap: 12px; padding: 4px 14px 0; }
 .knob { display: flex; flex-direction: column; align-items: center; gap: 7px; cursor: pointer; color: var(--text); min-width: 0; padding: 4px 0 2px; border-radius: 12px; }
 .knob .dial { --d: calc(var(--ks) * .56); position: relative; width: var(--d); height: var(--d); }
