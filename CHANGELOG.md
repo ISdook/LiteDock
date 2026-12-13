@@ -3,6 +3,13 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.5.5 — 2026-12-13
+- **New frosted look.** LiteDock has a new design: deep navy glass panels with a soft warm glow, a steel-blue accent, pill-shaped buttons and switches, and status pills with a coloured dot. Settings now has a floating sidebar and its options sit in separate cards.
+- **Side navigation.** The views and tools moved from the top bar to a sidebar on the left, with the number of scenes and plugins next to their names. On narrow windows it shrinks to an icon bar.
+- **Dark and OLED only.** Pick Dark or OLED (true black, no glow) with the switch at the bottom of the sidebar. The Light and System themes are gone: if you used one, LiteDock now opens in Dark.
+- The Windows 11 title bar, the tray menu and plugin settings pages use the same colours.
+- Fixed: LiteDock could reopen to an empty Keyboard view when you closed it there; helper text and the pressed button colour were a little too dim to read; restoring a backup from a Light or System theme could open in OLED instead of Dark; Check for updates showed no sign it was working in the narrow sidebar and could start twice.
+
 ## 0.5.4 — 2026-12-13
 - **Fixed: the window went black after switching views.** In 0.5.3, switching between LCD keys & knobs and Keyboard could leave the whole area below the top bar black once the fade finished. Views now always stay visible, also when you click back and forth quickly.
 - **One Test button.** The key editor has a single ▶ Test button next to Clear key.
