@@ -193,7 +193,7 @@
     box._ind = { place, disconnect: () => { mo.disconnect(); ro?.disconnect(); if (frame) cancelAnimationFrame(frame); frame = 0; } };
     place("layout");
   }
-  const IND = ".seg, .viewseg, .set-tabs, .kb-tabs";
+  const IND = ".seg, .viewseg, .set-tabs, .kb-tabs, .theme-switch";
   const attached = new Set();
   function attach(scope = document) {
     // Controls that were redrawn away stop being watched, so nothing keeps them alive.
