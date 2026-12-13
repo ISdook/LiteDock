@@ -148,6 +148,12 @@ pub enum Action {
     Brightness {
         delta: i32,
     },
+    /// Mouse wheel: `delta` notches, positive = down (or right when `horizontal`).
+    Scroll {
+        delta: i32,
+        #[serde(default)]
+        horizontal: bool,
+    },
     /// K1 Pro keyboard lighting / layout (Stream Dock's built-in K1 Pro keys).
     Keyboard {
         op: KbdOp,

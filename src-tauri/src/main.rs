@@ -705,28 +705,7 @@ fn bootstrap(s: S) -> Boot {
 
 // ---------------------------------------------------------------- changelog
 
-const CHANGELOG: &str = include_str!("../../CHANGELOG.md");
-
-#[derive(Serialize, Debug, PartialEq)]
-struct ChangelogEntry {
-    version: String,
-    date: String,
-    items: Vec<String>,
-}
-
-/// `## 1.2.3 — date` headings followed by `- item` lines.
-fn parse_changelog(text: &str) -> Vec<ChangelogEntry> {
-    let mut out: Vec<ChangelogEntry> = Vec::new();
-    for line in text.lines() {
-        if let Some(h) = line.strip_prefix("## ") {
-            let (v, d) = h.split_once(['—', '-']).map(|(a, b)| (a, b)).unwrap_or((h, ""));
-            out.push(ChangelogEntry { version: v.trim().trim_start_matches('v').to_string(), date: d.trim().to_string(), items: vec![] });
-        } else if let (Some(item), Some(e)) = (line.trim_start().strip_prefix("- "), out.last_mut()) {
-            e.items.push(item.trim().to_string());
-        }
-    }
-    out
-}
+use litedock_core::changelog::{parse as parse_changelog, Entry as ChangelogEntry, CHANGELOG};
 
 #[tauri::command]
 fn changelog() -> Vec<ChangelogEntry> {
@@ -868,7 +847,7 @@ fn apply_outcome(h: &AppHandle, out: litedock_core::engine::Outcome) {
 /// Run an action on the PC. Keys sent to a program that runs as administrator are
 /// silently dropped by Windows, so say so (log + a notice in the editor) instead of failing quietly.
 fn run_os(h: &AppHandle, a: &Action) {
-    if matches!(a, Action::Hotkey { .. } | Action::Text { .. }) {
+    if matches!(a, Action::Hotkey { .. } | Action::Text { .. } | Action::Scroll { .. }) {
         if let Some(app) = os::foreground_blocks_input() {
             input_blocked(h, &app);
         }

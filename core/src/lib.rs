@@ -2,6 +2,7 @@
 //! Platform independent so it can be unit-tested anywhere.
 
 pub mod builtin;
+pub mod changelog;
 pub mod engine;
 pub mod importer;
 pub mod kbd;

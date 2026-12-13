@@ -1,6 +1,6 @@
 //! K1 Pro connection thread.
 //!
-//! Designed to sit at ~0% CPU: the reader blocks on HID input, the writer sleeps on
+//! Designed to sit at ~0% CPU: the reader blocks on HID input (no timeout), the writer sleeps on
 //! a channel until there is something to draw, a GIF frame is due or a heartbeat
 //! is needed. Images arrive pre-encoded, so nothing is re-rendered here.
 
@@ -191,9 +191,13 @@ mod imp {
                 .name("k1pro-read".into())
                 .spawn(move || {
                     let mut buf = [0u8; INPUT_LEN];
+                    // Blocks (no timeout, no polling) until the keyboard sends something or
+                    // is unplugged. A reader left over from an ended session wakes at the next
+                    // report, sees `alive` is false and quits without passing it on.
                     while alive.load(Ordering::Relaxed) {
-                        match r.read_timeout(&mut buf, 1000) {
+                        match r.read_timeout(&mut buf, -1) {
                             Ok(0) => {}
+                            Ok(_) if !alive.load(Ordering::Relaxed) => break,
                             Ok(n) => {
                                 if let Some(input) = parse_input(&buf[..n]) {
                                     on_input(input);

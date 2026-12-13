@@ -162,7 +162,7 @@ const ACTIONS = [
   ["none", "Nothing"], ["hotkey", "Hotkey / shortcut"], ["open", "Open app / file"], ["website", "Open website"], ["text", "Type text"],
   ["media", "Media / volume"], ["command", "Run command"], ["nextPage", "Next page"], ["prevPage", "Previous page"], ["goToPage", "Go to page…"],
   ["nextScene", "Next scene"], ["prevScene", "Previous scene"], ["goToScene", "Switch to scene…"], ["brightness", "Key brightness"],
-  ["keyboard", "Keyboard lighting / layout"], ["multi", "Multi action (several steps)"],
+  ["scroll", "Scroll (mouse wheel)"], ["keyboard", "Keyboard lighting / layout"], ["multi", "Multi action (several steps)"],
 ];
 // K1 Pro keyboard keys (Stream Dock's LED+, LED−, LEDSPEED±, LEDMODECHANGE, WinqMac).
 const KBD_OPS = [
@@ -276,6 +276,7 @@ function defaultsFor(type) {
     case "goToPage": return { type, page: 0 };
     case "goToScene": return { type, sceneId: cfg.scenes[0].id };
     case "brightness": return { type, delta: 10 };
+    case "scroll": return { type, delta: 3, horizontal: false };
     case "keyboard": return { type, op: "brightnessUp" };
     case "multi": return { type, steps: [], delayMs: 100 };
     default: return { type };
@@ -297,6 +298,7 @@ function actionName(a) {
     return t ? `${n} · ${t}` : n;
   }
   if (a.type === "keyboard") return (KBD_OPS.find((x) => x[0] === a.op) || [, "Keyboard"])[1];
+  if (a.type === "scroll") return `Scroll ${a.horizontal ? (a.delta < 0 ? "left" : "right") : a.delta < 0 ? "up" : "down"} ${Math.abs(a.delta)}`;
   if (a.type === "multi") return `Multi action · ${a.steps.length} step${a.steps.length === 1 ? "" : "s"}`;
   return (ACTIONS.find((x) => x[0] === a.type) || [, ""])[1];
 }
@@ -396,6 +398,21 @@ function actionEditor(action, onChange, label, nested) {
       box.append(s);
       break;
     }
+    case "scroll": {
+      const dir = h("select", {}, [["down", "Down"], ["up", "Up"], ["right", "Right"], ["left", "Left"]].map(([v, n]) =>
+        h("option", { value: v, selected: v === (action.horizontal ? (action.delta < 0 ? "left" : "right") : action.delta < 0 ? "up" : "down") }, n)));
+      const amt = h("select", {}, [1, 2, 3, 5, 10].map((n) => h("option", { value: n, selected: Math.abs(action.delta || 3) === n }, `${n} notch${n === 1 ? "" : "es"}`)));
+      const apply = () => {
+        const n = Number(amt.value);
+        action.horizontal = dir.value === "left" || dir.value === "right";
+        action.delta = dir.value === "up" || dir.value === "left" ? -n : n;
+        onChange(action, false);
+      };
+      dir.onchange = apply;
+      amt.onchange = apply;
+      box.append(h("div", { class: "inline" }, dir, amt), h("p", { class: "muted small-text" }, "Turns the mouse wheel in the window under the pointer."));
+      break;
+    }
     case "keyboard": {
       const s = h("select", {}, KBD_OPS.map(([v, n]) => h("option", { value: v, selected: action.op === v }, n)));
       s.onchange = () => set("op", s.value);
@@ -434,6 +451,10 @@ function actionEditor(action, onChange, label, nested) {
 function pluginPanel(action, context) {
   const box = h("div", { class: "plugin-panel" });
   const found = findPluginAction(action.uuid);
+  if (!found && isBuiltinDeviceKey(action.uuid)) {
+    box.append(h("p", { class: "warn" }, `⚠ “${action.name || action.uuid}” is one of Stream Dock's built-in K1 Pro keys that LiteDock doesn't support yet, so this key does nothing. Its settings are kept. The K1 Pro keyboard actions in the library (lighting, Windows / Mac) and the Keyboard tab cover most of them.`));
+    return box;
+  }
   if (!found) {
     box.append(
       h("p", { class: "warn" }, `This uses the plugin action “${action.name || action.uuid}”, but that plugin isn't installed.`),
@@ -821,11 +842,11 @@ function renderDeck() {
   keys.replaceChildren();
   page().keys.forEach((k, i) => {
     const img = previews[i];
-    const missing = k && k.action.type === "plugin" && !findPluginAction(k.action.uuid);
-    const el = h("div", { class: "key" + (k ? "" : " empty") + (sel.kind === "key" && sel.index === i ? " selected" : ""), "data-i": i, title: k ? actionName(k.action) : "Empty key — drop an action here" },
+    const missing = k ? actionProblem(k.action) : "";
+    const el = h("div", { class: "key" + (k ? "" : " empty") + (sel.kind === "key" && sel.index === i ? " selected" : ""), "data-i": i, title: k ? actionName(k.action) + (missing ? `\n⚠ ${missing}` : "") : "Empty key — drop an action here" },
       img ? h("img", { src: img, draggable: "false" }) : null,
       h("span", { class: "badge" }, i + 1),
-      missing ? h("span", { class: "warnbadge", title: "Plugin not installed" }, "⚠") : null);
+      missing ? h("span", { class: "warnbadge", title: missing }, "⚠") : null);
     startDragOn(el, () => (page().keys[i] ? { type: "key", index: i } : null), () => { sel = { kind: "key", index: i }; renderDeck(); renderInspector(); });
     keys.append(el);
   });
@@ -842,7 +863,8 @@ function renderDeck() {
         h("div", { class: "cap" }),
         h("span", { class: "turn r" }, "↻"),
         h("span", { class: "edit" }, "✎")),
-      h("div", { class: "label" }, name));
+      h("div", { class: "label" }, name),
+      knobProblem(k) ? h("span", { class: "warnbadge", title: knobProblem(k) }, "⚠") : null);
     startDragOn(el, () => ({ type: "knob", index: i }), () => { markKnobHintSeen(); sel = { kind: "knob", index: i }; renderDeck(); renderInspector(); });
     knobs.append(el);
   });
@@ -1433,10 +1455,23 @@ function storeQuery({ name, uuid }) {
   const words = (parts.pop() || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").trim();
   return words || name || uuid;
 }
+// Stream Dock's own built-in K1 Pro keys (com.hotspot.streamdock.device.*) that LiteDock
+// doesn't know. They aren't plugins, so no store has them: they're only marked ⚠.
+const isBuiltinDeviceKey = (uuid) => /^com\.hotspot\.streamdock\.device\./i.test(uuid || "");
+// Why an action can't run here, or "" when it can (shown as ⚠ on keys and knobs).
+function actionProblem(a) {
+  if (!a || a.type !== "plugin" || findPluginAction(a.uuid)) return "";
+  return isBuiltinDeviceKey(a.uuid) ? "Stream Dock built-in K1 Pro key that LiteDock doesn't support" : "Plugin not installed";
+}
+function knobProblem(k) {
+  if (!k) return "";
+  return [k.plugin ? { type: "plugin", ...k.plugin } : null, k.left, k.right, k.press].map(actionProblem).find(Boolean) || "";
+}
+
 function missingPluginsBox(labels) {
   const box = h("div", { class: "missing-box" });
   const render = () => {
-    const missing = labels.map(pluginOf).filter((p) => !findPluginAction(p.uuid));
+    const missing = labels.map(pluginOf).filter((p) => !findPluginAction(p.uuid) && !isBuiltinDeviceKey(p.uuid));
     // One row per plugin (several actions can come from the same plugin).
     const rows = new Map();
     for (const p of missing) {
