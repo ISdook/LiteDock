@@ -27,7 +27,7 @@
   --panel2: rgba(255, 255, 255, .045);
   --panel3: rgba(255, 255, 255, .09);
   --hover: rgba(255, 255, 255, .06);
-  --float: rgba(21, 23, 30, .80);
+  --float: rgba(21, 23, 30, .88);
   --float-solid: #17191f;
   --solid: #17191f;
   --field: rgba(0, 0, 0, .28);
@@ -142,7 +142,7 @@
   --panel2: rgba(255, 255, 255, .04);
   --panel3: rgba(255, 255, 255, .085);
   --hover: rgba(255, 255, 255, .055);
-  --float: rgba(6, 6, 8, .84);
+  --float: rgba(6, 6, 8, .88);
   --float-solid: #060608;
   --solid: #050506;
   --field: rgba(255, 255, 255, .03);
@@ -198,11 +198,14 @@
   --scale-in: .97;      /* dialogs and pop-ins start this size */
   --press: .97;         /* buttons while pressed */
   --stagger: 18ms;      /* delay between list items appearing */
+  --dur-view: 240ms;    /* switching views, Settings pages and keyboard sections */
+  --rise-view: 6px;     /* how far a new view travels as it fades in */
   /* older names, kept so every rule reads the same tokens */
   --ease: var(--ease-out);
   --fast: var(--dur-fast);
   --med: var(--dur-standard);
-  --blur: blur(22px) saturate(160%);
+  --blur: blur(16px) saturate(140%);
+  --blur-panel: blur(16px) saturate(140%);
   --blur-backdrop: blur(6px);
 }
 /* "Glass effects" off in Settings, or a WebView without backdrop-filter: opaque floating layers. */
@@ -249,8 +252,11 @@ button.primary:hover { background: var(--accent-hover); border-color: var(--acce
 button.primary:active { background: var(--accent-active); }
 button.ghost { background: transparent; box-shadow: none; border-color: transparent; }
 button.ghost:hover { background: var(--hover); border-color: var(--line); }
-button.icon { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; font-size: 16px; }
+/* Icon buttons hold an inline SVG (never a text glyph, whose font metrics push it off-centre). */
+button.icon { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; line-height: 0; font-size: 16px; }
 button.icon.small { width: 26px; height: 26px; font-size: 14px; border-radius: 8px; }
+.ico { width: 16px; height: 16px; display: block; flex: none; pointer-events: none; }
+button.icon.small .ico { width: 14px; height: 14px; }
 button.small { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
 button.link { background: none; border: none; box-shadow: none; color: var(--accent-text); padding: 0 4px; }
 button.link:hover { text-decoration: underline; background: none; }
@@ -313,7 +319,6 @@ textarea { min-height: 70px; resize: vertical; }
 .pill.on { color: var(--text); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
 .pill.on .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
 .banner { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; background: var(--accent-subtle); border-bottom: 1px solid color-mix(in srgb, var(--accent-border) 50%, transparent); }
-.theme-quick { font-size: 15px !important; }
 /* narrow windows: shorter labels instead of clipping */
 @media (max-width: 1240px) {
   .wide-only { display: none; }
@@ -405,7 +410,7 @@ textarea { min-height: 70px; resize: vertical; }
 .inspector { border-top: 1px solid var(--line); background: var(--panel); box-shadow: var(--specular); overflow: auto; padding: 14px 20px; min-height: 0; contain: layout paint; }
 .insp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .insp-head h3 { margin: 0; font-size: 15px; white-space: nowrap; }
-.insp-body { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 18px; align-items: start; }
+.insp-body { display: grid; grid-template-columns: 296px minmax(0, 1fr); gap: 18px; align-items: start; }
 .insp-body.knob-body { grid-template-columns: 200px minmax(0, 1fr); }
 .insp-look { display: flex; flex-direction: column; gap: 8px; }
 .insp-look .preview { width: 96px; height: 96px; border-radius: 12px; border: 2px solid var(--key-border); background: #000; box-shadow: var(--shadow-sm); }
@@ -675,9 +680,8 @@ dialog.settings[open] { display: grid; grid-template-columns: 214px minmax(0, 1f
 .set-done { margin: 0 6px; }
 .set-main { overflow: auto; padding: 24px 28px; }
 .set-pane { display: none; flex-direction: column; gap: 10px; }
-.set-pane.on { display: flex; animation: fadeUp var(--dur-standard) var(--ease-out); }
-/* starts part-visible, so switching never shows an empty frame */
-@keyframes fadeUp { from { opacity: .35; transform: translateY(var(--rise-sm)); } to { opacity: 1; transform: none; } }
+.set-pane.on { display: flex; animation: fadeUp var(--dur-view) var(--ease-out); }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(var(--rise-view)); } to { opacity: 1; transform: none; } }
 .set-pane h2 { margin: 0 0 6px; font-size: 20px; }
 .set-pane h3 { margin: 12px 0 2px; font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
 .set-pane > p { margin: 0 0 6px; }
@@ -886,18 +890,22 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 .has-ind { position: relative; isolation: isolate; }
 .has-ind > .m-ind {
   position: absolute; left: 0; top: 0; z-index: -1; pointer-events: none; transform-origin: 0 0;
-  border-radius: 7px; background: var(--panel3); box-shadow: var(--specular), inset 0 -2px 0 var(--accent-border);
+  border-radius: 7px; background: var(--pill-bg); box-shadow: var(--pill-edge);
   transition: opacity var(--dur-fast) var(--ease-out);
 }
 .has-ind > .m-ind.m-off { opacity: 0; }
-.has-ind > button.on { background: transparent; box-shadow: none; }
+.has-ind > button.on, .has-ind > button.on:hover { background: transparent; box-shadow: none; }
 .viewseg.has-ind > .m-ind { border-radius: 8px; }
-.set-tabs.has-ind > .m-ind { border-radius: 9px; box-shadow: var(--specular), inset 3px 0 0 var(--accent-border); }
+.set-tabs.has-ind > .m-ind { border-radius: 9px; }
 .set-tabs.has-ind > button[data-pane].on { background: transparent; box-shadow: none; }
 .settings.searching .set-tabs > .m-ind { opacity: 0; }
 @media (max-width: 760px) {
-  .set-tabs.has-ind > .m-ind { border-radius: 99px; box-shadow: var(--specular), inset 0 -2px 0 var(--accent-border); }
+  .set-tabs.has-ind > .m-ind { border-radius: 99px; }
 }
+/* keyboard sections: the pill is the solid accent one */
+.kb-tabs.has-ind > .m-ind { border-radius: 99px; background: var(--accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px var(--accent-border), 0 8px 20px -8px var(--accent-glow); }
+.kb-tabs.has-ind > button.on, .kb-tabs.has-ind > button.on:hover { background: transparent; border-color: transparent; box-shadow: none; color: var(--on-accent); }
+.kb-tabs.has-ind > button { transition: color var(--dur-fast) var(--ease-out), transform var(--fast) var(--ease); }
 
 /* Hover and press feedback: small transform-only moves (colours still change instantly on hover). */
 .key:not(.empty):hover { transform: translateY(-1px); }
@@ -925,6 +933,7 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 [data-motion="reduce"] {
   --rise: 0px; --rise-sm: 0px; --scale-in: 1; --press: 1; --stagger: 0ms;
   --dur-instant: 1ms; --dur-fast: 1ms; --dur-standard: 120ms; --dur-emphasis: 120ms; --dur-exit: 90ms; --dur-exit-emphasis: 90ms;
+  --rise-view: 0px; --dur-view: 120ms;
 }
 [data-motion="reduce"] .knobs.first .dial::after { animation: none; opacity: .6; }
 [data-motion="reduce"] .skeleton::after { animation: none; }
@@ -933,3 +942,108 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 [data-motion="reduce"] input.switch:checked:active::after { transform: translateX(18px); }
 [data-motion="reduce"] input[type=checkbox]:active, [data-motion="reduce"] input[type=radio]:active { transform: none; }
 [data-motion="reduce"]::view-transition-old(root), [data-motion="reduce"]::view-transition-new(root) { animation: none; }
+
+
+/* ---------------------------------------------------------------- Cinematic Glass (Settings → Appearance → Glass effects)
+   With glass on, every surface reads as frosted glass over the window background: translucent fills,
+   a soft blur of what is behind (docked panels sit on the static background, so the blur is drawn once
+   and nothing repaints while the app is idle), 1px luminous hairlines and a bright top edge.
+   With glass off, the same surfaces are flat and solid. */
+:root, [data-theme="dark"], [data-theme="oled"] {
+  --pill-bg: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, .10)), color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, .03)));
+  --pill-edge: inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 1px 0 rgba(255, 255, 255, .20), 0 6px 16px -8px var(--accent-glow);
+  --glass-edge: rgba(255, 255, 255, .12);
+  --glass-top: rgba(255, 255, 255, .16);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, 0) 120px);
+}
+[data-theme="light"] {
+  --pill-bg: linear-gradient(180deg, #ffffff, color-mix(in srgb, var(--accent) 8%, #ffffff));
+  --pill-edge: inset 0 0 0 1px rgba(16, 24, 40, .10), inset 0 1px 0 #ffffff, 0 1px 2px rgba(16, 24, 40, .10), 0 6px 14px -8px var(--accent-glow);
+  --glass-edge: rgba(16, 24, 40, .12);
+  --glass-top: rgba(255, 255, 255, .9);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 120px);
+}
+[data-glass="on"][data-theme="dark"], [data-glass="on"]:not([data-theme]) {
+  --panel: rgba(24, 26, 34, .52);
+  --panel2: rgba(255, 255, 255, .05);
+  --line: rgba(255, 255, 255, .10);
+  --line-strong: rgba(255, 255, 255, .17);
+  --specular: inset 0 1px 0 rgba(255, 255, 255, .09);
+}
+[data-glass="on"][data-theme="oled"] {
+  --panel: rgba(255, 255, 255, .03);
+  --panel2: rgba(255, 255, 255, .05);
+  --field: rgba(255, 255, 255, .035);
+  --line: rgba(255, 255, 255, .11);
+  --line-strong: rgba(255, 255, 255, .19);
+  --specular: inset 0 1px 0 rgba(255, 255, 255, .10);
+  --float: rgba(10, 10, 14, .86);
+}
+/* Docked panels: frosted, hairline-edged, lit along the top. */
+[data-glass="on"] .topbar,
+[data-glass="on"] .sidebar,
+[data-glass="on"] .library,
+[data-glass="on"] .inspector {
+  background: var(--glass-sheen), var(--panel);
+  -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel);
+  border-color: var(--glass-edge);
+}
+[data-glass="on"] .topbar { box-shadow: inset 0 1px 0 var(--glass-top), 0 1px 0 rgba(0, 0, 0, .25); }
+[data-glass="on"] .sidebar, [data-glass="on"] .library, [data-glass="on"] .inspector { box-shadow: inset 0 1px 0 var(--glass-top); }
+/* Raised glass: cards, segmented controls, tab bars and fields get the luminous hairline too. */
+[data-glass="on"] .box,
+[data-glass="on"] .kb-card,
+[data-glass="on"] .set-card,
+[data-glass="on"] .set-row,
+[data-glass="on"] .seg,
+[data-glass="on"] .viewseg,
+[data-glass="on"] .tab,
+[data-glass="on"] .kb-tabs button:not(.on) { border-color: var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-top); }
+[data-glass="on"] .seg, [data-glass="on"] .viewseg { background: var(--glass-sheen), var(--field); }
+[data-glass="on"] .tab.active { background: var(--pill-bg); box-shadow: var(--pill-edge); border-color: transparent; }
+[data-glass="on"] .scene-list li.active { background: var(--pill-bg); box-shadow: var(--pill-edge); border-color: transparent; }
+/* Floating glass: dialogs, toasts, drag ghost. */
+[data-glass="on"] dialog,
+[data-glass="on"] .toast { border-color: var(--glass-edge); box-shadow: var(--shadow-lg), inset 0 1px 0 var(--glass-top); background: var(--glass-sheen), var(--float); }
+[data-glass="on"] .set-nav { background: var(--glass-sheen), var(--panel2); border-color: var(--glass-edge); }
+/* Glass off: flat, solid surfaces and a quiet selection. */
+[data-glass="off"] {
+  --pill-bg: var(--panel3);
+  --pill-edge: inset 0 0 0 1px var(--line-strong);
+}
+[data-glass="off"] .topbar, [data-glass="off"] .sidebar, [data-glass="off"] .library, [data-glass="off"] .inspector { background: var(--solid); }
+@media (prefers-reduced-transparency: reduce) {
+  [data-glass="on"] .topbar, [data-glass="on"] .sidebar, [data-glass="on"] .library, [data-glass="on"] .inspector { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--solid); }
+}
+
+/* ---------------------------------------------------------------- scenes: drag to reorder */
+.scene-list li { position: relative; touch-action: none; }
+.scene-list li .grip { width: 12px; flex: none; margin-left: -4px; color: var(--faint); opacity: 0; display: inline-flex; cursor: grab; transition: opacity var(--dur-fast) var(--ease-out); }
+.scene-list li .grip .ico { width: 12px; height: 12px; }
+.scene-list li:hover .grip, .scene-list li:focus-visible .grip { opacity: 1; }
+.scene-list li .tools .ico { width: 13px; height: 13px; }
+.scene-list li .tools button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; }
+.scene-list.reordering li { transition: transform var(--dur-standard) var(--ease-standard); cursor: grabbing; }
+.scene-list.reordering li .tools { display: none; }
+.scene-list li.lifted {
+  z-index: 2; transition: none; cursor: grabbing; will-change: transform;
+  background: var(--glass-sheen), var(--float); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border-color: var(--glass-edge); box-shadow: var(--shadow), inset 0 1px 0 var(--glass-top), 0 0 0 1px var(--accent-ring);
+}
+.scene-list li.lifted.active { background: var(--pill-bg); }
+.scene-list { position: relative; }
+
+/* ---------------------------------------------------------------- key inspector: compact look column */
+.insp-look.compact { gap: 10px; }
+.look-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; align-items: center; }
+.insp-look .look-top .preview { width: 72px; height: 72px; border-radius: 11px; }
+.look-top .look-img { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.look-top .look-img .inline { gap: 6px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* Colour fields read as swatch pickers: a framed colour chip plus its hex value. */
+.swatch { position: relative; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px 0 4px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); cursor: pointer; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .12); min-width: 0; }
+.swatch:hover { border-color: var(--line-strong); }
+.swatch:focus-within { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-ring); }
+.swatch input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.swatch .chip-c { width: 22px; height: 22px; border-radius: 6px; flex: none; background: var(--c, #000); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22), 0 0 0 1px rgba(0, 0, 0, .35); }
+.swatch .hex { font-size: 11px; font-family: ui-monospace, Consolas, monospace; letter-spacing: -.02em; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; }
