@@ -33,10 +33,21 @@ impl Rendered {
     }
 }
 
+/// `#rrggbb`, plus the short `#rgb` and the `#rrggbbaa` forms that Stream Dock profiles can carry (alpha is
+/// ignored: keys are opaque). Anything else is black.
 pub fn parse_color(s: &str) -> Rgba<u8> {
     let h = s.trim().trim_start_matches('#');
-    if h.len() == 6 {
-        if let Ok(v) = u32::from_str_radix(h, 16) {
+    if !h.is_ascii() {
+        return Rgba([0, 0, 0, 255]);
+    }
+    let full = match h.len() {
+        3 => h.chars().flat_map(|c| [c, c]).collect::<String>(),
+        6 => h.to_string(),
+        8 => h[..6].to_string(),
+        _ => String::new(),
+    };
+    if full.len() == 6 {
+        if let Ok(v) = u32::from_str_radix(&full, 16) {
             return Rgba([(v >> 16) as u8, (v >> 8) as u8, v as u8, 255]);
         }
     }
@@ -361,6 +372,15 @@ pub fn import_image(src: &Path, images_dir: &Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_short_long_and_alpha_colours() {
+        assert_eq!(parse_color("#ff8000"), Rgba([255, 128, 0, 255]));
+        assert_eq!(parse_color("#FFF"), Rgba([255, 255, 255, 255]));
+        assert_eq!(parse_color("#ffffff80"), Rgba([255, 255, 255, 255]));
+        assert_eq!(parse_color("white"), Rgba([0, 0, 0, 255]));
+        assert_eq!(parse_color("#ééé"), Rgba([0, 0, 0, 255]));
+    }
 
     #[test]
     fn renders_static_and_gif() {
