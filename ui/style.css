@@ -49,7 +49,7 @@
   --text-strong: #f3f5f8;
   --text: #eceff4;
   --muted: #9ba3b4;
-  --faint: #6e7687;
+  --faint: #7e8698; /* 5.0:1 on cards; #6e7687 was 4.0:1 */
   --ok: #52c99a;
   --warn: #eab354;
   --bad: #f07178;
@@ -101,7 +101,7 @@
   --kb-lcd-to: #121620;
   --accent: #7389a9;
   --accent-hover: #869cbd;
-  --accent-active: #627796;
+  --accent-active: #6a7f9f;
   --on-accent: #0b0f17;
   --accent-text: #7389a9;
   --accent2: #7389a9;
@@ -359,6 +359,11 @@ textarea { min-height: 70px; resize: vertical; }
 .nav-items > button.on { color: var(--text-strong); font-weight: 700; background: var(--nav-pill); }
 .nav-items > button .ico { width: 17px; height: 17px; opacity: .85; }
 .nav-items > button.on .ico { opacity: 1; }
+/* Check for updates while it runs: the icon turns (also the only sign in the narrow icon rail). */
+.nav-items > button.busy { cursor: progress; }
+.nav-items > button.busy .ico { animation: navSpin 1s linear infinite; }
+@keyframes navSpin { to { transform: rotate(360deg); } }
+[data-motion="reduce"] .nav-items > button.busy .ico { animation: none; opacity: .5; }
 .nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-count {
   margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--count-bg);

@@ -1267,7 +1267,12 @@ function renderUpdPane() {
 }
 
 async function checkUpdate(manual) {
-  const b = $("#btn-check-update").querySelector(".nav-label");
+  const btn = $("#btn-check-update");
+  if (btn.disabled) return; // a check is already running
+  const b = btn.querySelector(".nav-label");
+  btn.disabled = true;
+  btn.classList.add("busy");
+  btn.setAttribute("aria-busy", "true");
   b.textContent = "Checking…";
   try {
     const st = await invoke("check_update");
@@ -1277,6 +1282,9 @@ async function checkUpdate(manual) {
     if (manual) toast(String(e), true);
   } finally {
     b.textContent = "Check for updates";
+    btn.disabled = false;
+    btn.classList.remove("busy");
+    btn.removeAttribute("aria-busy");
   }
 }
 
@@ -1719,7 +1727,7 @@ const Theme = window.LiteDockTheme;
 // Bring the page in line with the saved settings (after start-up, a backup restore…).
 function syncTheme() {
   const s = cfg.settings;
-  Theme.apply({ mode: s.theme || "dark", accent: s.accent || Theme.DEFAULT_ACCENT });
+  Theme.apply({ mode: s.theme === "oled" ? "oled" : "dark", accent: s.accent || Theme.DEFAULT_ACCENT }); // old Light / System open as Dark
 }
 function setTheme(mode, accent) {
   const s = cfg.settings;

@@ -14,7 +14,7 @@
   // Dark ink for text on accent fills (the design system's pairing: steel blue with #0B0F17, semibold).
   const INK = [11, 15, 23];
   // The default steel blue uses the design system's exact hover / pressed shades.
-  const STEEL = { hover: "#869cbd", active: "#627796" };
+  const STEEL = { hover: "#869cbd", active: "#6a7f9f" };
   const GLASS_KEY = "ld-glass";
   const WHITE = [255, 255, 255];
   const BLACK = [0, 0, 0];
