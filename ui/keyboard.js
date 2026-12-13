@@ -475,14 +475,14 @@
       stopAnim();
       return;
     }
-    const tabs = el("div", { class: "kb-tabs" }, [["light", "Lighting"], ["keys", "Key mapping"], ["test", "Key test"], ["sys", "System"]].map(([id, n]) =>
-      el("button", { class: tab === id ? "on" : "", onclick: () => { tab = id; if (id === "keys") loadLayer(); render(); } }, n)));
+    const tabs = el("div", { class: "kb-tabs", "data-ind": "kb-tabs", role: "tablist", "aria-label": "Keyboard settings" }, [["light", "Lighting"], ["keys", "Key mapping"], ["test", "Key test"], ["sys", "System"]].map(([id, n]) =>
+      el("button", { class: tab === id ? "on" : "", role: "tab", "aria-selected": String(tab === id), onclick: () => { tab = id; if (id === "keys") loadLayer(); render(); } }, n)));
     const bottom = el("div", { class: "kb-bottom" }, tab === "light" ? lightingPanel() : tab === "keys" ? keysPanel() : tab === "test" ? testPanel() : systemPanel());
     root.append(el("div", { class: "kb-top" + (tab === "keys" ? " picking" : "") + (tab === "test" ? " testing" : "") }, keyboardEl()), tabs, bottom);
     bottom.scrollTop = scrollTop;
     // Sliding pills on the segmented controls; a short rise when a different section opens.
     window.LiteDockMotion?.attach(root);
-    if (shownTab && shownTab !== tab) window.LiteDockMotion?.enter(bottom, { kind: "riseSm" });
+    if (shownTab && shownTab !== tab) window.LiteDockMotion?.enter(bottom, { kind: "view", speed: "view" });
     shownTab = tab;
     layoutKeys();
     startAnim();

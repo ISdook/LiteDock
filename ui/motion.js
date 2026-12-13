@@ -20,7 +20,7 @@
       instant: ms("--dur-instant", 80), fast: ms("--dur-fast", 140), standard: ms("--dur-standard", 220),
       emphasis: ms("--dur-emphasis", 300), exit: ms("--dur-exit", 160), exitEmphasis: ms("--dur-exit-emphasis", 200),
       out: str("--ease-out", "ease-out"), in: str("--ease-in", "ease-in"), std: str("--ease-standard", "ease"),
-      rise: ms("--rise", 8), riseSm: ms("--rise-sm", 4), scaleIn: ms("--scale-in", 0.97), stagger: ms("--stagger", 18),
+      rise: ms("--rise", 8), riseSm: ms("--rise-sm", 4), riseView: ms("--rise-view", 6), view: ms("--dur-view", 240), scaleIn: ms("--scale-in", 0.97), stagger: ms("--stagger", 18),
     };
     return cache;
   }
@@ -35,7 +35,7 @@
     rise: (t) => [{ opacity: 0, transform: `translateY(${t.rise}px)` }, { opacity: 1, transform: "none" }],
     riseSm: (t) => [{ opacity: 0, transform: `translateY(${t.riseSm}px)` }, { opacity: 1, transform: "none" }],
     pop: (t) => [{ opacity: 0, transform: `scale(${t.scaleIn})` }, { opacity: 1, transform: "none" }],
-    view: (t) => [{ opacity: 0.4, transform: `translateY(${t.riseSm}px)` }, { opacity: 1, transform: "none" }],
+    view: (t) => [{ opacity: 0, transform: `translateY(${t.riseView}px)` }, { opacity: 1, transform: "none" }],
     fade: () => [{ opacity: 0 }, { opacity: 1 }],
   };
   const opacityOnly = (frames) => frames.map((f) => ({ opacity: f.opacity ?? 1 }));
@@ -52,7 +52,7 @@
     return a;
   }
 
-  // Bring an element in. kind: rise | riseSm | pop | view | fade. speed: fast | standard | emphasis.
+  // Bring an element in. kind: rise | riseSm | pop | view | fade. speed: fast | standard | view | emphasis.
   function enter(el, { kind = "rise", speed = "standard", delay = 0 } = {}) {
     const t = tokens();
     return play(el, KINDS[kind](t), { duration: t[speed] ?? t.standard, easing: t.out, delay });
@@ -97,35 +97,54 @@
   // One pill per container sits under the selected button and slides (FLIP: transform only) to the new one.
   // `data-ind` names a control that is redrawn from scratch (keyboard view) so the pill slides from where
   // the old one was.
+  //
+  // The pill only reacts to changes made by the page (a different button selected, or the control
+  // resized). It never reacts to its own writes: the observer skips records about the pill, and the pill's
+  // class is only touched when it really changes. (Before 0.5.3 every placement rewrote the pill's class,
+  // which queued another placement on the next frame, forever. Each one cancelled the slide that had just
+  // started and restarted it from where the pill was drawn, which in WebView2 is still the old tab, so the
+  // pill stayed on the first item and the loop never let the window go idle.)
   const lastBox = new Map();
   function indicator(box) {
     const ind = document.createElement("span");
-    ind.className = "m-ind"; // no fade-in: it is placed before the next paint
+    ind.className = "m-ind m-off"; // no fade-in: it is placed before the next paint
     ind.setAttribute("aria-hidden", "true");
     box.prepend(ind);
     box.classList.add("has-ind");
     const key = box.dataset.ind || box.id || null;
-    let shown = false;
+    let shown = false; // the pill is on screen at `pos`
+    let pos = null; // where the pill rests (the end of a slide)
+    let onEl = null; // the button it sits under
     const selected = () => [...box.children].find((c) => c !== ind && (c.classList.contains("on") || c.getAttribute("aria-selected") === "true"));
-    const visual = () => {
+    const setOff = (off) => { if (ind.classList.contains("m-off") !== off) ind.classList.toggle("m-off", off); };
+    const drawn = () => {
       // Where the pill is on screen right now, mid-slide included.
-      const m = new DOMMatrixReadOnly(getComputedStyle(ind).transform === "none" ? undefined : getComputedStyle(ind).transform);
+      const cs = getComputedStyle(ind).transform;
+      const m = new DOMMatrixReadOnly(cs === "none" ? undefined : cs);
       return { x: m.e, y: m.f, w: ind.offsetWidth * m.a, h: ind.offsetHeight * m.d };
     };
-    const place = (animate) => {
+    const differs = (a, b) => !a || !b || Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5 || Math.abs(a.w - b.w) > 0.5 || Math.abs(a.h - b.h) > 0.5;
+    // reason: "select" (a different button was chosen) or "layout" (size changed, shown again, first draw).
+    const place = (reason) => {
       const on = selected();
-      if (!on) { ind.classList.add("m-off"); shown = false; return; }
+      if (!on) { setOff(true); shown = false; onEl = null; return; }
       // Hidden with its view or dialog: nothing to draw now. The pill is placed (without sliding) once it shows.
       if (!box.offsetWidth) { shown = false; return; }
       const to = { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight };
-      const from = shown && ind._a ? visual() : shown ? { ...lastPos } : key && lastBox.get(key);
+      const changed = on !== onEl;
+      const sliding = !!ind._a;
+      // Same button, same spot: nothing to do (a slide in progress keeps going).
+      if (!changed && shown && !differs(pos, to)) return;
+      let from = null;
+      if (changed && reason === "select") from = shown ? (sliding ? drawn() : pos) : !onEl && box.dataset.ind ? lastBox.get(key) : null;
+      else if (!onEl && box.dataset.ind) from = lastBox.get(key); // a redrawn control: slide on from the old pill
       ind._a?.cancel();
+      ind._a = null;
       ind.style.width = to.w + "px";
       ind.style.height = to.h + "px";
       ind.style.transform = `translate(${to.x}px, ${to.y}px)`;
-      ind.classList.remove("m-off");
-      const moved = from && (Math.abs(from.x - to.x) > 0.5 || Math.abs(from.y - to.y) > 0.5 || Math.abs(from.w - to.w) > 0.5 || Math.abs(from.h - to.h) > 0.5);
-      if (animate && moved && canAnimate && !reduced() && !booting()) {
+      setOff(false);
+      if (from && differs(from, to) && canAnimate && !reduced() && !booting()) {
         const t = tokens();
         const a = ind.animate(
           [{ transform: `translate(${from.x}px, ${from.y}px) scale(${from.w / to.w}, ${from.h / to.h})` }, { transform: `translate(${to.x}px, ${to.y}px)` }],
@@ -134,25 +153,29 @@
         ind._a = a;
         a.onfinish = a.oncancel = () => { if (ind._a === a) ind._a = null; };
       }
-      lastPos = to;
+      pos = to;
+      onEl = on;
       shown = true;
       if (key) lastBox.set(key, to);
     };
-    let lastPos = null;
     let frame = 0;
-    const schedule = (animate) => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => { frame = 0; place(animate); });
+    let pending = null;
+    const schedule = (reason) => {
+      if (pending !== "select") pending = reason; // a selection change wins over a plain resize
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; const r = pending; pending = null; place(r); });
     };
-    // Selection changes (class or aria-selected on a child) slide the pill; size changes just move it.
-    const mo = new MutationObserver(() => schedule(true));
+    // Selection changes (class or aria-selected on a button) slide the pill; size changes just move it.
+    const mo = new MutationObserver((records) => {
+      if (records.some((r) => r.target !== ind && !(r.type === "childList" && [...r.addedNodes, ...r.removedNodes].every((n) => n === ind)))) schedule("select");
+    });
     mo.observe(box, { attributes: true, subtree: true, attributeFilter: ["class", "aria-selected"], childList: true });
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule(false)) : null;
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule("layout")) : null;
     ro?.observe(box);
-    box._ind = { place, disconnect: () => { mo.disconnect(); ro?.disconnect(); if (frame) cancelAnimationFrame(frame); } };
-    place(true);
+    box._ind = { place, disconnect: () => { mo.disconnect(); ro?.disconnect(); if (frame) cancelAnimationFrame(frame); frame = 0; } };
+    place("layout");
   }
-  const IND = ".seg, .viewseg, .set-tabs";
+  const IND = ".seg, .viewseg, .set-tabs, .kb-tabs";
   const attached = new Set();
   function attach(scope = document) {
     // Controls that were redrawn away stop being watched, so nothing keeps them alive.

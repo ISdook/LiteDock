@@ -37,6 +37,25 @@ const collapsed = new Set(store.get("collapsed", ["word", "excel", "powerpoint",
 // ------------------------------------------------------------ helpers
 // Animation helpers from motion.js. The stub keeps the editor working if that file ever fails to load.
 const Motion = window.LiteDockMotion || { enter() {}, exit: () => Promise.resolve(true), stagger() {}, swap: (f) => f(), attach() {}, ready() {}, reduced: () => true, tokens: () => ({ exit: 0 }) };
+// Small 16×16 interface icons, drawn as inline SVG so they sit dead-centre at every DPI (text glyphs such
+// as ＋ or ● carry font metrics that push them off-centre, and some fonts draw them as a bare dot).
+const UI_ICON = {
+  plus: '<path d="M8 3.25v9.5M3.25 8h9.5"/>',
+  moon: '<path d="M13.2 9.7A5.6 5.6 0 1 1 6.3 2.8a4.4 4.4 0 0 0 6.9 6.9z"/>',
+  oled: '<path d="M13.2 9.7A5.6 5.6 0 1 1 6.3 2.8a4.4 4.4 0 0 0 6.9 6.9z" fill="currentColor"/>',
+  sun: '<circle cx="8" cy="8" r="2.7"/><path d="M8 1.6v1.3M8 13.1v1.3M1.6 8h1.3M13.1 8h1.3M3.5 3.5l.9.9M11.6 11.6l.9.9M3.5 12.5l.9-.9M11.6 4.4l.9-.9"/>',
+  system: '<rect x="1.9" y="2.75" width="12.2" height="8.5" rx="1.6"/><path d="M5.5 13.9h5M8 11.25v2.65"/>',
+  grip: '<circle cx="5.5" cy="3.5" r=".9" fill="currentColor" stroke="none"/><circle cx="10.5" cy="3.5" r=".9" fill="currentColor" stroke="none"/><circle cx="5.5" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="10.5" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="5.5" cy="12.5" r=".9" fill="currentColor" stroke="none"/><circle cx="10.5" cy="12.5" r=".9" fill="currentColor" stroke="none"/>',
+  edit: '<path d="M10.4 2.9l2.7 2.7-7.6 7.6-3.2.5.5-3.2z"/>',
+  copy: '<rect x="5.25" y="5.25" width="8" height="8" rx="1.6"/><path d="M10.75 5.25V3.9a1.15 1.15 0 0 0-1.15-1.15H3.9A1.15 1.15 0 0 0 2.75 3.9v5.7a1.15 1.15 0 0 0 1.15 1.15h1.35"/>',
+  trash: '<path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4.1 4.25l.65 9h6.5l.65-9M6.6 6.75v4M9.4 6.75v4"/>',
+};
+function uiIcon(name) {
+  const t = document.createElement("template");
+  t.innerHTML = `<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${UI_ICON[name] || ""}</svg>`;
+  return t.content.firstChild;
+}
+
 function toast(msg, err = false, action = null) {
   const t = $("#toast");
   t.textContent = msg;
@@ -788,24 +807,24 @@ function renderScenes() {
   const ul = $("#scene-list");
   ul.replaceChildren();
   cfg.scenes.forEach((sc, i) => {
-    const li = h("li", { class: sc.id === st.sceneId ? "active" : "" });
+    const li = h("li", { class: sc.id === st.sceneId ? "active" : "", tabindex: "0", title: "Drag to reorder · double-click to rename" });
+    li.dataset.id = sc.id;
     const name = h("span", { class: "name" }, sc.name);
     const rename = () => {
       // Clicks inside the box mustn't reach the row (which would switch scene and redraw it away).
-      const inp = h("input", { value: sc.name, "aria-label": "Scene name", onclick: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation(), onpointerdown: (e) => e.stopPropagation() });
+      const inp = h("input", { value: sc.name, "aria-label": "Scene name", onclick: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation(), onpointerdown: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() });
       const done = () => { sc.name = inp.value.trim() || sc.name; save(false); renderScenes(); };
-      inp.onkeydown = (e) => { if (e.key === "Enter") inp.blur(); if (e.key === "Escape") { inp.value = sc.name; inp.blur(); } };
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") inp.blur(); if (e.key === "Escape") { inp.value = sc.name; inp.blur(); } });
       inp.onblur = done;
       name.replaceWith(inp);
       inp.focus();
       inp.select();
     };
+    const tool = (title, icon, run, cls) => h("button", { title, "aria-label": title, class: cls || "", onclick: (e) => { e.stopPropagation(); run(); } }, uiIcon(icon));
     const tools = h("span", { class: "tools" },
-      h("button", { title: "Move up", onclick: (e) => { e.stopPropagation(); if (i > 0) { [cfg.scenes[i - 1], cfg.scenes[i]] = [cfg.scenes[i], cfg.scenes[i - 1]]; save(false); renderScenes(); } } }, "↑"),
-      h("button", { title: "Rename", onclick: (e) => { e.stopPropagation(); rename(); } }, "✎"),
-      h("button", { title: "Duplicate", onclick: (e) => { e.stopPropagation(); const copy = clone(sc); copy.id = newId(); copy.name += " copy"; copy.pages.forEach((p) => (p.id = newId())); cfg.scenes.splice(i + 1, 0, copy); save(false); renderScenes(); Motion.enter($("#scene-list").children[i + 1], { kind: "riseSm" }); } }, "⧉"),
-      h("button", { title: "Delete", class: "danger", onclick: (e) => {
-        e.stopPropagation();
+      tool("Rename", "edit", rename),
+      tool("Duplicate", "copy", () => { const copy = clone(sc); copy.id = newId(); copy.name += " copy"; copy.pages.forEach((p) => (p.id = newId())); cfg.scenes.splice(i + 1, 0, copy); save(false); renderScenes(); Motion.enter($("#scene-list").children[i + 1], { kind: "riseSm" }); }),
+      tool("Delete", "trash", () => {
         if (cfg.scenes.length === 1) return toast("You need at least one scene.");
         askConfirm({ title: `Delete scene “${sc.name}”?`, body: "Its pages and keys are removed. This can't be undone.", ok: "Delete scene", danger: true }).then(async (yes) => {
           if (!yes || cfg.scenes.indexOf(sc) < 0 || cfg.scenes.length === 1) return;
@@ -818,11 +837,127 @@ function renderScenes() {
           if (sc.id === st.sceneId) { st.sceneId = cfg.scenes[0].id; save(); go(st.sceneId, 0); }
           else { save(); go(st.sceneId, st.page); }
         });
-      } }, "🗑"));
-    li.append(name, tools);
-    li.onclick = () => go(sc.id, 0);
+      }, "danger"));
+    li.append(h("span", { class: "grip", "aria-hidden": "true" }, uiIcon("grip")), name, tools);
+    li.onclick = () => { if (!sceneDrag.justDropped) go(sc.id, 0); };
     li.ondblclick = rename;
+    // Keyboard: Enter opens the scene, F2 renames, Alt+↑ / Alt+↓ move it.
+    li.onkeydown = (e) => {
+      if (e.target !== li) return;
+      if (e.key === "Enter") go(sc.id, 0);
+      else if (e.key === "F2") { e.preventDefault(); rename(); }
+      else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        e.preventDefault();
+        const to = i + (e.key === "ArrowUp" ? -1 : 1);
+        if (to >= 0 && to < cfg.scenes.length) moveScene(i, to).then(() => $(`#scene-list li[data-id="${sc.id}"]`)?.focus());
+      }
+    };
+    sceneDrag(li, ul);
     ul.append(li);
+  });
+}
+
+// Move a scene to a new place in the list. The order is saved to config.json straight away and the app
+// takes it at once, so the scene knob on the K1 Pro steps through the scenes in the new order. The
+// scene you are on stays selected (state.json keeps it by id, not by position).
+async function moveScene(from, to) {
+  if (from === to || from < 0 || to < 0 || from >= cfg.scenes.length || to >= cfg.scenes.length) return;
+  const [sc] = cfg.scenes.splice(from, 1);
+  cfg.scenes.splice(to, 0, sc);
+  renderScenes();
+  save(false);
+  await flushSave();
+}
+
+// Drag a scene up or down with the mouse. Moving less than 4px is still a click (select) or a
+// double-click (rename); drags never start on the row's buttons or the rename box. The picked-up row
+// follows the pointer on a lifted glass card while the others slide aside to show where it will land.
+function sceneDrag(li, ul) {
+  li.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("button, input")) return;
+    const sy = e.clientY;
+    const pointer = e.pointerId;
+    let started = false, frame = 0, lastY = sy;
+    let rows = [], from = -1, to = -1, slot = 0, minDy = 0, maxDy = 0;
+    const begin = () => {
+      rows = [...ul.children];
+      from = rows.indexOf(li);
+      if (from < 0) return false;
+      const rects = rows.map((r) => r.getBoundingClientRect());
+      const gap = rows.length > 1 ? rects[1].top - rects[0].bottom : 0;
+      slot = rects[from].height + gap;
+      rows.forEach((r, j) => (r._mid = rects[j].top + rects[j].height / 2));
+      minDy = rects[0].top - rects[from].top;
+      maxDy = rects[rows.length - 1].bottom - rects[from].bottom;
+      to = from;
+      ul.classList.add("reordering");
+      li.classList.add("lifted");
+      document.body.classList.add("dragging");
+      try { li.setPointerCapture(pointer); } catch {}
+      return true;
+    };
+    const draw = () => {
+      frame = 0;
+      const dy = Math.max(minDy, Math.min(maxDy, lastY - sy));
+      li.style.transform = `translateY(${dy}px) scale(1.02)`;
+      const mid = li._mid + dy;
+      // The new index: how many of the other rows have their middle above the dragged row's middle.
+      let n = 0;
+      rows.forEach((r, j) => { if (j !== from && r._mid < mid) n++; });
+      to = n;
+      rows.forEach((r, j) => {
+        if (j === from) return;
+        const shift = from < to && j > from && j <= to ? -slot : to < from && j >= to && j < from ? slot : 0;
+        r.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+    const move = (ev) => {
+      if (ev.pointerId !== pointer) return;
+      if (!started) {
+        if (Math.abs(ev.clientY - sy) < 4) return;
+        if (!begin()) return finish(false);
+        started = true;
+      }
+      lastY = ev.clientY;
+      if (!frame) frame = requestAnimationFrame(draw);
+    };
+    const finish = async (commit) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", cancel);
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      if (!started) return;
+      // The click that follows this pointerup must not switch scene.
+      sceneDrag.justDropped = true;
+      setTimeout(() => (sceneDrag.justDropped = false), 0);
+      document.body.classList.remove("dragging");
+      const id = li.dataset.id;
+      const drawnTop = li.getBoundingClientRect().top;
+      if (commit && to !== from && to >= 0) {
+        await moveScene(from, to);
+        ul.classList.remove("reordering");
+        // Settle the dropped row from where it was let go into its new place (transform only).
+        const row = ul.querySelector(`li[data-id="${id}"]`);
+        if (row) {
+          const d = drawnTop - row.getBoundingClientRect().top;
+          if (Math.abs(d) > 0.5) Motion.play?.(row, [{ transform: `translateY(${d}px) scale(1.02)` }, { transform: "none" }], { duration: Motion.tokens().fast, easing: Motion.tokens().std });
+        }
+        return;
+      }
+      // Dropped in place (or cancelled): everything glides back.
+      li.classList.remove("lifted");
+      rows.forEach((r) => (r.style.transform = ""));
+      const done = () => ul.classList.remove("reordering");
+      if (Motion.reduced()) done(); else setTimeout(done, Motion.tokens().standard || 0);
+    };
+    const up = (ev) => { if (ev.pointerId === pointer) finish(true); };
+    const cancel = () => finish(false);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", cancel);
   });
 }
 
@@ -918,27 +1053,28 @@ function renderInspector() {
     const changed = (rerender) => { save(); if (rerender) renderInspector(); else refreshPreview(); };
     const title = h("input", { value: k.title, placeholder: "Title (optional)" });
     title.oninput = () => { k.title = title.value; changed(false); };
-    const tColor = h("input", { type: "color", value: k.titleColor || "#ffffff" });
-    tColor.oninput = () => { k.titleColor = tColor.value; changed(false); };
-    const tPos = h("select", {}, [["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]].map(([v, n]) => h("option", { value: v, selected: k.titlePos === v }, n)));
+    const tColor = swatch(k.titleColor || "#ffffff", "Title colour", (v) => { k.titleColor = v; changed(false); });
+    const tPos = h("select", { "aria-label": "Title position" }, [["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]].map(([v, n]) => h("option", { value: v, selected: k.titlePos === v }, n)));
     tPos.onchange = () => { k.titlePos = tPos.value; changed(false); };
-    const bg = h("input", { type: "color", value: k.bgColor || "#000000" });
-    bg.oninput = () => { k.bgColor = bg.value; changed(false); };
-    const fit = h("select", {}, [["fit", "Fit"], ["fill", "Fill"], ["stretch", "Stretch"]].map(([v, n]) => h("option", { value: v, selected: (k.imageFit || "fit") === v }, n)));
+    const bg = swatch(k.bgColor || "#000000", "Background colour", (v) => { k.bgColor = v; changed(false); });
+    const fit = h("select", { "aria-label": "Image fit" }, [["fit", "Fit"], ["fill", "Fill"], ["stretch", "Stretch"]].map(([v, n]) => h("option", { value: v, selected: (k.imageFit || "fit") === v }, n)));
     fit.onchange = () => { k.imageFit = fit.value; changed(false); };
 
-    const look = h("div", { class: "insp-look" },
-      prev,
-      h("div", { class: "inline wrap" },
-        h("button", { class: "small", onclick: async () => { const n = await call("pick_image"); if (n) { k.image = n; changed(false); } } }, "Choose image…"),
-        k.image ? h("button", { class: "small ghost", onclick: () => { k.image = null; changed(true); } }, k.action.type === "plugin" ? "Use plugin icon" : "Remove image") : null),
-      h("div", { class: "grid2" },
-        h("label", { class: "field" }, h("span", {}, "Image"), fit),
-        h("label", { class: "field" }, h("span", {}, "Background"), bg)),
+    // Compact so every control fits the panel at the default window size: preview beside the image
+    // controls, then the title, then its colour, position and the key background on one row.
+    const look = h("div", { class: "insp-look compact" },
+      h("div", { class: "look-top" },
+        prev,
+        h("div", { class: "look-img" },
+          h("div", { class: "inline wrap" },
+            h("button", { class: "small", onclick: async () => { const n = await call("pick_image"); if (n) { k.image = n; changed(false); } } }, "Choose image…"),
+            k.image ? h("button", { class: "small ghost", onclick: () => { k.image = null; changed(true); } }, k.action.type === "plugin" ? "Use plugin icon" : "Remove image") : null),
+          h("label", { class: "field" }, h("span", {}, "Image"), fit))),
       h("label", { class: "field" }, h("span", {}, "Title"), title),
-      h("div", { class: "grid2" },
-        h("label", { class: "field" }, h("span", {}, "Title colour"), tColor),
-        h("label", { class: "field" }, h("span", {}, "Position"), tPos)));
+      h("div", { class: "grid3" },
+        h("div", { class: "field" }, h("span", {}, "Title colour"), tColor),
+        h("label", { class: "field" }, h("span", {}, "Position"), tPos),
+        h("div", { class: "field" }, h("span", {}, "Background"), bg)));
 
     const right = k.action.type === "plugin"
       ? pluginPanel(k.action, context)
@@ -984,6 +1120,18 @@ function renderInspector() {
     }
     box.append(head, body);
   }
+}
+
+// A colour field that reads as a swatch picker: the colour chip and its hex value, with the native colour
+// picker on top (invisible) so a click anywhere on it opens the picker.
+function swatch(value, label, onInput) {
+  const chip = h("span", { class: "chip-c" });
+  const hex = h("span", { class: "hex" });
+  const inp = h("input", { type: "color", value, "aria-label": label, title: label });
+  const show = (v) => { chip.style.setProperty("--c", v); hex.textContent = v; };
+  show(value);
+  inp.oninput = () => { show(inp.value); onInput(inp.value); };
+  return h("label", { class: "swatch" }, chip, hex, inp);
 }
 
 function renderAll() {
@@ -1375,13 +1523,13 @@ function setupDialogs(boot) {
 
   // Quick theme switch in the top bar: Dark → OLED → Light → System → Dark.
   const QUICK = ["dark", "oled", "light", "system"];
-  const QUICK_ICON = { dark: "☾", oled: "●", light: "☀", system: "◐" };
+  const QUICK_ICON = { dark: "moon", oled: "oled", light: "sun", system: "system" };
   const QUICK_NAME = { dark: "Dark", oled: "OLED", light: "Light", system: "System" };
   const syncQuick = () => {
     const m = Theme.get().mode;
     const next = QUICK[(QUICK.indexOf(m) + 1) % QUICK.length];
     const b = $("#btn-theme");
-    b.textContent = QUICK_ICON[m] || "◐";
+    b.replaceChildren(uiIcon(QUICK_ICON[m] || "system"));
     b.title = `Theme: ${QUICK_NAME[m]} (click for ${QUICK_NAME[next]})`;
     b.setAttribute("aria-label", b.title);
   };
@@ -1394,16 +1542,28 @@ function setupDialogs(boot) {
   syncQuick();
 
   $("#btn-plugins").onclick = () => openPluginsDialog();
-  const showView = (v) => {
-    const changed = $(v === "keyboard" ? "#kb-view" : "#deck-view").classList.contains("hidden");
-    document.querySelectorAll("#viewseg button").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
-    $("#deck-view").classList.toggle("hidden", v !== "deck");
-    $("#kb-view").classList.toggle("hidden", v !== "keyboard");
+  // Switching views: the old view fades out (transform + opacity only), then the new one fades up into place.
+  // The old view is hidden only after its exit has played, so the transition is never cut off; a newer
+  // switch during the exit takes over cleanly.
+  let viewSeq = 0;
+  const showView = async (v) => {
+    const next = $(v === "keyboard" ? "#kb-view" : "#deck-view");
+    const prev = $(v === "keyboard" ? "#deck-view" : "#kb-view");
+    const changed = next.classList.contains("hidden");
+    const n = ++viewSeq;
+    document.querySelectorAll("#viewseg button").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
     store.set("view", v);
+    if (!changed) { prev.classList.add("hidden"); return; }
+    if (!prev.classList.contains("hidden")) {
+      await Motion.exit(prev, { kind: "fade", speed: "exit" });
+      if (n !== viewSeq) return;
+    }
+    prev.classList.add("hidden");
+    prev._motion?.cancel(); // its exit kept it transparent; it starts clean next time
+    if (v !== "keyboard") window.LiteDockKeyboard?.hide();
+    next.classList.remove("hidden");
     if (v === "keyboard") window.LiteDockKeyboard?.show();
-    else window.LiteDockKeyboard?.hide();
-    // The new view starts partly visible, so there is never a blank frame between the two.
-    if (changed) Motion.enter($(v === "keyboard" ? "#kb-view" : "#deck-view"), { kind: "view" });
+    Motion.enter(next, { kind: "view", speed: "view" });
   };
   document.querySelectorAll("#viewseg button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
   if (store.get("view", "deck") === "keyboard") setTimeout(() => showView("keyboard"), 0);

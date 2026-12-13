@@ -20,16 +20,16 @@
     <div class="brand"><span class="logo"></span>LiteDock</div>
     <div id="device-pill" class="pill off"><span class="dot"></span><span id="device-text">Keyboard not found</span></div>
     <div class="spacer"></div>
-    <div class="viewseg" id="viewseg">
-      <button data-view="deck" class="on">LCD keys &amp; knobs</button>
-      <button data-view="keyboard">Keyboard</button>
+    <div class="viewseg" id="viewseg" role="tablist" aria-label="View">
+      <button data-view="deck" class="on" role="tab" aria-selected="true">LCD keys &amp; knobs</button>
+      <button data-view="keyboard" role="tab" aria-selected="false">Keyboard</button>
     </div>
     <div class="spacer"></div>
     <button id="btn-import" class="ghost" title="Import from Stream Dock">Import<span class="wide-only"> from Stream Dock</span></button>
     <button id="btn-plugins" class="ghost">Plugins</button>
     <button id="btn-check-update" class="ghost">Check for updates</button>
-    <button id="btn-theme" class="icon ghost theme-quick" title="Theme" aria-label="Switch theme">◐</button>
-    <button id="btn-settings" class="icon" title="Settings" aria-label="Settings">⚙</button>
+    <button id="btn-theme" class="icon ghost theme-quick" title="Theme" aria-label="Switch theme"></button>
+    <button id="btn-settings" class="icon" title="Settings" aria-label="Settings"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.9 1.75h2.2l.35 1.7 1.1.63 1.65-.55 1.1 1.9-1.3 1.15v1.27l1.3 1.15-1.1 1.9-1.65-.55-1.1.63-.35 1.7H6.9l-.35-1.7-1.1-.63-1.65.55-1.1-1.9 1.3-1.15V6.37l-1.3-1.15 1.1-1.9 1.65.55 1.1-.63z"/><circle cx="8" cy="8" r="2.1"/></svg></button>
   </header>
 
   <main id="kb-view" class="kbview hidden"></main>
@@ -38,7 +38,7 @@
     <aside class="sidebar">
       <div class="side-head">
         <span>Scenes</span>
-        <button id="add-scene" class="icon small" title="Add scene">＋</button>
+        <button id="add-scene" class="icon small" title="Add scene" aria-label="Add scene"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3.25v9.5M3.25 8h9.5"/></svg></button>
       </div>
       <ul id="scene-list" class="scene-list"></ul>
       <p class="hint">Knob 1 switches scenes and knob 3 switches pages (default setup). Double-click a scene to rename it.</p>
@@ -48,7 +48,7 @@
       <div class="stage">
         <div class="pages">
           <div id="page-tabs" class="tabs"></div>
-          <button id="add-page" class="icon small" title="Add page">＋</button>
+          <button id="add-page" class="icon small" title="Add page" aria-label="Add page"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3.25v9.5M3.25 8h9.5"/></svg></button>
           <div class="spacer"></div>
           <span class="live">● Showing on keyboard</span>
         </div>
