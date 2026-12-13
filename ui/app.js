@@ -807,6 +807,7 @@ async function setupFileDrop() {
 function renderScenes() {
   const ul = $("#scene-list");
   ul.replaceChildren();
+  $("#nav-scenes").textContent = cfg.scenes.length;
   cfg.scenes.forEach((sc, i) => {
     const li = h("li", { class: sc.id === st.sceneId ? "active" : "", tabindex: "0", title: "Drag to reorder · double-click to rename" });
     li.dataset.id = sc.id;
@@ -1190,8 +1191,10 @@ function mergePluginState(incoming) {
 
 // ------------------------------------------------------------ device / updates
 function setDevice(name) {
-  $("#device-pill").className = "pill " + (name ? "on" : "off");
-  $("#device-text").textContent = name ? `${name} connected` : "Keyboard not found";
+  const text = name ? `${name} connected` : "Keyboard not found";
+  $("#device-pill").className = "pill status " + (name ? "on" : "off");
+  $("#device-pill").title = text;
+  $("#device-text").textContent = text;
 }
 
 let upd = { state: "idle" };
@@ -1264,7 +1267,12 @@ function renderUpdPane() {
 }
 
 async function checkUpdate(manual) {
-  const b = $("#btn-check-update");
+  const btn = $("#btn-check-update");
+  if (btn.disabled) return; // a check is already running
+  const b = btn.querySelector(".nav-label");
+  btn.disabled = true;
+  btn.classList.add("busy");
+  btn.setAttribute("aria-busy", "true");
   b.textContent = "Checking…";
   try {
     const st = await invoke("check_update");
@@ -1274,6 +1282,9 @@ async function checkUpdate(manual) {
     if (manual) toast(String(e), true);
   } finally {
     b.textContent = "Check for updates";
+    btn.disabled = false;
+    btn.classList.remove("busy");
+    btn.removeAttribute("aria-busy");
   }
 }
 
@@ -1290,8 +1301,16 @@ async function installUpdate() {
 }
 
 // ------------------------------------------------------------ plugins
+// Installed-plugin count next to Plugins in the navigation (hidden when there are none).
+function syncPluginCount() {
+  const n = plugins.plugins?.length || 0;
+  const c = $("#nav-plugins");
+  c.textContent = n || "";
+  c.classList.toggle("hidden", !n);
+}
 async function refreshPlugins() {
   plugins = await call("list_plugins");
+  syncPluginCount();
   renderLibrary();
   renderPluginList();
 }
@@ -1530,28 +1549,17 @@ function setupDialogs(boot) {
   $("#btn-github").onclick = () => call("open_url", { url: "https://github.com/ISdook/LiteDock" });
   setupLogPane(boot);
 
-  // Quick theme switch in the top bar: Dark → OLED → Light → System → Dark.
-  const QUICK = ["dark", "oled", "light", "system"];
-  const QUICK_ICON = { dark: "moon", oled: "oled", light: "sun", system: "system" };
-  const QUICK_NAME = { dark: "Dark", oled: "OLED", light: "Light", system: "System" };
-  const syncQuick = () => {
+  // Dark | OLED switch at the bottom of the navigation. The whole window crossfades to the new theme.
+  const syncThemeSwitch = () => {
     const m = Theme.get().mode;
-    const next = QUICK[(QUICK.indexOf(m) + 1) % QUICK.length];
-    const b = $("#btn-theme");
-    // Icon plus the theme's name, so the button never reads as a bare dot (the filled OLED moon did at 16px).
-    b.replaceChildren(uiIcon(QUICK_ICON[m] || "system"), Object.assign(document.createElement("span"), { className: "tq-name", textContent: QUICK_NAME[m] || "Theme" }));
-    b.title = `Theme: ${QUICK_NAME[m]} (click for ${QUICK_NAME[next]})`;
-    b.setAttribute("aria-label", b.title);
+    document.querySelectorAll("#theme-switch button").forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
   };
-  $("#btn-theme").onclick = () => {
-    const m = Theme.get().mode;
-    const next = QUICK[(QUICK.indexOf(m) + 1) % QUICK.length];
-    // With View Transitions the update runs a moment later, so name the theme being switched to, not the current one.
-    Motion.swap(() => setTheme(next, Theme.get().accent));
-    toast(`Theme: ${QUICK_NAME[next]}`);
-  };
-  Theme.onChange(syncQuick);
-  syncQuick();
+  document.querySelectorAll("#theme-switch button").forEach((b) => (b.onclick = () => {
+    if (Theme.get().mode === b.dataset.mode) return;
+    Motion.swap(() => setTheme(b.dataset.mode, Theme.get().accent));
+  }));
+  Theme.onChange(syncThemeSwitch);
+  syncThemeSwitch();
 
   $("#btn-plugins").onclick = () => openPluginsDialog();
   // Switching views: the old view fades out (transform + opacity only), then the new one fades up into place.
@@ -1708,20 +1716,18 @@ listen("input-blocked", (e) =>
 
 // ------------------------------------------------------------ appearance (theme + accent)
 const ACCENT_PRESETS = [
-  ["#7c5cff", "Violet (default)"], ["#3b82f6", "Blue"], ["#06b6d4", "Cyan"], ["#10b981", "Green"], ["#84cc16", "Lime"],
+  ["#7389a9", "Steel blue (default)"], ["#7c5cff", "Violet"], ["#3b82f6", "Blue"], ["#06b6d4", "Cyan"], ["#10b981", "Green"], ["#84cc16", "Lime"],
   ["#f59e0b", "Amber"], ["#f97316", "Orange"], ["#ef4444", "Red"], ["#ec4899", "Pink"], ["#a855f7", "Purple"], ["#64748b", "Slate"],
 ];
 const MODE_HINTS = {
-  system: "Follows Windows' light / dark setting and switches by itself when it changes.",
-  light: "Bright, clean surfaces with dark text.",
-  dark: "Comfortable dark grey surfaces.",
-  oled: "True black background with very dark panels — easiest on OLED screens.",
+  dark: "Deep navy glass with a soft warm glow behind the cards.",
+  oled: "True black everywhere, with thin outlines between parts. Easiest on OLED screens.",
 };
 const Theme = window.LiteDockTheme;
 // Bring the page in line with the saved settings (after start-up, a backup restore…).
 function syncTheme() {
   const s = cfg.settings;
-  Theme.apply({ mode: s.theme || "dark", accent: s.accent || Theme.DEFAULT_ACCENT });
+  Theme.apply({ mode: s.theme === "oled" ? "oled" : "dark", accent: s.accent || Theme.DEFAULT_ACCENT }); // old Light / System open as Dark
 }
 function setTheme(mode, accent) {
   const s = cfg.settings;
@@ -1735,7 +1741,7 @@ function setTheme(mode, accent) {
 function renderAppearance() {
   const t = Theme.get();
   document.querySelectorAll("#theme-modes .theme-mode").forEach((b) => b.classList.toggle("on", b.dataset.mode === t.mode));
-  $("#theme-mode-hint").textContent = MODE_HINTS[t.mode] + (t.mode === "system" ? ` (now ${t.resolved === "light" ? "light" : "dark"})` : "");
+  $("#theme-mode-hint").textContent = MODE_HINTS[t.mode] || "";
   document.querySelectorAll("#accent-presets .accent-sw").forEach((b) => b.classList.toggle("on", b.dataset.hex === t.accent));
   $("#accent-picker").value = t.accent;
   const hex = $("#accent-hex");
@@ -1758,7 +1764,7 @@ function setupAppearance() {
   hex.onblur = () => renderAppearance();
   hex.onkeydown = (e) => { if (e.key === "Enter") hex.blur(); };
   $("#accent-reset").onclick = () => setTheme(Theme.get().mode, Theme.DEFAULT_ACCENT);
-  // System mode: keep the pane's labels right when Windows switches light / dark.
+  // The Dark | OLED switch in the navigation can change the theme while Settings is open.
   Theme.onChange(() => { if ($("#settings-dlg").open) renderAppearance(); });
 }
 
@@ -1912,6 +1918,7 @@ async function boot() {
   setUpdate(b.update);
   setupDialogs(b);
   plugins = await call("list_plugins");
+  syncPluginCount();
 
   document.querySelectorAll("#lib-tabs button").forEach((btn) => (btn.onclick = () => {
     libTab = btn.dataset.tab;

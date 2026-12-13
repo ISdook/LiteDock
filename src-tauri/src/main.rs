@@ -183,16 +183,6 @@ fn after_move(app: &AppHandle) {
 
 // ---------------------------------------------------------------- theme
 
-/// "light" / "dark" / "oled" for a theme mode ("system" follows Windows).
-fn resolved_theme(mode: &str) -> &'static str {
-    match mode {
-        "light" => "light",
-        "oled" => "oled",
-        "system" if os::system_light() => "light",
-        _ => "dark",
-    }
-}
-
 /// Theme mode + accent from config.json.
 fn theme_settings(app: &AppHandle) -> (String, Option<String>) {
     let s = shared(app);
@@ -200,29 +190,45 @@ fn theme_settings(app: &AppHandle) -> (String, Option<String>) {
     (e.cfg.settings.theme_mode().to_string(), e.cfg.settings.accent_hex())
 }
 
+/// The accent used when none is chosen (steel blue). Same as DEFAULT_ACCENT in ui/theme.js.
+const DEFAULT_ACCENT: &str = "#7389a9";
+
 /// Runs before a window's page loads: theme.js reads it and applies the theme before first paint.
 fn theme_script(app: &AppHandle) -> String {
     let (mode, accent) = theme_settings(app);
-    format!("window.__LD_THEME = {};", serde_json::json!({ "mode": mode, "accent": accent.unwrap_or_else(|| "#7c5cff".into()) }))
+    format!("window.__LD_THEME = {};", serde_json::json!({ "mode": mode, "accent": accent.unwrap_or_else(|| DEFAULT_ACCENT.into()) }))
 }
 
 /// Window background (shown for a moment before the page draws) matching the theme.
 fn theme_bg(mode: &str) -> tauri::window::Color {
-    match resolved_theme(mode) {
+    match mode {
         // Same as --bg in ui/style.css, so nothing flashes before the page paints.
-        "light" => tauri::window::Color(236, 239, 244, 255),
         "oled" => tauri::window::Color(0, 0, 0, 255),
-        _ => tauri::window::Color(12, 13, 17, 255),
+        _ => tauri::window::Color(10, 12, 18, 255),
     }
 }
 
-/// Title bar / native controls: light or dark, or None = follow Windows (System).
-fn theme_frame(mode: &str) -> Option<tauri::Theme> {
-    match mode {
-        "light" => Some(tauri::Theme::Light),
-        "dark" | "oled" => Some(tauri::Theme::Dark),
-        _ => None,
+/// Windows 11 title bar colour, so the frame runs seamlessly into the app: #11141D in Dark, pure black in
+/// OLED. Windows 10 ignores this and keeps its dark frame.
+#[cfg(windows)]
+fn set_caption_color(w: &tauri::WebviewWindow, mode: &str) {
+    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR};
+    let Ok(hwnd) = w.hwnd() else { return };
+    // COLORREF is 0x00BBGGRR.
+    let caption: u32 = if mode == "oled" { 0x0000_0000 } else { 0x001D_1411 };
+    let text: u32 = 0x00F8_F5F3;
+    unsafe {
+        let h = hwnd.0 as _;
+        DwmSetWindowAttribute(h, DWMWA_CAPTION_COLOR as _, &caption as *const u32 as *const _, 4);
+        DwmSetWindowAttribute(h, DWMWA_TEXT_COLOR as _, &text as *const u32 as *const _, 4);
     }
+}
+#[cfg(not(windows))]
+fn set_caption_color(_w: &tauri::WebviewWindow, _mode: &str) {}
+
+/// Title bar / native controls: always dark (LiteDock has only the Dark and OLED themes).
+fn theme_frame(_mode: &str) -> Option<tauri::Theme> {
+    Some(tauri::Theme::Dark)
 }
 
 /// After the theme changed in Settings: update the open windows' frames, and the tray menu's page.
@@ -232,10 +238,13 @@ fn apply_window_theme(app: &AppHandle) {
         if let Some(w) = app.get_webview_window(label) {
             let _ = w.set_theme(theme_frame(&mode));
             let _ = w.set_background_color(Some(theme_bg(&mode)));
+            if label == "main" {
+                set_caption_color(&w, &mode);
+            }
         }
     }
     // Not to the editor: it already shows the new theme (and may be mid-drag on the colour picker).
-    let _ = app.emit_to(TRAY_LABEL, "theme", serde_json::json!({ "mode": mode, "accent": accent.unwrap_or_else(|| "#7c5cff".into()) }));
+    let _ = app.emit_to(TRAY_LABEL, "theme", serde_json::json!({ "mode": mode, "accent": accent.unwrap_or_else(|| DEFAULT_ACCENT.into()) }));
 }
 
 fn show_window(app: &AppHandle) {
@@ -256,6 +265,7 @@ fn show_window(app: &AppHandle) {
         .on_new_window(popup_handler(app.clone()))
         .build();
     if let Ok(w) = built {
+        set_caption_color(&w, &mode);
         // Closing the editor always ends a key test, so the LCD keys work again.
         w.on_window_event(|ev| {
             if matches!(ev, tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }) {

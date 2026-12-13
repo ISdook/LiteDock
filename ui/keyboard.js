@@ -605,4 +605,7 @@
     show() { refresh(); },
     hide() { stopAnim(); setTestMode(false); },
   };
+  // LiteDock may have reopened on this view before this script ran (the start-up restore found no
+  // LiteDockKeyboard yet): load its data now, so it never stays empty.
+  if (shown()) refresh();
 })();

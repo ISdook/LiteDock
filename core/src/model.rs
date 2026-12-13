@@ -327,10 +327,10 @@ pub struct Settings {
     /// Open the editor when LiteDock is started by hand (not at Windows start).
     #[serde(default = "yes")]
     pub open_editor_on_start: bool,
-    /// Look of the app: "system", "light", "dark" or "oled".
+    /// Look of the app: "dark" or "oled". (Light and System were removed in 0.5.5; old values read as dark.)
     #[serde(default = "dark")]
     pub theme: String,
-    /// Custom accent colour ("#rrggbb"); None = LiteDock's default violet.
+    /// Custom accent colour ("#rrggbb"); None = LiteDock's default steel blue.
     #[serde(default)]
     pub accent: Option<String>,
 }
@@ -340,10 +340,10 @@ fn dark() -> String {
 }
 
 impl Settings {
-    /// The theme mode, falling back to dark for anything unknown.
+    /// The theme mode, falling back to dark for anything else (including the old "light" and "system").
     pub fn theme_mode(&self) -> &str {
         match self.theme.as_str() {
-            m @ ("system" | "light" | "dark" | "oled") => m,
+            "oled" => "oled",
             _ => "dark",
         }
     }
@@ -546,6 +546,11 @@ mod tests {
         assert_eq!((s.theme_mode(), s.accent_hex()), ("oled", Some("#ffff00".into())));
         let s: Settings = serde_json::from_str(r##"{"theme":"neon","accent":"red"}"##).unwrap();
         assert_eq!((s.theme_mode(), s.accent_hex()), ("dark", None));
+        // Light and System were removed: configs that saved them open in Dark.
+        for old in ["light", "system"] {
+            let s: Settings = serde_json::from_str(&format!(r#"{{"theme":"{old}"}}"#)).unwrap();
+            assert_eq!(s.theme_mode(), "dark");
+        }
     }
 
     #[test]
