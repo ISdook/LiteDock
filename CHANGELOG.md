@@ -3,6 +3,13 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.5.2 — 2026-12-13
+- **Drop browser links on keys.** Drag a link from Chrome, Edge or another browser onto a key and it becomes an Open website key.
+- **Mouse-wheel scrolling.** A new **Scroll (mouse wheel)** action scrolls up, down or sideways. The knob's scrolling preset now uses the mouse wheel; sideways scrolling and the old arrow-key scrolling are presets too.
+- **Better Key test.** The LCD keys and knobs now show their code and how long you held them, like the other keys.
+- **Clearer Stream Dock imports.** Stream Dock's built-in K1 Pro keys that LiteDock doesn't know stay on their key marked ⚠ with a note, instead of asking you to install a plugin. Knobs show the ⚠ mark too.
+- **Even lighter on the CPU.** LiteDock now waits for the keyboard to send something instead of checking it every second.
+
 ## 0.5.1 — 2026-12-12
 - **Smoother motion everywhere.** Dialogs, menus and messages now slide and fade in, and fade out before they close (also with Esc). Switching views, tabs and Settings sections is quicker and never shows a blank frame, the selected tab's highlight slides to the one you pick, and lists like the action library and plugins appear one row after another.
 - **Livelier buttons and switches.** Buttons, keys, switches and checkboxes react to hover and press with a small, quick movement, and the update progress bars fill smoothly.
