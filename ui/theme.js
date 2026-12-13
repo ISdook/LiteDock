@@ -1,15 +1,20 @@
 "use strict";
-// LiteDock theme engine: System / Light / Dark / OLED + a custom accent colour.
+// LiteDock theme engine: Dark (default) / OLED (true black) + a custom accent colour (steel blue by default).
+// Light and System were removed in 0.5.5: a saved "light" or "system" opens as Dark.
 // Loaded synchronously in <head> (before the stylesheet paints), so the saved theme
 // is on the page before the first frame — no flash. Switching only changes the
 // `data-theme` attribute and a few CSS variables on <html>; nothing re-renders.
 (function () {
-  const DEFAULT_ACCENT = "#7c5cff";
+  const DEFAULT_ACCENT = "#7389a9";
   const STORE_KEY = "ld-theme";
-  const MODES = ["system", "light", "dark", "oled"];
+  const MODES = ["dark", "oled"];
   // Panels the accent has to stay readable on (mostly what text and borders sit on).
   // These are the effective colours of the glass panels in style.css.
-  const PANEL = { light: "#f7f8fa", dark: "#16181e", oled: "#050506" };
+  const PANEL = { dark: "#11141d", oled: "#000000" };
+  // Dark ink for text on accent fills (the design system's pairing: steel blue with #0B0F17, semibold).
+  const INK = [11, 15, 23];
+  // The default steel blue uses the design system's exact hover / pressed shades.
+  const STEEL = { hover: "#869cbd", active: "#627796" };
   const GLASS_KEY = "ld-glass";
   const WHITE = [255, 255, 255];
   const BLACK = [0, 0, 0];
@@ -51,27 +56,22 @@
     return rgb ? toHex(rgb) : null;
   }
 
-  /** The OS light/dark choice (what "System" follows). */
-  const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
-  function resolve(mode) {
-    if (mode === "light" || mode === "oled" || mode === "dark") return mode;
-    return media && media.matches ? "light" : "dark";
-  }
+  const resolve = (mode) => (mode === "oled" ? "oled" : "dark");
 
   /** All accent tokens for one accent colour on one resolved theme. */
   function derive(accentHex, resolved) {
     const a = parseHex(accentHex) || parseHex(DEFAULT_ACCENT);
-    const light = resolved === "light";
     const panel = parseHex(PANEL[resolved] || PANEL.dark);
-    const shade = light ? BLACK : WHITE; // which way "more visible" is on this background
-    // Text/icons on accent fills: white while it reads comfortably (the usual look),
-    // otherwise whichever of white / black reads better (yellow, cyan → black).
-    const on = contrast(a, WHITE) >= 3.5 || contrast(a, WHITE) >= contrast(a, BLACK) ? WHITE : BLACK;
-    // Hover / pressed darken (more readable with white text, still very readable with
-    // black on bright colours); near-black accents lighten instead so the change shows.
-    const away = luminance(a) < 0.03 ? WHITE : BLACK;
-    const hover = mix(a, away, 0.12);
-    const active = mix(a, away, 0.24);
+    const shade = WHITE; // which way "more visible" is on these dark backgrounds
+    // Text/icons on accent fills: dark ink while it reads well (≥ 4.5:1, the usual look on mid-tone accents
+    // such as steel blue), otherwise whichever of white / ink reads better (deep violet, red → white).
+    const on = contrast(a, INK) >= 4.5 ? INK : contrast(a, WHITE) >= contrast(a, INK) ? WHITE : INK;
+    // Hover lightens and pressed darkens (light on dark reads as "lit"). Near-black accents always lighten
+    // so the change shows.
+    const dark = luminance(a) < 0.03;
+    const isSteel = toHex(a) === DEFAULT_ACCENT;
+    const hover = isSteel ? parseHex(STEEL.hover) : mix(a, WHITE, 0.12);
+    const active = isSteel ? parseHex(STEEL.active) : mix(a, dark ? WHITE : BLACK, 0.14);
     // Accent used as text / links on panels (≥ 4.5:1), and as borders / focus rings (≥ 3:1).
     const text = readable(a, panel, shade, 4.5);
     const border = readable(a, panel, shade, 3);
@@ -84,10 +84,10 @@
       "--accent-text": toHex(text),
       "--accent2": toHex(text),
       "--accent-border": toHex(border),
-      "--accent-subtle": rgba(border, light ? 0.1 : 0.16),
-      "--accent-subtle-2": rgba(border, light ? 0.18 : 0.26),
-      "--accent-ring": rgba(border, light ? 0.35 : 0.45),
-      "--accent-glow": rgba(border, light ? 0.25 : 0.4),
+      "--accent-subtle": rgba(border, 0.16),
+      "--accent-subtle-2": rgba(border, 0.26),
+      "--accent-ring": rgba(border, 0.45),
+      "--accent-glow": rgba(border, 0.4),
     };
   }
 
@@ -114,7 +114,7 @@
     const root = document.documentElement;
     root.setAttribute("data-theme", resolved);
     root.setAttribute("data-theme-mode", mode);
-    root.style.colorScheme = resolved === "light" ? "light" : "dark";
+    root.style.colorScheme = "dark";
     const vars = derive(accent, resolved);
     for (const k in vars) root.style.setProperty(k, vars[k]);
     try {
@@ -126,15 +126,6 @@
       } catch {}
     }
     return resolved;
-  }
-
-  // System mode follows the OS live.
-  if (media) {
-    const onOs = () => {
-      if (state.mode === "system") apply(state);
-    };
-    if (media.addEventListener) media.addEventListener("change", onOs);
-    else if (media.addListener) media.addListener(onOs);
   }
 
   apply(initial());

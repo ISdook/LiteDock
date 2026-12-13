@@ -396,8 +396,8 @@ fn info_json(plugin: &Plugin) -> String {
         "devicePixelRatio": 1,
         "colors": {
             "buttonPressedBackgroundColor": "#303030FF", "buttonPressedBorderColor": "#646464FF",
-            "buttonPressedTextColor": "#969696FF", "disabledColor": "#7C5CFF59",
-            "highlightColor": "#7C5CFFFF", "mouseDownColor": "#5B3FE0FF"
+            "buttonPressedTextColor": "#969696FF", "disabledColor": "#7389A959",
+            "highlightColor": "#7389A9FF", "mouseDownColor": "#627796FF"
         },
         "devices": [{"id": DEVICE_ID, "name": "K1 Pro", "size": {"columns": 3, "rows": 2}, "type": 0}]
     })
