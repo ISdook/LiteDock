@@ -3,6 +3,12 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 0.5.4 — 2026-12-13
+- **Fixed: the window went black after switching views.** In 0.5.3, switching between LCD keys & knobs and Keyboard could leave the whole area below the top bar black once the fade finished. Views now always stay visible, also when you click back and forth quickly.
+- **One Test button.** The key editor has a single ▶ Test button next to Clear key.
+- **Clearer theme button.** The theme switch in the top bar shows an icon and the theme's name instead of a small dot.
+- Fixed: titles imported from Stream Dock with short (#fff) or see-through (#ffffff80) colours showed as black; a scene or page could stay invisible if deleting it was called off while it faded out; the theme message named the old theme instead of the new one.
+
 ## 0.5.3 — 2026-12-13
 - **Tab highlights follow you again.** The highlight on the top switcher, the Settings sidebar, the Keyboard tabs and every other switcher now slides to the tab you pick, instead of staying on the first one. LiteDock also stays fully idle while nothing changes.
 - **Drag scenes to reorder them.** Grab a scene in the list and drop it where you want it. The new order is saved straight away and the scene knob follows it. You can also use Alt+Up / Alt+Down.
