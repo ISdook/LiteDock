@@ -2,6 +2,7 @@
 
 mod audio;
 mod device;
+mod dragdrop;
 mod errlog;
 mod os;
 mod plugins;
@@ -260,7 +261,21 @@ fn show_window(app: &AppHandle) {
             if matches!(ev, tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }) {
                 KEY_TEST.store(false, Ordering::Relaxed);
             }
+            if matches!(ev, tauri::WindowEvent::CloseRequested { .. }) {
+                dragdrop::detach();
+            }
         });
+        // Also accept links dragged from a web browser (Tauri's own handler only takes files).
+        // If this can't attach, Tauri's file drop handler stays in place.
+        #[cfg(windows)]
+        {
+            let w2 = w.clone();
+            let _ = app.run_on_main_thread(move || {
+                if !dragdrop::attach(&w2) {
+                    errlog::warn("editor", "Couldn't set up dropping browser links on keys; dropping files still works.");
+                }
+            });
+        }
     }
 }
 

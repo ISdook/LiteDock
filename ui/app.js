@@ -731,28 +731,37 @@ function highlightDrop(x, y) {
   if (el) { el.classList.add("drop"); dropEl = el; }
 }
 
-// Apps / files dragged in from the desktop or Explorer.
+// Apps / files dragged in from the desktop or Explorer, and links dragged from a browser.
+// On Windows LiteDock's own drop handler sends "ld-drop" (files and links); Tauri's
+// onDragDropEvent (files only) is the fallback if that handler couldn't be attached.
 async function setupFileDrop() {
-  const wv = (T.webviewWindow && T.webviewWindow.getCurrentWebviewWindow && T.webviewWindow.getCurrentWebviewWindow()) || (T.webview && T.webview.getCurrentWebview && T.webview.getCurrentWebview());
-  if (!wv || !wv.onDragDropEvent) return;
-  await wv.onDragDropEvent(async (e) => {
-    const p = e.payload;
-    const pos = p.position ? { x: p.position.x / devicePixelRatio, y: p.position.y / devicePixelRatio } : null;
-    if (p.type === "over" || p.type === "enter") { if (pos) highlightDrop(pos.x, pos.y); return; }
+  const onDrop = async (type, paths, urls, rawPos) => {
+    const pos = rawPos ? { x: rawPos.x / devicePixelRatio, y: rawPos.y / devicePixelRatio } : null;
+    if (type === "over" || type === "enter") { if (pos) highlightDrop(pos.x, pos.y); return; }
     clearDrop();
-    if (p.type !== "drop" || !pos || !p.paths || !p.paths.length) return;
+    paths = paths || [];
+    urls = urls || [];
+    if (type !== "drop" || !pos || (!paths.length && !urls.length)) return;
     const t = dropTarget(pos.x, pos.y);
-    if (!t || t.kind !== "key") return toast("Drop apps and files on a key.");
+    if (!t || t.kind !== "key") return toast("Drop apps, files and links on a key.");
     const pg = page();
     let i = t.index;
     let placed = 0;
-    for (const [n, path] of p.paths.entries()) {
+    // Files first; a browser link only when no file came with it.
+    const items = paths.length ? paths.map((p) => ({ path: p })) : urls.map((u) => ({ url: u }));
+    for (const [n, it] of items.entries()) {
       if (n > 0) while (i < 6 && pg.keys[i]) i++; // more files fill the next empty keys
       if (i >= 6) break;
-      // One bad file shouldn't lose the ones already placed (call() shows its error).
-      let r;
-      try { r = await call("drop_path", { path }); } catch { continue; }
-      pg.keys[i] = { ...newButton(), title: r.image ? "" : r.title, image: r.image, action: r.action };
+      if (it.url) {
+        let title = it.url;
+        try { title = new URL(it.url).hostname.replace(/^www\./, ""); } catch {}
+        pg.keys[i] = { ...newButton(), title, action: { type: "website", url: it.url } };
+      } else {
+        // One bad file shouldn't lose the ones already placed (call() shows its error).
+        let r;
+        try { r = await call("drop_path", { path: it.path }); } catch { continue; }
+        pg.keys[i] = { ...newButton(), title: r.image ? "" : r.title, image: r.image, action: r.action };
+      }
       sel = { kind: "key", index: i };
       placed++;
       i++;
@@ -761,6 +770,16 @@ async function setupFileDrop() {
     save();
     renderDeck();
     renderInspector();
+  };
+  await listen("ld-drop", (e) => {
+    const p = e.payload;
+    onDrop(p.kind, p.paths, p.urls, { x: p.x, y: p.y });
+  });
+  const wv = (T.webviewWindow && T.webviewWindow.getCurrentWebviewWindow && T.webviewWindow.getCurrentWebviewWindow()) || (T.webview && T.webview.getCurrentWebview && T.webview.getCurrentWebview());
+  if (!wv || !wv.onDragDropEvent) return;
+  await wv.onDragDropEvent((e) => {
+    const p = e.payload;
+    onDrop(p.type, p.paths, [], p.position);
   });
 }
 
