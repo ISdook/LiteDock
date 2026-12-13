@@ -36,13 +36,13 @@ const collapsed = new Set(store.get("collapsed", ["word", "excel", "powerpoint",
 
 // ------------------------------------------------------------ helpers
 // Animation helpers from motion.js. The stub keeps the editor working if that file ever fails to load.
-const Motion = window.LiteDockMotion || { enter() {}, exit: () => Promise.resolve(true), stagger() {}, swap: (f) => f(), attach() {}, ready() {}, reduced: () => true, tokens: () => ({ exit: 0 }) };
+const Motion = window.LiteDockMotion || { clear() {}, enter() {}, exit: () => Promise.resolve(true), stagger() {}, swap: (f) => f(), attach() {}, ready() {}, reduced: () => true, tokens: () => ({ exit: 0 }) };
 // Small 16×16 interface icons, drawn as inline SVG so they sit dead-centre at every DPI (text glyphs such
 // as ＋ or ● carry font metrics that push them off-centre, and some fonts draw them as a bare dot).
 const UI_ICON = {
   plus: '<path d="M8 3.25v9.5M3.25 8h9.5"/>',
   moon: '<path d="M13.2 9.7A5.6 5.6 0 1 1 6.3 2.8a4.4 4.4 0 0 0 6.9 6.9z"/>',
-  oled: '<path d="M13.2 9.7A5.6 5.6 0 1 1 6.3 2.8a4.4 4.4 0 0 0 6.9 6.9z" fill="currentColor"/>',
+  oled: '<rect x="1.75" y="1.75" width="12.5" height="12.5" rx="3"/><path d="M11.2 9.3A3.7 3.7 0 1 1 6.7 4.8a2.9 2.9 0 0 0 4.5 4.5z"/>',
   sun: '<circle cx="8" cy="8" r="2.7"/><path d="M8 1.6v1.3M8 13.1v1.3M1.6 8h1.3M13.1 8h1.3M3.5 3.5l.9.9M11.6 11.6l.9.9M3.5 12.5l.9-.9M11.6 4.4l.9-.9"/>',
   system: '<rect x="1.9" y="2.75" width="12.2" height="8.5" rx="1.6"/><path d="M5.5 13.9h5M8 11.25v2.65"/>',
   grip: '<circle cx="5.5" cy="3.5" r=".9" fill="currentColor" stroke="none"/><circle cx="10.5" cy="3.5" r=".9" fill="currentColor" stroke="none"/><circle cx="5.5" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="10.5" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="5.5" cy="12.5" r=".9" fill="currentColor" stroke="none"/><circle cx="10.5" cy="12.5" r=".9" fill="currentColor" stroke="none"/>',
@@ -323,7 +323,7 @@ function actionName(a) {
 }
 
 // ------------------------------------------------------------ built-in action editor
-function actionEditor(action, onChange, label, nested) {
+function actionEditor(action, onChange, label, nested, { test = true } = {}) {
   const box = h("div", { class: "box" + (nested ? " step" : "") }, label ? h("b", {}, label) : null);
   // A Multi action can't hold another Multi action.
   const types = nested ? ACTIONS.filter(([v]) => v !== "multi") : ACTIONS;
@@ -460,7 +460,8 @@ function actionEditor(action, onChange, label, nested) {
       break;
     }
   }
-  if (action.type !== "none") {
+  // Keys have one Test button in the inspector header, so their editor leaves this one out.
+  if (test && action.type !== "none") {
     box.append(h("button", { class: "small", onclick: () => call("test_action", { action }) }, "▶ Test"));
   }
   return box;
@@ -829,9 +830,9 @@ function renderScenes() {
         askConfirm({ title: `Delete scene “${sc.name}”?`, body: "Its pages and keys are removed. This can't be undone.", ok: "Delete scene", danger: true }).then(async (yes) => {
           if (!yes || cfg.scenes.indexOf(sc) < 0 || cfg.scenes.length === 1) return;
           await Motion.exit(li);
-          // Checked again: the list can change while the row fades out.
+          // Checked again: the list can change while the row fades out. If it can't go now, show the row again.
           const at = cfg.scenes.indexOf(sc);
-          if (at < 0 || cfg.scenes.length === 1) return;
+          if (at < 0 || cfg.scenes.length === 1) { Motion.clear(li); return; }
           cfg.scenes.splice(at, 1);
           // Deleting another scene keeps you on the page you were on.
           if (sc.id === st.sceneId) { st.sceneId = cfg.scenes[0].id; save(); go(st.sceneId, 0); }
@@ -866,7 +867,7 @@ async function moveScene(from, to) {
   cfg.scenes.splice(to, 0, sc);
   renderScenes();
   save(false);
-  await flushSave();
+  await flushSave().catch(() => {}); // call() already showed the error; the drag still has to tidy up
 }
 
 // Drag a scene up or down with the mouse. Moving less than 4px is still a click (select) or a
@@ -974,7 +975,7 @@ function renderPages() {
         if (!yes || sc.pages.indexOf(pgObj) < 0 || sc.pages.length === 1) return;
         if (tab.isConnected) await Motion.exit(tab, { kind: "pop" });
         const at = sc.pages.indexOf(pgObj);
-        if (at < 0 || sc.pages.length === 1) return;
+        if (at < 0 || sc.pages.length === 1) { Motion.clear(tab); return; }
         sc.pages.splice(at, 1);
         save();
         // Pages after the deleted one move up by one; stay on the page you were looking at.
@@ -1053,10 +1054,10 @@ function renderInspector() {
     const changed = (rerender) => { save(); if (rerender) renderInspector(); else refreshPreview(); };
     const title = h("input", { value: k.title, placeholder: "Title (optional)" });
     title.oninput = () => { k.title = title.value; changed(false); };
-    const tColor = swatch(k.titleColor || "#ffffff", "Title colour", (v) => { k.titleColor = v; changed(false); });
+    const tColor = swatch(hex6(k.titleColor, "#ffffff"), "Title colour", (v) => { k.titleColor = v; changed(false); });
     const tPos = h("select", { "aria-label": "Title position" }, [["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]].map(([v, n]) => h("option", { value: v, selected: k.titlePos === v }, n)));
     tPos.onchange = () => { k.titlePos = tPos.value; changed(false); };
-    const bg = swatch(k.bgColor || "#000000", "Background colour", (v) => { k.bgColor = v; changed(false); });
+    const bg = swatch(hex6(k.bgColor, "#000000"), "Background colour", (v) => { k.bgColor = v; changed(false); });
     const fit = h("select", { "aria-label": "Image fit" }, [["fit", "Fit"], ["fill", "Fill"], ["stretch", "Stretch"]].map(([v, n]) => h("option", { value: v, selected: (k.imageFit || "fit") === v }, n)));
     fit.onchange = () => { k.imageFit = fit.value; changed(false); };
 
@@ -1078,7 +1079,7 @@ function renderInspector() {
 
     const right = k.action.type === "plugin"
       ? pluginPanel(k.action, context)
-      : actionEditor(k.action, (a, rerender) => { k.action = a; save(false); if (rerender) renderInspector(); }, "When pressed");
+      : actionEditor(k.action, (a, rerender) => { k.action = a; save(false); if (rerender) renderInspector(); }, "When pressed", false, { test: false });
     box.append(head, h("div", { class: "insp-body" }, look, h("div", { class: "insp-action" }, right)));
   } else {
     const i = sel.index;
@@ -1124,6 +1125,14 @@ function renderInspector() {
 
 // A colour field that reads as a swatch picker: the colour chip and its hex value, with the native colour
 // picker on top (invisible) so a click anywhere on it opens the picker.
+// Colour inputs only take #rrggbb, so #rgb and #rrggbbaa (from Stream Dock imports) are widened or trimmed
+// to match; anything else falls back to the given default instead of showing one colour and holding another.
+function hex6(v, fallback) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(String(v || "").trim());
+  if (!m) return fallback;
+  const x = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1].slice(0, 6);
+  return "#" + x.toLowerCase();
+}
 function swatch(value, label, onInput) {
   const chip = h("span", { class: "chip-c" });
   const hex = h("span", { class: "hex" });
@@ -1529,39 +1538,48 @@ function setupDialogs(boot) {
     const m = Theme.get().mode;
     const next = QUICK[(QUICK.indexOf(m) + 1) % QUICK.length];
     const b = $("#btn-theme");
-    b.replaceChildren(uiIcon(QUICK_ICON[m] || "system"));
+    // Icon plus the theme's name, so the button never reads as a bare dot (the filled OLED moon did at 16px).
+    b.replaceChildren(uiIcon(QUICK_ICON[m] || "system"), Object.assign(document.createElement("span"), { className: "tq-name", textContent: QUICK_NAME[m] || "Theme" }));
     b.title = `Theme: ${QUICK_NAME[m]} (click for ${QUICK_NAME[next]})`;
     b.setAttribute("aria-label", b.title);
   };
   $("#btn-theme").onclick = () => {
     const m = Theme.get().mode;
-    Motion.swap(() => setTheme(QUICK[(QUICK.indexOf(m) + 1) % QUICK.length], Theme.get().accent));
-    toast(`Theme: ${QUICK_NAME[Theme.get().mode]}`);
+    const next = QUICK[(QUICK.indexOf(m) + 1) % QUICK.length];
+    // With View Transitions the update runs a moment later, so name the theme being switched to, not the current one.
+    Motion.swap(() => setTheme(next, Theme.get().accent));
+    toast(`Theme: ${QUICK_NAME[next]}`);
   };
   Theme.onChange(syncQuick);
   syncQuick();
 
   $("#btn-plugins").onclick = () => openPluginsDialog();
   // Switching views: the old view fades out (transform + opacity only), then the new one fades up into place.
-  // The old view is hidden only after its exit has played, so the transition is never cut off; a newer
-  // switch during the exit takes over cleanly.
+  // The old view is hidden only after its exit has played, and every path ends with the shown view cleared of
+  // scripted animations (Motion.clear), so it always rests fully visible. A newer switch takes over cleanly:
+  // `viewSeq` drops the older one, and clicking back during an exit simply restores the view that was leaving.
   let viewSeq = 0;
   const showView = async (v) => {
     const next = $(v === "keyboard" ? "#kb-view" : "#deck-view");
     const prev = $(v === "keyboard" ? "#deck-view" : "#kb-view");
-    const changed = next.classList.contains("hidden");
     const n = ++viewSeq;
     document.querySelectorAll("#viewseg button").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
     store.set("view", v);
-    if (!changed) { prev.classList.add("hidden"); return; }
+    if (!next.classList.contains("hidden")) {
+      // Already the shown view, or the one still fading out after a quick click away and back.
+      Motion.clear(next);
+      if (!prev.classList.contains("hidden")) { prev.classList.add("hidden"); Motion.clear(prev); }
+      return;
+    }
     if (!prev.classList.contains("hidden")) {
       await Motion.exit(prev, { kind: "fade", speed: "exit" });
       if (n !== viewSeq) return;
     }
     prev.classList.add("hidden");
-    prev._motion?.cancel(); // its exit kept it transparent; it starts clean next time
+    Motion.clear(prev); // drop its held exit frame, so it is fully visible the next time it is shown
     if (v !== "keyboard") window.LiteDockKeyboard?.hide();
     next.classList.remove("hidden");
+    Motion.clear(next);
     if (v === "keyboard") window.LiteDockKeyboard?.show();
     Motion.enter(next, { kind: "view", speed: "view" });
   };

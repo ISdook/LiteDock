@@ -40,10 +40,28 @@
   };
   const opacityOnly = (frames) => frames.map((f) => ({ opacity: f.opacity ?? 1 }));
 
-  // Plays `frames` on el, replacing whatever was playing there. Returns the Animation (or null).
-  function play(el, frames, { duration, easing, delay = 0, fill = "backwards" } = {}) {
-    if (!live(el)) return null;
+  // Drops every scripted animation on el, so it shows exactly as its CSS says (fully visible, no offset).
+  // This matters for exits: they hold their last frame (opacity 0) with fill "forwards" so the element
+  // stays invisible until the caller hides it. A held exit outlives its own `finish` (el._motion is
+  // cleared by then), so without this an element shown again later would fade in and then, the moment
+  // its enter animation ended, drop back to the held exit frame and vanish. CSS animations and
+  // transitions (dialogs, Settings panes) are left alone.
+  function clear(el) {
+    if (!el) return;
     el._motion?.cancel();
+    el._motion = null;
+    if (typeof el.getAnimations !== "function") return;
+    for (const a of el.getAnimations()) {
+      if (typeof CSSAnimation === "function" && a instanceof CSSAnimation) continue;
+      if (typeof CSSTransition === "function" && a instanceof CSSTransition) continue;
+      a.cancel();
+    }
+  }
+
+  // Plays `frames` on el, replacing whatever was playing or held there. Returns the Animation (or null).
+  function play(el, frames, { duration, easing, delay = 0, fill = "backwards" } = {}) {
+    if (!live(el)) { clear(el); return null; }
+    clear(el);
     const a = el.animate(reduced() ? opacityOnly(frames) : frames, { duration, easing, delay, fill });
     el._motion = a;
     const done = () => { if (el._motion === a) el._motion = null; };
@@ -244,5 +262,5 @@
     requestAnimationFrame(() => requestAnimationFrame(() => root.removeAttribute("data-booting")));
   }
 
-  window.LiteDockMotion = { tokens, reduced, enter, exit, stagger, swap, attach, ready, play };
+  window.LiteDockMotion = { tokens, reduced, enter, exit, stagger, swap, attach, ready, play, clear };
 })();
