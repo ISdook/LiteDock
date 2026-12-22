@@ -816,7 +816,8 @@ async function setupFileDrop() {
 function renderScenes() {
   const ul = $("#scene-list");
   ul.replaceChildren();
-  $("#nav-scenes").textContent = cfg.scenes.length;
+  // (the number sits in a .num-trim span so it is centred in the pill: see style.css)
+  $("#nav-scenes").replaceChildren(h("span", { class: "num-trim" }, String(cfg.scenes.length)));
   cfg.scenes.forEach((sc, i) => {
     const li = h("li", { class: sc.id === st.sceneId ? "active" : "", tabindex: "0", title: "Drag to reorder · double-click to rename" });
     li.dataset.id = sc.id;
@@ -993,7 +994,7 @@ function renderPages() {
         go(st.sceneId, Math.max(0, Math.min(cur, scene().pages.length - 1)));
       });
     } }, uiIcon("x"));
-    const tab = h("div", { class: "tab" + (i === st.page ? " active" : ""), onclick: () => go(st.sceneId, i) }, "Page " + (i + 1), x);
+    const tab = h("div", { class: "tab" + (i === st.page ? " active" : ""), onclick: () => go(st.sceneId, i) }, h("span", { class: "num-trim" }, "Page " + (i + 1)), x);
     tabs.append(tab);
   });
 }
@@ -1906,31 +1907,12 @@ function renderAppearance() {
   if (document.activeElement !== hex) { hex.value = t.accent; hex.classList.remove("bad"); }
   $("#accent-reset").disabled = t.accent === Theme.DEFAULT_ACCENT;
 }
-// ---- numbers centred in their pills, whatever the font
-// A font's line box isn't balanced around its digits: depending on the font (Inter, Segoe UI Variable,
-// Segoe UI), digits sit up to about a tenth of the text size high or low in a pill. Measure the UI font
-// once and set --digit-dn (em, + = move down) for the number pills in style.css to use.
-function measureDigitCentre() {
-  try {
-    const c = document.createElement("canvas").getContext("2d");
-    c.font = `600 100px ${getComputedStyle(document.body).fontFamily}`;
-    const m = c.measureText("0123456789");
-    const lineCentreToBaseline = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
-    const inkCentreAboveBaseline = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-    const low = (lineCentreToBaseline - inkCentreAboveBaseline) / 100; // em the digits sit below the centre
-    const dn = Math.max(-0.15, Math.min(0.15, -low));
-    document.documentElement.style.setProperty("--digit-dn", dn.toFixed(4));
-  } catch {}
-}
-measureDigitCentre();
-document.fonts?.ready?.then(measureDigitCentre);
-
 // ---- zoom: the whole editor window bigger or smaller (WebView2's own zoom, saved in config.json)
 const ZOOM_STEPS = [67, 75, 80, 90, 100, 110, 125, 140, 150];
 const zoomNow = () => Math.min(150, Math.max(67, Number(cfg.settings.zoom) || 100));
 function renderZoom() {
   const z = zoomNow();
-  $("#zoom-val").textContent = z + "%";
+  $("#zoom-val").replaceChildren(h("span", { class: "num-trim" }, z + "%"));
   $("#zoom-out").disabled = z <= ZOOM_STEPS[0];
   $("#zoom-in").disabled = z >= ZOOM_STEPS[ZOOM_STEPS.length - 1];
 }

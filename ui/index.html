@@ -171,7 +171,7 @@
             <p class="set-desc">How big everything in this window is.</p>
             <div class="set-card">
               <div class="set-row" id="set-zoom-row" data-k="zoom size scale bigger smaller larger text interface ui magnify"><div><b>Zoom</b><span>Ctrl + and Ctrl −, or hold Ctrl and turn the mouse wheel. Ctrl 0 goes back to 100%.</span></div>
-                <div class="zoom-ctl" role="group" aria-label="Zoom"><button class="small" id="zoom-out" aria-label="Zoom out" title="Zoom out (Ctrl −)">−</button><button class="small zoom-val" id="zoom-val" title="Back to 100% (Ctrl 0)">100%</button><button class="small" id="zoom-in" aria-label="Zoom in" title="Zoom in (Ctrl +)">+</button></div></div>
+                <div class="zoom-ctl" role="group" aria-label="Zoom"><button class="small" id="zoom-out" aria-label="Zoom out" title="Zoom out (Ctrl −)">−</button><button class="small zoom-val" id="zoom-val" title="Back to 100% (Ctrl 0)"><span class="num-trim">100%</span></button><button class="small" id="zoom-in" aria-label="Zoom in" title="Zoom in (Ctrl +)">+</button></div></div>
             </div>
           </div>
           <div class="set-group">
@@ -236,7 +236,7 @@
             <p class="set-desc">How often to look, and what to show after an update.</p>
             <div class="set-card">
               <div class="set-row" id="upd-every-row" data-k="update frequency hourly daily interval how often check"><div><b>How often to check</b><span id="upd-every-hint">Also checked shortly after LiteDock starts.</span></div>
-                <div class="seg set-seg" id="upd-every" role="radiogroup" aria-label="How often to check"><button data-h="1">Hourly</button><button data-h="6">Every 6 h</button><button data-h="24">Daily</button></div></div>
+                <div class="seg set-seg" id="upd-every" role="radiogroup" aria-label="How often to check"><button data-h="1"><span class="num-trim">Hourly</span></button><button data-h="6"><span class="num-trim">Every 6 h</span></button><button data-h="24"><span class="num-trim">Daily</span></button></div></div>
               <label class="set-row" data-k="what's new whats new changes after update release notes popup"><div><b>Show what's new after updates</b><span>A short list of changes the first time you open LiteDock after an update.</span></div><input type="checkbox" class="switch" id="set-whatsnew" /></label>
               <button class="set-row link-row" id="set-changelog" data-k="changelog history versions release notes"><div><b>Changelog</b><span>Everything that changed in each version.</span></div><i>›</i></button>
             </div>

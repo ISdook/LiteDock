@@ -4,7 +4,7 @@
 // font), not on the line box, so a number that looks low or high in a pill is caught.
 //   node tools/ui-shots/centering.mjs <out-dir> [--tol 0.75] [--edge] [--before]
 // --edge: use Microsoft Edge (on Windows: the same engine and fonts as WebView2, Segoe UI included).
-// --before: switch the font-based digit nudge off (--digit-dn: 0), to show how numbers sat before it.
+// --before: switch the cap-height trimming off (:root.ld-before), to show how numbers sat before it.
 // Writes centering-report.json and a picture per screen with each off-centre number outlined; exits 1 when
 // any number is off by more than the tolerance (in CSS px). Same stand-in backend as shots.mjs.
 import { chromium } from "playwright-core";
@@ -42,7 +42,8 @@ async function open({ theme, w, h, zoom = 100, file = "index.html" }) {
     ${mock}`);
   await p.goto(pathToFileURL(path.join(ui, file)).href);
   await p.waitForTimeout(1300);
-  await p.addStyleTag({ content: "*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}" + (before ? ":root{--digit-dn:0!important}" : "") + PIXEL_CSS });
+  await p.addStyleTag({ content: "*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}" + PIXEL_CSS });
+  if (before) await p.evaluate(() => document.documentElement.classList.add("ld-before"));
   return { p, ctx };
 }
 
@@ -103,6 +104,20 @@ for (const c of combos) {
     const bad = found.filter((f) => Math.abs(f.dx) > tol || Math.abs(f.dy) > tol);
     report.results.push({ combo: tag, screen: name, checked: found.length, off: bad.length, noInk: found.filter((f) => f.noInk).length });
     for (const b of bad) report.offCentre.push({ combo: tag, screen: name, ...b });
+    // close-ups of the number pills (before/after pictures), Dark only, at 100% and the smallest zoom
+    if (c.theme === "dark" && c.w === 1360 && (c.zoom === 100 || c.zoom === 67)) {
+      const want = { deck: ["#nav-scenes", "div.tab"], "settings-appearance": ["#zoom-val"], "settings-updates": ["button.on"] }[name] || [];
+      for (const w of want) {
+        const f = found.find((x) => x.el === w || x.box.startsWith(w));
+        if (!f) continue;
+        const r = f.rect, pad = 8;
+        const buf = await p.screenshot({ clip: { x: Math.max(0, r.x - pad), y: Math.max(0, r.y - pad), width: r.w + 2 * pad, height: r.h + 2 * pad } });
+        const nm = `crop-${prefix}z${c.zoom}-${name}-${w.replace(/[^a-z]/gi, "")}`;
+        writeFileSync(path.join(out, nm + ".png"), buf);
+        if (process.env.UI_SHOTS_LOG === "1") { const b64 = buf.toString("base64"); console.log(`@@SHOT ${nm} 1/1 ${b64}`); }
+        report.crops = [...(report.crops || []), { name: nm, dx: f.dx, dy: f.dy, ink: f.why.ink }];
+      }
+    }
     // pictures only at the standard size and zoom, to keep the set small
     if (c.zoom === 100 && c.w === 1360) {
       await p.evaluate((bad) => {
@@ -126,11 +141,12 @@ for (const theme of ["dark", "oled"]) for (const zoom of [100]) {
 }
 
 report.summary = summarise(report.offCentre);
-const fontUsed = await (async () => { const { p, ctx } = await open({ theme: "dark", w: 800, h: 600 }); const f = await p.evaluate(() => ({ family: getComputedStyle(document.body).fontFamily, inter: document.fonts.check("12px Inter"), segoeVar: document.fonts.check('12px "Segoe UI Variable Text"'), segoe: document.fonts.check('12px "Segoe UI"'), digitDn: getComputedStyle(document.documentElement).getPropertyValue("--digit-dn") })); await ctx.close(); return f; })();
+const fontUsed = await (async () => { const { p, ctx } = await open({ theme: "dark", w: 800, h: 600 }); const f = await p.evaluate(() => ({ family: getComputedStyle(document.body).fontFamily, inter: document.fonts.check("12px Inter"), segoeVar: document.fonts.check('12px "Segoe UI Variable Text"'), segoe: document.fonts.check('12px "Segoe UI"'), trim: CSS.supports("text-box: trim-both cap alphabetic") })); await ctx.close(); return f; })();
 report.font = fontUsed;
 writeFileSync(path.join(out, `${prefix}centering-report.json`), JSON.stringify(report, null, 2));
 console.log(`CENTERING SUMMARY ${prefix || "chromium-"}(fonts ${JSON.stringify(fontUsed)})`);
 for (const l of report.summary) console.log("  " + l);
+for (const c of report.crops || []) console.log(`  close-up ${c.name}: dx ${c.dx}px, dy ${c.dy}px ink ${JSON.stringify(c.ink)}`);
 console.log(`pixel check found no drawn ink for ${report.results.reduce((a, r) => a + (r.noInk || 0), 0)} numbers (kept the font estimate for those)`);
 console.log(`checked ${report.results.reduce((a, r) => a + r.checked, 0)} numbers in ${report.results.length} screen states; ${report.summary.length} element(s) off centre`);
 await browser.close();
