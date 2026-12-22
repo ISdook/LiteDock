@@ -126,6 +126,8 @@ jobs:
           node-version: 20
       - run: npm install --no-save playwright@1.49.1
       - run: npx playwright install --with-deps chromium
+      # Inter is the app's first-choice font (Windows falls back to Segoe UI); without it Linux draws a wider font.
+      - run: sudo apt-get install -y fonts-inter
       - run: node tools/ui-shots/shots.mjs ui-shots
         env:
           UI_SHOTS_LOG: "1"
