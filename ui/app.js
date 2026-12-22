@@ -1569,8 +1569,11 @@ function setupDialogs(boot) {
     $("#set-datadir").textContent = boot.dataDir;
     $("#about").textContent = `Version ${version} · ${boot.portable ? "portable copy" : "installed"} · data in ${boot.dataDir}`;
     pane(name);
-    if (!settingsShown()) {
-      showView("settings");
+    const wasShown = settingsShown();
+    // Always switch: Settings can still be on screen while it fades out after Esc, and a switch away that
+    // is still running would otherwise hide it right after this reopened it.
+    showView("settings");
+    if (!wasShown) {
       // A hidden page keeps its old scroll, and pane() can't reset it while hidden: start at the top.
       $("#set-main").scrollTop = 0;
       tabs.find((t) => t.dataset.pane === name)?.scrollIntoView({ block: "nearest", inline: "nearest" });
