@@ -1744,7 +1744,7 @@ const ACCENT_PRESETS = [
 ];
 const MODE_HINTS = {
   dark: "Deep navy glass with a soft warm glow behind the cards.",
-  oled: "True black, with thin outlines between parts. In Liquid Glass the panels are smoked glass over a faint glow in your accent colour. Easiest on OLED screens.",
+  oled: "True black, with thin outlines between parts. In Liquid Glass the panels stay black with lit glass edges and a faint glow in your accent colour around them. Easiest on OLED screens.",
 };
 const Theme = window.LiteDockTheme;
 const GLASS_HINTS = {

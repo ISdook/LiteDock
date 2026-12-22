@@ -171,6 +171,11 @@
     const r = Math.min(parseFloat(cs.borderTopLeftRadius) || 0, w / 2, h / 2);
     const bezel = Math.round(Math.min(num(el, "--glass-bezel", 14), w / 2, h / 2));
     const scale = Math.round(num(el, "--glass-refract-scale", 24));
+    // No lens where the theme turns it off (OLED: black panels over black, nothing to bend).
+    if (scale <= 0) {
+      if (cur) { release(cur); tracked.set(el, null); el.style.removeProperty("--lg-filter"); }
+      return;
+    }
     const next = acquire(w, h, Math.round(r), bezel, scale);
     if (cur) release(cur);
     tracked.set(el, next);
