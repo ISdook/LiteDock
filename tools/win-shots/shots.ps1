@@ -83,27 +83,3 @@ foreach ($combo in @("dark liquid", "dark frosted", "dark solid", "oled liquid",
   Start-Sleep -Seconds 1
 }
 
-# Number centring inside the real app (WebView2 with Windows' own fonts), in Dark and OLED, through the
-# WebView2 debugging port; only for this check, never in the shipped app.
-if ($env:CENTERING -eq "1") {
-  foreach ($theme in @("dark", "oled")) {
-    $dir = Join-Path $env:RUNNER_TEMP "ld-ctr-$theme"
-    Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
-    Expand-Archive $Zip -DestinationPath $dir
-    $app = Join-Path $dir "LiteDock"
-    New-Item -ItemType Directory -Force "$app/data" | Out-Null
-    "{`"version`":1,`"settings`":{`"theme`":`"$theme`",`"glass`":`"liquid`",`"openEditorOnStart`":true,`"showWhatsNew`":false,`"updateMode`":`"off`"}}" | Out-File -Encoding ascii "$app/data/config.json"
-    # WebView2 reuses a browser process that is still running for the same data folder, and then ignores
-    # new arguments: make sure none is left from the pictures above.
-    Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
-    $p = Start-Process -FilePath "$app/LiteDock.exe" -PassThru
-    Start-Sleep -Seconds 10
-    node tools/win-shots/centering-win.mjs win-shots $theme
-    Stop-Process $p -Force -ErrorAction SilentlyContinue
-    Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
-    Start-Sleep -Seconds 2
-  }
-}
