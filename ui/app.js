@@ -1446,6 +1446,8 @@ function setupDialogs(boot) {
     current = name;
     if (search.value) clearSearch();
     tabs.forEach((x) => { const on = x.dataset.pane === name; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; });
+    // Narrow windows show the pages as one scrolling row: keep the chosen one in view.
+    if (sd.open) tabs.find((t) => t.dataset.pane === name)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     sd.querySelectorAll(".set-pane").forEach((x) => x.classList.toggle("on", x.dataset.pane === name));
     $("#set-main").scrollTop = 0;
     if (name === "updates") invoke("update_status").then(setUpdStatus).catch(() => {});
@@ -1546,7 +1548,12 @@ function setupDialogs(boot) {
     $("#about").textContent = `Version ${version} · ${boot.portable ? "portable copy" : "installed"} · data in ${boot.dataDir}`;
     pane(name);
     onSaved = showSaved;
-    if (!sd.open || sd._closing) sd.showModal();
+    if (!sd.open || sd._closing) {
+      sd.showModal();
+      // A closed dialog keeps its old scroll, and pane() can't reset it while hidden: start at the top.
+      $("#set-main").scrollTop = 0;
+      tabs.find((t) => t.dataset.pane === name)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   };
   $("#btn-settings").onclick = () => window.openSettings();
   // "How often to check" only matters while LiteDock checks by itself.
