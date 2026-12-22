@@ -95,10 +95,15 @@
       <div class="set-brand"><span class="logo"></span><div><b>Settings</b><span class="muted" id="set-ver"></span></div></div>
       <div class="set-search"><input id="set-search" type="search" placeholder="Search settings" aria-label="Search settings" spellcheck="false" autocomplete="off" /></div>
       <div class="set-tabs" role="tablist" aria-orientation="vertical">
-        <button data-pane="general" role="tab" class="on"><i>⚙</i><span>General</span></button>
-        <button data-pane="appearance" role="tab"><i>◐</i><span>Appearance</span></button>
-        <button data-pane="lcd" role="tab"><i>▦</i><span>Keys &amp; device</span></button>
-        <button data-pane="updates" role="tab"><i>⟳</i><span>Updates</span><span class="set-dot hidden" id="set-upd-dot"></span></button>
+        <div class="set-group-head" role="presentation">General</div>
+        <button data-pane="general" role="tab" class="on"><i>⚙</i><span>Startup &amp; games</span></button>
+        <button data-pane="appearance" role="tab"><i>◐</i><span>Appearance &amp; style</span></button>
+        <button data-pane="updates" role="tab"><i>⟳</i><span>Updates &amp; changelog</span><span class="set-dot hidden" id="set-upd-dot"></span></button>
+        <div class="set-group-head" role="presentation">K1 Pro</div>
+        <button data-pane="device" role="tab"><i>⌨</i><span>Keyboard</span></button>
+        <button data-pane="lcd" role="tab"><i>▦</i><span>LCD keys</span></button>
+        <button data-pane="plugins" role="tab"><i>⧉</i><span>Plugins &amp; Stream Dock</span></button>
+        <div class="set-group-head" role="presentation">Data &amp; help</div>
         <button data-pane="backup" role="tab"><i>⇩</i><span>Backup &amp; data</span></button>
         <button data-pane="logs" role="tab"><i>⚠</i><span>Troubleshooting</span><span class="set-dot bad hidden" id="set-log-dot"></span></button>
         <button data-pane="about" role="tab"><i>ⓘ</i><span>About</span></button>
@@ -112,10 +117,11 @@
         <div class="empty-state hidden" id="set-noresults"><b>No settings match</b><span>Try another word, like “theme”, “brightness” or “backup”.</span></div>
 
         <section class="set-pane on" data-pane="general" role="tabpanel">
-          <h2>General</h2>
+          <h2>Startup &amp; games</h2>
           <p class="set-lead">How LiteDock starts and runs on this PC.</p>
           <div class="set-group">
             <h3>Startup</h3>
+            <p class="set-desc">What happens when you sign in to Windows.</p>
             <div class="set-card">
               <label class="set-row" data-k="autostart boot login windows startup tray launch"><div><b>Start with Windows</b><span>LiteDock starts quietly in the tray, so your keys work right after you sign in.</span></div><input type="checkbox" class="switch" id="set-autostart" /></label>
               <label class="set-row" data-k="minimized minimised tray hidden window open editor startup"><div><b>Start minimized</b><span>When you start LiteDock yourself, it goes to the tray without opening this window. Click the tray icon to open it.</span></div><input type="checkbox" class="switch" id="set-startmin" /></label>
@@ -123,17 +129,27 @@
           </div>
           <div class="set-group">
             <h3>Games</h3>
+            <p class="set-desc">For games and apps that run as administrator.</p>
             <div class="set-card">
               <div class="set-row" data-k="administrator admin elevated games anti-cheat uac blocked keys permission"><div><b>Run as administrator</b><span id="set-admin-state"></span></div><button class="small" id="set-admin-btn">Restart as administrator</button></div>
             </div>
           </div>
+          <div class="set-group set-good">
+            <h3>Good to know</h3>
+            <ul class="set-tips">
+              <li>Closing the window keeps LiteDock running in the tray, so your keys keep working.</li>
+              <li>Windows only lets keys reach a game that runs as administrator when LiteDock does too.</li>
+              <li>The tray icon's menu switches scenes and pages without opening this window.</li>
+            </ul>
+          </div>
         </section>
 
         <section class="set-pane" data-pane="appearance" role="tabpanel">
-          <h2>Appearance</h2>
+          <h2>Appearance &amp; style</h2>
           <p class="set-lead">Changes apply right away and are saved for next time.</p>
           <div class="set-group" data-k="theme mode dark oled black true black colour color scheme">
             <h3>Theme</h3>
+            <p class="set-desc">Dark, or OLED with a true black background.</p>
             <div class="theme-modes" id="theme-modes" role="radiogroup" aria-label="Theme">
               <button class="theme-mode" data-mode="dark" role="radio"><div class="tm-prev tm-dark"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>Dark</span></button>
               <button class="theme-mode" data-mode="oled" role="radio"><div class="tm-prev tm-oled"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>OLED</span></button>
@@ -142,6 +158,7 @@
           </div>
           <div class="set-group" data-k="accent colour color highlight tint custom hex picker">
             <h3>Accent colour</h3>
+            <p class="set-desc">Used for selected items, buttons and the glow behind the glass.</p>
             <div class="accent-box">
               <div class="accent-row" id="accent-presets"></div>
               <div class="accent-custom">
@@ -153,6 +170,7 @@
           </div>
           <div class="set-group">
             <h3>Effects</h3>
+            <p class="set-desc">The glass material and how much the window moves.</p>
             <div class="set-card">
               <div class="set-row" id="set-glass-row" data-k="glass liquid glass material frosted solid blur transparency translucent refraction effects readability performance"><div><b>Material</b><span id="set-glass-hint"></span></div><div class="seg set-seg" id="set-glass" role="radiogroup" aria-label="Material"><button data-glass="liquid" role="radio">Liquid Glass</button><button data-glass="frosted" role="radio">Frosted</button><button data-glass="solid" role="radio">Solid</button></div></div>
               <div class="set-row col" id="set-strength-row" data-k="glass strength glow glowing intensity blur bend bending refraction rim shine liquid slider"><div class="set-line"><b>Glass strength</b><span class="set-val" id="set-strength-val">50%</span></div><input id="set-strength" class="glow-range" type="range" min="0" max="100" step="1" aria-label="Glass strength" /><span class="hint" id="set-strength-hint">How much Liquid Glass blurs, bends the light at its edges and glows. 50% is the standard look.</span></div>
@@ -161,6 +179,7 @@
           </div>
           <div class="set-group" data-k="preview sample">
             <h3>Preview</h3>
+            <p class="set-desc">How buttons and controls look with your choices.</p>
             <div class="theme-preview">
               <button class="primary small">Primary button</button>
               <button class="small">Button</button>
@@ -171,28 +190,19 @@
               <input type="range" class="demo-range" min="0" max="100" value="60" aria-label="Sample slider" />
             </div>
           </div>
-        </section>
-
-        <section class="set-pane" data-pane="lcd" role="tabpanel">
-          <h2>Keys &amp; device</h2>
-          <p class="set-lead">The K1 Pro's LCD keys and keyboard.</p>
-          <div class="set-group">
-            <h3>LCD keys</h3>
-            <div class="set-card">
-              <div class="set-row col" data-k="brightness screen lcd dim bright light"><div class="set-line"><b>Brightness</b><span class="set-val" id="set-brightness-val"></span></div><input id="set-brightness" type="range" min="0" max="100" aria-label="LCD key brightness" /><span class="hint">Knob 2 can also change this while you use the keyboard (default setup).</span></div>
-              <label class="set-row" data-k="animated gif animation cpu usb motion"><div><b>Play animated GIFs</b><span>Off saves a little CPU and USB traffic; keys show the first frame.</span></div><input type="checkbox" class="switch" id="set-animations" /></label>
-            </div>
-          </div>
-          <div class="set-group">
-            <h3>Keyboard</h3>
-            <div class="set-card">
-              <button class="set-row link-row" id="set-go-kbd" data-k="keyboard lighting rgb backlight mapping remap key test layers"><div><b>Lighting, key mapping and key test</b><span>Opens the Keyboard section of the editor.</span></div><i>›</i></button>
-            </div>
+          <div class="set-group set-good">
+            <h3>Good to know</h3>
+            <ul class="set-tips">
+              <li>OLED keeps the background true black and the glow close to the panels, which is kinder to OLED screens.</li>
+              <li>Glass strength only applies to Liquid Glass. Frosted and Solid are lighter on older PCs.</li>
+              <li>When Windows' transparency effects are off, LiteDock uses Solid by itself.</li>
+            </ul>
           </div>
         </section>
 
         <section class="set-pane" data-pane="updates" role="tabpanel">
-          <h2>Updates</h2>
+          <h2>Updates &amp; changelog</h2>
+          <p class="set-lead">How LiteDock keeps itself up to date.</p>
           <div class="set-group" data-k="update version check download install status">
             <div class="upd-card" id="upd-card">
               <div class="upd-icon" id="upd-icon"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3 2.9 6.6-6.6"/></svg></div>
@@ -207,6 +217,7 @@
           </div>
           <div class="set-group" data-k="automatic auto install download notify never update mode">
             <h3>Install updates</h3>
+            <p class="set-desc">What LiteDock does when a new version comes out.</p>
             <div class="upd-modes" id="upd-modes" role="radiogroup" aria-label="Install updates">
               <label><input type="radio" name="updmode" value="auto" /><div><b>Automatically <em>recommended</em></b><span>Downloads in the background and installs when you're not using LiteDock. Your keys keep working.</span></div></label>
               <label><input type="radio" name="updmode" value="download" /><div><b>Download, then ask me</b><span>Gets the update ready; you choose when to restart.</span></div></label>
@@ -215,12 +226,113 @@
             </div>
           </div>
           <div class="set-group">
+            <h3>Checks and notes</h3>
+            <p class="set-desc">How often to look, and what to show after an update.</p>
             <div class="set-card">
               <div class="set-row" id="upd-every-row" data-k="update frequency hourly daily interval how often check"><div><b>How often to check</b><span id="upd-every-hint">Also checked shortly after LiteDock starts.</span></div>
                 <div class="seg set-seg" id="upd-every" role="radiogroup" aria-label="How often to check"><button data-h="1">Hourly</button><button data-h="6">Every 6 h</button><button data-h="24">Daily</button></div></div>
               <label class="set-row" data-k="what's new whats new changes after update release notes popup"><div><b>Show what's new after updates</b><span>A short list of changes the first time you open LiteDock after an update.</span></div><input type="checkbox" class="switch" id="set-whatsnew" /></label>
               <button class="set-row link-row" id="set-changelog" data-k="changelog history versions release notes"><div><b>Changelog</b><span>Everything that changed in each version.</span></div><i>›</i></button>
             </div>
+          </div>
+          <div class="set-group set-good">
+            <h3>Good to know</h3>
+            <ul class="set-tips">
+              <li>Updates come from LiteDock's GitHub releases and are checked against their checksum before they install.</li>
+              <li>Your scenes, keys and settings stay as they are after an update.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="set-pane" data-pane="device" role="tabpanel">
+          <h2>Keyboard</h2>
+          <p class="set-lead">The K1 Pro keyboard and its connection.</p>
+          <div class="set-group" data-k="keyboard device connection connected usb k1 pro status found">
+            <h3>Connection</h3>
+            <p class="set-desc">LiteDock finds the keyboard by itself when it's plugged in.</p>
+            <div class="set-acct" id="set-dev-acct">
+              <span class="set-acct-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="4" width="12.5" height="8" rx="1.6"/><path d="M4.2 6.6h.01M6.4 6.6h.01M8.6 6.6h.01M10.8 6.6h.01M5.2 9.4h5.6"/></svg></span>
+              <div class="set-acct-info"><b id="set-dev-name">K1 Pro</b><span id="set-dev-detail"></span></div>
+              <span class="pill status off" id="set-dev-pill">Not found</span>
+              <div class="set-acct-foot">
+                <button class="small" id="set-go-kbd">Lighting &amp; mapping</button>
+                <button class="small ghost" id="set-dev-log">Connection log</button>
+              </div>
+            </div>
+          </div>
+          <div class="set-group">
+            <h3>Keyboard tools</h3>
+            <p class="set-desc">Lighting, key mapping and a key test live in the Keyboard view.</p>
+            <div class="set-card">
+              <button class="set-row link-row" id="set-go-kbd2" data-k="keyboard lighting rgb backlight mapping remap key test layers"><div><b>Lighting, key mapping and key test</b><span>Opens the Keyboard view of the editor.</span></div><i>›</i></button>
+            </div>
+          </div>
+          <div class="set-group set-good">
+            <h3>Good to know</h3>
+            <ul class="set-tips">
+              <li>Close the Mirabox Stream Dock app first. Only one app can talk to the keyboard at a time.</li>
+              <li>If the keyboard isn't found, try another USB port or cable, then look at the connection log.</li>
+              <li>Some games need LiteDock to run as administrator before keys reach them (Startup &amp; games).</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="set-pane" data-pane="lcd" role="tabpanel">
+          <h2>LCD keys</h2>
+          <p class="set-lead">The K1 Pro's screen keys.</p>
+          <div class="set-group">
+            <h3>Screen</h3>
+            <p class="set-desc">How bright the keys are and whether animations play.</p>
+            <div class="set-card">
+              <div class="set-row col" data-k="brightness screen lcd dim bright light"><div class="set-line"><b>Brightness</b><span class="set-val" id="set-brightness-val"></span></div><input id="set-brightness" type="range" min="0" max="100" aria-label="LCD key brightness" /><span class="hint">Knob 2 can also change this while you use the keyboard (default setup).</span></div>
+              <label class="set-row" data-k="animated gif animation cpu usb motion"><div><b>Play animated GIFs</b><span>Off saves a little CPU and USB traffic; keys show the first frame.</span></div><input type="checkbox" class="switch" id="set-animations" /></label>
+            </div>
+          </div>
+          <div class="set-group set-good">
+            <h3>Good to know</h3>
+            <ul class="set-tips">
+              <li>Key images and their order are set in the editor; this page only changes how the screen behaves.</li>
+              <li>Lower brightness is easier on the LCD keys over long sessions.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="set-pane" data-pane="plugins" role="tabpanel">
+          <h2>Plugins &amp; Stream Dock</h2>
+          <p class="set-lead">Stream Dock plugins and moving over from the Mirabox app.</p>
+          <div class="set-group" data-k="plugins node node.js runtime installed stream deck store">
+            <h3>Plugins</h3>
+            <p class="set-desc">Plugins start only when one of their actions is on your keyboard.</p>
+            <div class="set-acct" id="set-pl-acct">
+              <span class="set-acct-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.75h4v2.6a1.3 1.3 0 1 0 2.6 0h1.65v3.9h-2.6a1.3 1.3 0 1 0 0 2.6h2.6v3.4H1.75V1.75H6z"/></svg></span>
+              <div class="set-acct-info"><b>Plugins</b><span id="set-pl-detail"></span></div>
+              <span class="pill status" id="set-pl-pill">…</span>
+              <div class="set-acct-foot">
+                <button class="small" id="set-pl-open">Manage plugins</button>
+                <button class="small ghost" id="set-pl-folder">Open folder</button>
+              </div>
+            </div>
+          </div>
+          <div class="set-group" data-k="stream dock mirabox import scenes profiles copy plugins found">
+            <h3>Stream Dock app</h3>
+            <p class="set-desc">Bring your scenes and plugins over from the Mirabox Stream Dock app.</p>
+            <div class="set-acct" id="set-sd-acct">
+              <span class="set-acct-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v7.5M4.9 6.6L8 9.6l3.1-3"/><path d="M2.25 10.5v1.75c0 .97.78 1.75 1.75 1.75h8c.97 0 1.75-.78 1.75-1.75V10.5"/></svg></span>
+              <div class="set-acct-info"><b>Stream Dock</b><span id="set-sd-detail"></span></div>
+              <span class="pill status" id="set-sd-pill">…</span>
+              <div class="set-acct-foot">
+                <button class="small" id="set-sd-import">Import scenes</button>
+                <button class="small ghost" id="set-sd-copy">Copy its plugins</button>
+              </div>
+            </div>
+          </div>
+          <div class="set-group set-good">
+            <h3>Good to know</h3>
+            <ul class="set-tips">
+              <li>Some plugins need Node.js. LiteDock offers to download it the first time one does.</li>
+              <li>Importing can add to your scenes or replace them; you choose in the Import window.</li>
+              <li>Paid Stream Dock plugins are bought in the store window first.</li>
+            </ul>
           </div>
         </section>
 
@@ -229,6 +341,7 @@
           <p class="set-lead">A backup holds all your scenes, pages, keys, knobs and images in one file.</p>
           <div class="set-group">
             <h3>Backup</h3>
+            <p class="set-desc">Keep a copy, or move your setup to another PC.</p>
             <div class="set-card">
               <div class="set-row" data-k="backup export save file copy"><div><b>Save a backup</b><span>Exports everything to a file you can keep or move to another PC.</span></div><button class="small primary" id="btn-export">Save backup…</button></div>
               <div class="set-row" data-k="data folder files location config path open explorer"><div><b>Data folder</b><span class="ellipsis" id="set-datadir"></span></div><button class="small" id="btn-datadir">Open folder</button></div>
@@ -236,9 +349,17 @@
           </div>
           <div class="set-group danger-zone">
             <h3>Danger zone</h3>
+            <p class="set-desc">These can't be undone.</p>
             <div class="set-card">
               <div class="set-row" data-k="restore backup import replace load file"><div><b>Restore a backup</b><span>Replaces all your current scenes, pages and keys with the ones in the file.</span></div><button class="small danger" id="btn-restore">Restore backup…</button></div>
             </div>
+          </div>
+          <div class="set-group set-good">
+            <h3>Good to know</h3>
+            <ul class="set-tips">
+              <li>The portable copy keeps its data next to LiteDock.exe; the installed one keeps it in your user folder.</li>
+              <li>Save a backup before you restore one, so you can go back.</li>
+            </ul>
           </div>
         </section>
 
@@ -246,6 +367,8 @@
           <h2>Troubleshooting</h2>
           <p class="set-lead">Logs that help find and fix problems.</p>
           <div class="set-group" data-k="error log crash problems bug diagnostics keyboard connection plugins">
+            <h3>Logs</h3>
+            <p class="set-desc">Errors, keyboard connection and plugin messages.</p>
             <div class="upd-card" id="log-card">
               <div class="upd-icon" id="log-icon"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3 2.9 6.6-6.6"/></svg></div>
               <div class="upd-text"><b id="log-title">No problems logged</b><span id="log-sub"></span></div>
@@ -261,12 +384,15 @@
             <pre class="log-view" id="log-view" tabindex="0"></pre>
           </div>
           <div class="set-group">
+            <h3>Get help</h3>
+            <p class="set-desc">Tell the developer what went wrong.</p>
             <div class="set-card">
               <button class="set-row link-row" id="log-report" data-k="report problem issue github bug help"><div><b>Report a problem</b><span>Opens a new issue on GitHub. Click Copy first and paste the log into it.</span></div><i>›</i></button>
             </div>
           </div>
           <div class="set-group danger-zone">
             <h3>Danger zone</h3>
+            <p class="set-desc">These can't be undone.</p>
             <div class="set-card">
               <div class="set-row" data-k="clear delete error log reset"><div><b>Clear the error log</b><span>Deletes the saved errors and crashes. The keyboard and plugin logs stay.</span></div><button id="log-clear" class="small danger">Clear log…</button></div>
             </div>
@@ -279,6 +405,8 @@
             <p>A light, fast replacement for Stream Dock, made for the K1 Pro keyboard. Free and open source (MIT).</p>
           </div>
           <div class="set-group">
+            <h3>Links</h3>
+            <p class="set-desc">The project's page and the latest changes.</p>
             <div class="set-card">
               <button id="btn-github" class="set-row link-row" data-k="github source code issues releases website"><div><b>GitHub page</b><span>Source, issues and releases.</span></div><i>›</i></button>
               <button id="btn-whatsnew" class="set-row link-row" data-k="what's new whats new changelog"><div><b>What's new</b><span>The latest changes.</span></div><i>›</i></button>
