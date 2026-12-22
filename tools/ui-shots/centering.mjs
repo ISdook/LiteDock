@@ -11,7 +11,7 @@ import { chromium } from "playwright-core";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
-import { MEASURE, summarise } from "./centering-lib.mjs";
+import { MEASURE, UNWRAP, PIXEL_CSS, PIXELS, summarise } from "./centering-lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ui = path.resolve(here, "../../ui");
@@ -42,7 +42,7 @@ async function open({ theme, w, h, zoom = 100, file = "index.html" }) {
     ${mock}`);
   await p.goto(pathToFileURL(path.join(ui, file)).href);
   await p.waitForTimeout(1300);
-  await p.addStyleTag({ content: "*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}" + (before ? ":root{--digit-dn:0!important}" : "") });
+  await p.addStyleTag({ content: "*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}" + (before ? ":root{--digit-dn:0!important}" : "") + PIXEL_CSS });
   return { p, ctx };
 }
 
@@ -63,6 +63,30 @@ const SCREENS = [
   ...["appearance", "lcd", "updates", "about", "device", "plugins"].map((n) => [`settings-${n}`, async (p) => { await p.evaluate((n) => window.openSettings(n), n); }]),
 ];
 
+// Measures one screen state: the font-metric estimate (dx/dy) and the drawn pixels (pdx/pdy). The pixels decide:
+// a number counts as off when its drawn ink is off by more than the tolerance.
+async function measure(p) {
+  const found = await p.evaluate(MEASURE, true);
+  const shot = async (cls) => {
+    await p.evaluate((cls) => { document.documentElement.classList.remove("ld-hd", "ld-ht"); document.documentElement.classList.add("ld-px", ...cls); }, cls);
+    await p.waitForTimeout(60);
+    return (await p.screenshot({ animations: "disabled", caret: "hide" })).toString("base64");
+  };
+  const a = await shot([]), d = await shot(["ld-hd"]), t = await shot(["ld-ht"]);
+  await p.evaluate(() => document.documentElement.classList.remove("ld-px", "ld-hd", "ld-ht"));
+  const px = await p.evaluate(PIXELS, [a, d, t, found.map((f) => ({ idx: f.idx, area: f.area }))]);
+  await p.evaluate(UNWRAP);
+  for (const f of found) {
+    const r = px.find((x) => x.idx === f.idx) || {};
+    f.est = { dx: f.dx, dy: f.dy };
+    f.why = { ...f.why, ink: r.ink };
+    f.noInk = r.pdy === undefined;
+    if (r.pdx !== undefined) f.dx = r.pdx;
+    if (r.pdy !== undefined) f.dy = r.pdy;
+  }
+  return found;
+}
+
 const report = { tolerance: tol, results: [], offCentre: [] };
 const combos = [];
 for (const theme of ["dark", "oled"]) {
@@ -75,9 +99,9 @@ for (const c of combos) {
   for (const [name, go] of SCREENS) {
     await go(p);
     await p.waitForTimeout(450);
-    const found = await p.evaluate(MEASURE);
+    const found = await measure(p);
     const bad = found.filter((f) => Math.abs(f.dx) > tol || Math.abs(f.dy) > tol);
-    report.results.push({ combo: tag, screen: name, checked: found.length, off: bad.length });
+    report.results.push({ combo: tag, screen: name, checked: found.length, off: bad.length, noInk: found.filter((f) => f.noInk).length });
     for (const b of bad) report.offCentre.push({ combo: tag, screen: name, ...b });
     // pictures only at the standard size and zoom, to keep the set small
     if (c.zoom === 100 && c.w === 1360) {
@@ -93,7 +117,7 @@ for (const c of combos) {
 // the tray menu
 for (const theme of ["dark", "oled"]) for (const zoom of [100]) {
   const { p, ctx } = await open({ theme, w: 300, h: 380, zoom, file: "tray.html" });
-  const found = await p.evaluate(MEASURE);
+  const found = await measure(p);
   const bad = found.filter((f) => Math.abs(f.dx) > tol || Math.abs(f.dy) > tol);
   report.results.push({ combo: `${theme}-tray`, screen: "tray", checked: found.length, off: bad.length });
   for (const b of bad) report.offCentre.push({ combo: `${theme}-tray`, screen: "tray", ...b });
@@ -107,6 +131,7 @@ report.font = fontUsed;
 writeFileSync(path.join(out, `${prefix}centering-report.json`), JSON.stringify(report, null, 2));
 console.log(`CENTERING SUMMARY ${prefix || "chromium-"}(fonts ${JSON.stringify(fontUsed)})`);
 for (const l of report.summary) console.log("  " + l);
+console.log(`pixel check found no drawn ink for ${report.results.reduce((a, r) => a + (r.noInk || 0), 0)} numbers (kept the font estimate for those)`);
 console.log(`checked ${report.results.reduce((a, r) => a + r.checked, 0)} numbers in ${report.results.length} screen states; ${report.summary.length} element(s) off centre`);
 await browser.close();
 if (report.summary.length) process.exit(1);

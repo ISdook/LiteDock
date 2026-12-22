@@ -1,7 +1,7 @@
 // Shared by tools/ui-shots/centering.mjs (Chromium, stand-in backend) and tools/win-shots/centering-win.mjs
 // (the real app in WebView2 on Windows, with Windows' own fonts).
 // Runs in the page: finds short numeric texts, their box, and how far the digits' ink is from its centre.
-export const MEASURE = () => {
+export const MEASURE = (wrap = false) => {
   const cv = document.createElement("canvas").getContext("2d");
   const out = [];
   const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none" && Number(cs.opacity) > 0.05 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth; };
@@ -70,7 +70,23 @@ export const MEASURE = () => {
     const dx = (inkLeft + inkRight) / 2 - (left + right) / 2;
     const dy = (inkTop + inkBottom) / 2 - (bt + bb) / 2;
     const id = (e) => e.id ? `#${e.id}` : `${e.tagName.toLowerCase()}${e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}`;
+    // for the pixel check: mark the number and wrap its digits, so pictures with only the digits (or only the
+    // text) hidden show exactly where they are drawn
+    const idx = out.length;
+    if (wrap) {
+      el.setAttribute("data-ldn", idx);
+      for (const tn of [...el.childNodes].filter((c) => c.nodeType === 3 && /\d/.test(c.textContent))) {
+        const frag = document.createDocumentFragment();
+        for (const part of tn.textContent.split(/(\d+)/)) {
+          if (!part) continue;
+          if (/^\d+$/.test(part)) { const sp = document.createElement("span"); sp.setAttribute("data-ldd", ""); sp.textContent = part; frag.append(sp); }
+          else frag.append(document.createTextNode(part));
+        }
+        tn.replaceWith(frag);
+      }
+    }
     out.push({
+      idx, area: { left, right, top: bt, bottom: bb },
       text: full, el: id(el), box: id(box) + (box.parentElement ? ` in ${id(box.parentElement)}` : ""),
       dx: Math.round(dx * 100) / 100, dy: Math.round(dy * 100) / 100,
       tabular: cs.fontVariantNumeric.includes("tabular-nums"),
@@ -91,5 +107,58 @@ export function summarise(offCentre) {
     if (!prev || worst > prev.worst) byEl.set(k, { ...o, worst, combos: (prev?.combos || 0) + 1 });
     else prev.combos++;
   }
-  return [...byEl.entries()].map(([k, v]) => `${k}: dx ${v.dx}px, dy ${v.dy}px (worst at ${v.combo}; off in ${v.combos} checks) ${JSON.stringify(v.why || {})}`).sort();
+  return [...byEl.entries()].map(([k, v]) => `${k}: dx ${v.dx}px, dy ${v.dy}px (worst at ${v.combo}; off in ${v.combos} checks) ${JSON.stringify({ est: v.est, ...(v.why || {}) })}`).sort();
 }
+
+// Puts numbers back the way the app drew them after MEASURE(true).
+export const UNWRAP = () => {
+  for (const sp of document.querySelectorAll("span[data-ldd]")) { const p = sp.parentNode; sp.replaceWith(document.createTextNode(sp.textContent)); p.normalize(); }
+  for (const e of document.querySelectorAll("[data-ldn]")) e.removeAttribute("data-ldn");
+};
+
+// Styles for the three pictures: as drawn, digits hidden, whole number text hidden (text shadow off in all
+// three so only the glyphs differ; text-fill-color leaves icons drawn with currentColor alone).
+export const PIXEL_CSS = `
+:root.ld-px *, :root.ld-px *::before, :root.ld-px *::after { text-shadow: none !important; caret-color: transparent !important; }
+:root.ld-hd span[data-ldd] { -webkit-text-fill-color: transparent !important; }
+:root.ld-ht [data-ldn], :root.ld-ht [data-ldn] * { -webkit-text-fill-color: transparent !important; }`;
+
+// Runs in the page: compares the three pictures inside each number's box and finds the drawn digits' top and
+// bottom and the drawn text's left and right, in device pixels with edge pixels counted by how much ink they
+// hold. Returns dx/dy in CSS px (ink centre minus the centre of the space the number should sit in).
+export const PIXELS = async ([a64, d64, t64, entries]) => {
+  const load = async (b64) => {
+    const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bin], { type: "image/png" }));
+    const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext("2d");
+    g.drawImage(bmp, 0, 0);
+    return g.getImageData(0, 0, bmp.width, bmp.height);
+  };
+  const [A, D, T] = [await load(a64), await load(d64), await load(t64)];
+  const W = A.width, H = A.height, s = W / innerWidth;
+  const edges = (prof) => {
+    const peak = Math.max(...prof);
+    if (peak < 40) return null;
+    const v = prof.map((x) => Math.min(1, x / (peak * 0.6)));
+    let f = v.findIndex((x) => x > 0.08), l = v.length - 1 - [...v].reverse().findIndex((x) => x > 0.08);
+    return { lo: f + 1 - v[f], hi: l + v[l], peak };
+  };
+  return entries.map((e) => {
+    const x0 = Math.max(0, Math.floor(e.area.left * s)), x1 = Math.min(W, Math.ceil(e.area.right * s));
+    const y0 = Math.max(0, Math.floor(e.area.top * s)), y1 = Math.min(H, Math.ceil(e.area.bottom * s));
+    const rows = new Array(y1 - y0).fill(0), cols = new Array(x1 - x0).fill(0);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = (y * W + x) * 4;
+      const dd = Math.max(Math.abs(A.data[i] - D.data[i]), Math.abs(A.data[i + 1] - D.data[i + 1]), Math.abs(A.data[i + 2] - D.data[i + 2]));
+      const dt = Math.max(Math.abs(A.data[i] - T.data[i]), Math.abs(A.data[i + 1] - T.data[i + 1]), Math.abs(A.data[i + 2] - T.data[i + 2]));
+      if (dd > rows[y - y0]) rows[y - y0] = dd;
+      if (dt > cols[x - x0]) cols[x - x0] = dt;
+    }
+    const v = edges(rows), h = edges(cols);
+    const r2 = (n) => Math.round(n * 100) / 100;
+    const out = { idx: e.idx };
+    if (v) { const top = (y0 + v.lo) / s, bot = (y0 + v.hi) / s; out.pdy = r2((top + bot) / 2 - (e.area.top + e.area.bottom) / 2); out.ink = { top: r2(top - e.area.top), bottom: r2(e.area.bottom - bot) }; }
+    if (h) { const l = (x0 + h.lo) / s, r = (x0 + h.hi) / s; out.pdx = r2((l + r) / 2 - (e.area.left + e.area.right) / 2); }
+    return out;
+  });
+};
