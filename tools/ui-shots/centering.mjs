@@ -16,7 +16,11 @@ import { MEASURE, UNWRAP, PIXEL_CSS, PIXELS, summarise } from "./centering-lib.m
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ui = path.resolve(here, "../../ui");
 const out = path.resolve(process.argv[2] || "ui-centering");
+// Off = more than 0.75 CSS px AND more than 0.8 of a screen pixel. Glyphs are drawn on whole screen pixels, so
+// at 67-90% zoom up to half a screen pixel (about 0.75 CSS px) of rounding is unavoidable.
 const tol = Number(process.argv[process.argv.indexOf("--tol") + 1]) || 0.75;
+const tolDev = 0.8;
+const isOff = (f, dpr) => (Math.abs(f.dx) > tol && Math.abs(f.dx) * dpr > tolDev) || (Math.abs(f.dy) > tol && Math.abs(f.dy) * dpr > tolDev);
 mkdirSync(out, { recursive: true });
 const data = JSON.parse(readFileSync(path.join(here, "data.json"), "utf8"));
 const mock = readFileSync(path.join(here, "mock.js"), "utf8");
@@ -101,18 +105,18 @@ for (const c of combos) {
     await go(p);
     await p.waitForTimeout(450);
     const found = await measure(p);
-    const bad = found.filter((f) => Math.abs(f.dx) > tol || Math.abs(f.dy) > tol);
+    const bad = found.filter((f) => isOff(f, f.why.dpr));
     report.results.push({ combo: tag, screen: name, checked: found.length, off: bad.length, noInk: found.filter((f) => f.noInk).length });
     for (const b of bad) report.offCentre.push({ combo: tag, screen: name, ...b });
     // close-ups of the number pills (before/after pictures), Dark only, at 100% and the smallest zoom
-    if (c.theme === "dark" && c.w === 1360 && (c.zoom === 100 || c.zoom === 67)) {
+    if (c.theme === "dark" && ((c.w === 1360 && (c.zoom === 100 || c.zoom === 67)) || (c.w === 1080 && c.zoom === 100))) {
       const want = { deck: ["#nav-scenes", "div.tab"], "settings-appearance": ["#zoom-val"], "settings-updates": ["button.on"] }[name] || [];
       for (const w of want) {
         const f = found.find((x) => x.el === w || x.box.startsWith(w));
         if (!f) continue;
         const r = f.rect, pad = 8;
         const buf = await p.screenshot({ clip: { x: Math.max(0, r.x - pad), y: Math.max(0, r.y - pad), width: r.w + 2 * pad, height: r.h + 2 * pad } });
-        const nm = `crop-${prefix}z${c.zoom}-${name}-${w.replace(/[^a-z]/gi, "")}`;
+        const nm = `crop-${prefix}${c.w}-z${c.zoom}-${name}-${w.replace(/[^a-z]/gi, "")}`;
         writeFileSync(path.join(out, nm + ".png"), buf);
         if (process.env.UI_SHOTS_LOG === "1") { const b64 = buf.toString("base64"); console.log(`@@SHOT ${nm} 1/1 ${b64}`); }
         report.crops = [...(report.crops || []), { name: nm, dx: f.dx, dy: f.dy, ink: f.why.ink }];
@@ -133,7 +137,7 @@ for (const c of combos) {
 for (const theme of ["dark", "oled"]) for (const zoom of [100]) {
   const { p, ctx } = await open({ theme, w: 300, h: 380, zoom, file: "tray.html" });
   const found = await measure(p);
-  const bad = found.filter((f) => Math.abs(f.dx) > tol || Math.abs(f.dy) > tol);
+  const bad = found.filter((f) => isOff(f, f.why.dpr));
   report.results.push({ combo: `${theme}-tray`, screen: "tray", checked: found.length, off: bad.length });
   for (const b of bad) report.offCentre.push({ combo: `${theme}-tray`, screen: "tray", ...b });
   await snap(p, `${prefix}${theme}-tray`);

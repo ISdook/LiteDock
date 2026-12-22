@@ -64,6 +64,10 @@ export const MEASURE = (wrap = false) => {
     let left = bl, right = brr;
     for (const c of box.querySelectorAll("svg, img, i, .dot")) {
       if (c.contains(el)) continue;
+      // an icon floated over the padding (position: absolute) takes no room from the number
+      let floated = false;
+      for (let a = c; a && a !== box; a = a.parentElement) if (getComputedStyle(a).position === "absolute") { floated = true; break; }
+      if (floated) continue;
       const cr = c.getBoundingClientRect();
       if (!cr.width) continue;
       if (cr.right <= inkLeft + 1) left = Math.max(left, cr.right + parseFloat(bs.columnGap || bs.gap || 0) / 2);
@@ -107,10 +111,11 @@ export function summarise(offCentre) {
     const k = `${o.screen} | ${o.box} | ${o.el} | "${o.text.replace(/\d/g, "#")}"`;
     const prev = byEl.get(k);
     const worst = Math.max(Math.abs(o.dx), Math.abs(o.dy));
-    if (!prev || worst > prev.worst) byEl.set(k, { ...o, worst, combos: (prev?.combos || 0) + 1 });
-    else prev.combos++;
+    const at = `${o.combo}:${o.dy}`;
+    if (!prev || worst > prev.worst) byEl.set(k, { ...o, worst, combos: (prev?.combos || 0) + 1, at: [...(prev?.at || []), at] });
+    else { prev.combos++; prev.at.push(at); }
   }
-  return [...byEl.entries()].map(([k, v]) => `${k}: dx ${v.dx}px, dy ${v.dy}px (worst at ${v.combo}; off in ${v.combos} checks) ${JSON.stringify({ est: v.est, ...(v.why || {}) })}`).sort();
+  return [...byEl.entries()].map(([k, v]) => `${k}: dx ${v.dx}px, dy ${v.dy}px (worst at ${v.combo}; off in ${v.combos} checks: ${v.at.slice(0, 8).join(" ")}) ${JSON.stringify({ est: v.est, ...(v.why || {}) })}`).sort();
 }
 
 // Puts numbers back the way the app drew them after MEASURE(true).
