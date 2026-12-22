@@ -1,0 +1,25 @@
+name: UI screenshots
+
+# Renders the editor and tray menu in Chromium (the engine behind WebView2) with a stand-in backend, for
+# checking the look of a branch before it is merged. Run it by hand from the Actions tab.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save playwright@1.49.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/ui-shots/shots.mjs ui-shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-shots
+          path: ui-shots/

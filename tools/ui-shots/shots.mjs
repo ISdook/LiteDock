@@ -1,0 +1,125 @@
+// Renders LiteDock's UI in Chromium (the engine behind WebView2) with a stand-in backend, and saves
+// screenshots of the main views in each theme and material, plus a report of what the page did.
+//   npm install --no-save playwright && npx playwright install chromium
+//   node tools/ui-shots/shots.mjs <out-dir>
+// Used by .github/workflows/ui-shots.yml (run it from the Actions tab). Nothing here ships with the app.
+import { chromium } from "playwright";
+import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import path from "node:path";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const ui = path.resolve(here, "../../ui");
+const out = path.resolve(process.argv[2] || "ui-shots");
+mkdirSync(out, { recursive: true });
+const data = JSON.parse(readFileSync(path.join(here, "data.json"), "utf8"));
+const mock = readFileSync(path.join(here, "mock.js"), "utf8");
+const report = { shots: [], checks: {} };
+
+const browser = await chromium.launch({ args: ["--force-color-profile=srgb", "--enable-gpu-rasterization"] });
+
+async function open({ theme = "dark", glass = "liquid", file = "index.html", w = 1360, h = 860, keepMotion = true } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const p = await ctx.newPage();
+  const d = structuredClone(data);
+  d.cfg.settings.theme = theme;
+  d.cfg.settings.glass = glass;
+  await p.addInitScript(`
+    window.__LD_DATA = ${JSON.stringify(d)};
+    window.__LD_THEME = ${JSON.stringify({ mode: theme, accent: "#7389a9", glass, transparency: true })};
+    window.__raf = 0;
+    const _raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => { window.__raf++; return _raf(f); };
+    ${mock}`);
+  await p.goto(pathToFileURL(path.join(ui, file)).href);
+  await p.waitForTimeout(1400);
+  if (!keepMotion) await p.addStyleTag({ content: "*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}" });
+  return { p, ctx };
+}
+async function shot(p, name, opts = {}) {
+  const file = path.join(out, name + ".png");
+  await p.screenshot({ path: file, ...opts });
+  report.shots.push(name);
+}
+const errs = async (p) => p.evaluate(() => window.__errs);
+
+for (const theme of ["dark", "oled"]) {
+  // Main view: scenes, page tabs with the sliding pill, deck, key settings, action list.
+  let { p, ctx } = await open({ theme });
+  report.checks[theme] = {
+    refract: await p.evaluate(() => document.documentElement.getAttribute("data-refract")),
+    filters: await p.evaluate(() => window.LiteDockGlass?.filters()),
+    sidebarBackdrop: await p.evaluate(() => getComputedStyle(document.querySelector(".sidebar")).backdropFilter),
+  };
+  // Idle cost: animation frames requested while nothing happens (the knob hint pulse is CSS, not counted).
+  await p.mouse.move(5, 845);
+  await p.waitForTimeout(600);
+  const before = await p.evaluate(() => window.__raf);
+  await p.waitForTimeout(3000);
+  report.checks[theme].idleFramesIn3s = (await p.evaluate(() => window.__raf)) - before;
+  await p.click(".key >> nth=1");
+  await p.waitForTimeout(400);
+  await p.click("#page-tabs .tab >> nth=1");
+  await p.waitForTimeout(500);
+  await p.hover("#lib-tabs button >> nth=1");
+  await p.mouse.move(1270, 95);
+  await p.waitForTimeout(200);
+  await shot(p, `${theme}-liquid-main`);
+  // update banner + toast over the content
+  await p.evaluate(() => {
+    const b = document.querySelector("#update-banner");
+    b.classList.remove("hidden");
+    document.querySelector("#update-text").textContent = "LiteDock 0.5.6 is ready to install.";
+    window.toast("Saved: key 2 now opens Spotify.");
+  });
+  await p.waitForTimeout(500);
+  await shot(p, `${theme}-liquid-banner-toast`);
+  // close-up of the toast and the scenes card edge (refraction along the rim)
+  const tb = await p.locator("#toast").boundingBox();
+  if (tb) await shot(p, `${theme}-liquid-toast-closeup`, { clip: { x: tb.x - 30, y: tb.y - 30, width: Math.min(tb.width + 60, 700), height: tb.height + 60 } });
+  // confirm dialog
+  await p.evaluate(() => window.askConfirm?.({ title: "Delete page 2?", body: "Its keys and knob setup are removed. This can't be undone.", ok: "Delete page", danger: true }));
+  await p.waitForTimeout(600);
+  await shot(p, `${theme}-liquid-dialog`);
+  report.checks[theme].dialogBackdrop = await p.evaluate(() => getComputedStyle(document.querySelector("dialog.confirm[open]") || document.querySelector("dialog[open]")).backdropFilter);
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(400);
+  // Settings > Appearance, with the material control, switch and slider
+  await p.evaluate(() => window.openSettings("appearance"));
+  await p.waitForTimeout(700);
+  await shot(p, `${theme}-liquid-settings`);
+  await p.evaluate(() => { document.querySelector(".set-main").scrollTop = 420; });
+  await p.waitForTimeout(300);
+  const thumb = await p.locator(".theme-preview .demo-range").boundingBox();
+  if (thumb) { await p.mouse.move(thumb.x + thumb.width * 0.6, thumb.y + thumb.height / 2); await p.mouse.down(); await p.mouse.move(thumb.x + thumb.width * 0.7, thumb.y + thumb.height / 2); }
+  await p.waitForTimeout(300);
+  await shot(p, `${theme}-liquid-settings-controls`);
+  if (thumb) await p.mouse.up();
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(400);
+  // Keyboard view: section bar with the sliding pill, effect tiles, sliders
+  await p.click('.viewseg button[data-view="keyboard"]');
+  await p.waitForTimeout(900);
+  await shot(p, `${theme}-liquid-keyboard`);
+  report.checks[theme].errors = await errs(p);
+  await ctx.close();
+
+  // Frosted and Solid, for comparison
+  for (const glass of ["frosted", "solid"]) {
+    ({ p, ctx } = await open({ theme, glass }));
+    await shot(p, `${theme}-${glass}-main`);
+    report.checks[`${theme}-${glass}`] = { errors: await errs(p), refract: await p.evaluate(() => document.documentElement.getAttribute("data-refract")), filters: await p.evaluate(() => window.LiteDockGlass?.filters()) };
+    await ctx.close();
+  }
+
+  // Tray menu
+  ({ p, ctx } = await open({ theme, file: "tray.html", w: 300, h: 360 }));
+  await p.hover(".item >> nth=1");
+  await p.waitForTimeout(300);
+  await shot(p, `${theme}-liquid-tray`);
+  await ctx.close();
+}
+
+writeFileSync(path.join(out, "report.json"), JSON.stringify(report, null, 2));
+console.log(JSON.stringify(report, null, 2));
+await browser.close();
