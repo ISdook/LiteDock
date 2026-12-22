@@ -340,7 +340,13 @@ pub struct Settings {
     /// Liquid Glass strength, 0–100 (blur, edge bending, rims and glow); None = the default, 50.
     #[serde(default)]
     pub glass_strength: Option<u8>,
+    /// Zoom of the editor window in percent (Ctrl + / Ctrl - / Ctrl 0, Ctrl + wheel, Settings); None = 100.
+    #[serde(default)]
+    pub zoom: Option<u16>,
 }
+
+/// The zoom steps the editor offers, in percent (Ctrl + and Ctrl - move between them).
+pub const ZOOM_STEPS: [u16; 9] = [67, 75, 80, 90, 100, 110, 125, 140, 150];
 
 fn dark() -> String {
     "dark".into()
@@ -361,6 +367,11 @@ impl Settings {
             Some(g @ ("liquid" | "frosted" | "solid")) => Some(g),
             _ => None,
         }
+    }
+
+    /// Editor zoom in percent, kept within 67–150 (100 when unset).
+    pub fn zoom_percent(&self) -> u16 {
+        self.zoom.unwrap_or(100).clamp(ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1])
     }
 
     /// Liquid Glass strength, 0–100 (50 when unset; larger saved values are capped at 100).
@@ -404,6 +415,7 @@ impl Default for Settings {
             accent: None,
             glass: None,
             glass_strength: None,
+            zoom: None,
         }
     }
 }
@@ -557,6 +569,21 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn zoom_is_kept_in_range() {
+        let mut s = super::Settings::default();
+        assert_eq!(s.zoom_percent(), 100);
+        s.zoom = Some(10);
+        assert_eq!(s.zoom_percent(), 67);
+        s.zoom = Some(400);
+        assert_eq!(s.zoom_percent(), 150);
+        s.zoom = Some(125);
+        assert_eq!(s.zoom_percent(), 125);
+        // old configs without the field read as 100%
+        let c: super::Config = serde_json::from_str(r#"{"settings":{"theme":"oled"}}"#).unwrap();
+        assert_eq!(c.settings.zoom_percent(), 100);
+    }
+
     use super::*;
 
     #[test]

@@ -905,7 +905,7 @@ input.switch:focus-visible { outline: 2px solid var(--accent-border); outline-of
 .set-tabs > button[data-pane].on { background: var(--nav-pill); color: var(--text-strong); font-weight: 700; }
 .settings.searching .set-tabs > button[data-pane] { opacity: .45; background: transparent; }
 .settings.searching .set-tabs > button[data-pane].hit { opacity: 1; color: var(--text); }
-.set-col { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 0; }
+.set-col { max-width: 760px; margin: 0; display: flex; flex-direction: column; gap: 0; } /* left-aligned next to the side list */
 .set-lead { margin: -8px 0 0 !important; color: var(--muted); font-size: 13px; }
 /* each group is a glass section card with a bold title */
 .set-group { display: flex; flex-direction: column; gap: 12px; padding: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--specular); }
@@ -939,17 +939,13 @@ button.primary.danger-fill:hover { background: color-mix(in srgb, var(--bad), #f
 .settings .s-miss { display: none !important; }
 .settings.searching .s-hit { box-shadow: inset 3px 0 0 var(--accent); background: color-mix(in srgb, var(--accent-subtle) 60%, transparent); }
 /* Settings layout (AniTrack-style, LiteDock look): the side list is split into groups under small uppercase
-   headings; each section is one card with a title, a one-line grey description and its rows separated by
-   hairlines; status boxes (keyboard, plugins, Stream Dock) show an icon, a status pill and pill buttons; each
+   headings; each section is one card with a title, a one-line grey description and its rows in a rounded
+   inner box with hairlines between them (LiteDock's own look); status boxes (keyboard, plugins, Stream Dock) show an icon, a status pill and pill buttons; each
    page ends with a short "Good to know" list. */
 .set-group-head { font-size: 11px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); padding: 14px 12px 4px; user-select: none; }
 .set-tabs > div.set-group-head:first-of-type { padding-top: 2px; }
 .settings.searching .set-group-head { opacity: .5; }
 .set-group > h3 + .set-desc { margin: -8px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
-.set-group > .set-card { background: transparent; border: 0; border-radius: 0; overflow: visible; margin: 0 -16px; }
-.set-group > .set-card > .set-row { border-radius: var(--radius); }
-.set-group > .set-card > .set-row + .set-row { border-top: 1px solid var(--line); border-radius: 0; }
-.set-group > .set-card > .set-row + .set-row:hover { border-radius: 0; }
 .set-group.danger-zone { border-color: var(--bad-border); }
 .set-group.danger-zone > h3 { color: var(--bad); }
 .set-acct {
@@ -965,6 +961,9 @@ button.primary.danger-fill:hover { background: color-mix(in srgb, var(--bad), #f
 .set-acct-foot { grid-area: foot; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .set-acct-foot button { border-radius: var(--r-pill); }
 .set-good { background: transparent; }
+.zoom-ctl { display: flex; align-items: center; gap: 6px; flex: none; }
+.zoom-ctl > button { min-width: 34px; font-variant-numeric: tabular-nums; }
+.zoom-ctl > .zoom-val { min-width: 64px; }
 .set-tips { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .set-tips li::marker { color: var(--accent-text); }
 /* confirmation dialog */
@@ -987,8 +986,6 @@ dialog.confirm p { margin: 0; line-height: 1.5; }
   .set-row { flex-wrap: wrap; }
   .upd-modes, .theme-modes { grid-template-columns: 1fr 1fr; }
   .set-tabs > .set-group-head { display: none; }
-  .set-group > .set-card { margin: 0 -8px; }
-  .set-group > .set-card > .set-row { padding-left: 8px; padding-right: 8px; }
   .set-acct { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "ico info" "pill pill" "foot foot"; }
   .set-acct > .pill { justify-self: start; }
   .set-acct-foot { justify-content: flex-start; }
@@ -1289,6 +1286,10 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 :root[data-glass="liquid"][data-refract="on"] .lg-refract {
   -webkit-backdrop-filter: var(--lg-filter,) var(--glass-filter);
   backdrop-filter: var(--lg-filter,) var(--glass-filter);
+}
+/* while views switch, plain glass (no lens): the lens is redrawn every frame under a moving layer */
+:root[data-glass="liquid"][data-refract="on"].view-moving .lg-refract {
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
 }
 
 /* -- Fresnel ring: an angled light catching the curved edge, brightest top-left, with a softer reflection
