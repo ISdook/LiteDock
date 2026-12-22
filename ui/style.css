@@ -1017,7 +1017,8 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 .theme-mode > span i { font-style: normal; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); display: grid; place-items: center; flex: none; }
 .theme-mode.on > span i { border-color: var(--accent-border); background: var(--accent-border); box-shadow: inset 0 0 0 2px var(--solid); }
 /* little window previews, drawn with fixed colours so each shows its own theme */
-.tm-prev { height: 78px; border-radius: 10px; overflow: hidden; display: grid; grid-template-columns: 30% 1fr; border: 1px solid rgba(127, 127, 127, .25); }
+/* width 100%: as a grid inside a <button> Chromium (WebView2) sizes it to its (empty) content, a thin sliver */
+.tm-prev { width: 100%; align-self: stretch; height: 78px; border-radius: 10px; overflow: hidden; display: grid; grid-template-columns: 30% 1fr; border: 1px solid rgba(127, 127, 127, .25); }
 .tm-prev b, .tm-prev u { display: block; text-decoration: none; }
 .tm-prev > b { background: var(--p-side); border-right: 1px solid var(--p-line); }
 .tm-prev > div { background: var(--p-bg); padding: 8px; display: flex; flex-direction: column; gap: 5px; }
