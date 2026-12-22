@@ -15,7 +15,10 @@ export const MEASURE = (wrap = false) => {
   };
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const seen = new Set();
-  for (let n; (n = walker.nextNode()); ) {
+  // collect first: wrapping digits replaces text nodes, which would end a live walk
+  const nodes = [];
+  for (let n; (n = walker.nextNode()); ) nodes.push(n);
+  for (const n of nodes) {
     const t = n.textContent.trim();
     if (!t || !/\d/.test(t)) continue;
     const el = n.parentElement;
@@ -91,7 +94,7 @@ export const MEASURE = (wrap = false) => {
       dx: Math.round(dx * 100) / 100, dy: Math.round(dy * 100) / 100,
       tabular: cs.fontVariantNumeric.includes("tabular-nums"),
       rect: { x: br.left, y: br.top, w: br.width, h: br.height }, textAlign,
-      why: { font: cv.font, fs: cs.fontSize, lh: cs.lineHeight, fA: +fA.toFixed(2), fD: +fD.toFixed(2), inkA: +m.actualBoundingBoxAscent.toFixed(2), inkD: +m.actualBoundingBoxDescent.toFixed(2), textTop: +(lr.top - bt).toFixed(2), textBottom: +(bb - lr.bottom).toFixed(2), boxH: +(bb - bt).toFixed(2), pad: `${bs.paddingTop} ${bs.paddingBottom}`, display: bs.display, dpr: devicePixelRatio, digitDn: getComputedStyle(document.documentElement).getPropertyValue("--digit-dn") },
+      why: { font: cv.font, fs: cs.fontSize, lh: cs.lineHeight, fA: +fA.toFixed(2), fD: +fD.toFixed(2), inkA: +m.actualBoundingBoxAscent.toFixed(2), inkD: +m.actualBoundingBoxDescent.toFixed(2), textTop: +(lr.top - bt).toFixed(2), textBottom: +(bb - lr.bottom).toFixed(2), boxH: +(bb - bt).toFixed(2), pad: `${bs.paddingTop} ${bs.paddingBottom}`, display: bs.display, dpr: devicePixelRatio },
     });
   }
   return out;

@@ -963,13 +963,18 @@ button.primary.danger-fill:hover { background: color-mix(in srgb, var(--bad), #f
 .set-good { background: transparent; }
 .about-text { margin: 0; color: var(--text); line-height: 1.5; }
 .zoom-ctl { display: flex; align-items: center; gap: 6px; flex: none; }
-/* Numbers centred in their pills for any UI font: --digit-dn (em, set by app.js from the font's own
-   metrics) moves the text down (+) or up (-) by shifting padding from one side to the other, so the
-   pill keeps its size. Checked by tools/ui-shots/centering.mjs and, in the real app, tools/win-shots. */
-.nav-count { padding-top: max(0px, calc(var(--digit-dn, 0) * 2em)); padding-bottom: max(0px, calc(var(--digit-dn, 0) * -2em)); }
-#page-tabs .tab { padding-top: calc(5px + var(--digit-dn, 0) * 1em); padding-bottom: calc(5px - var(--digit-dn, 0) * 1em); }
-.zoom-ctl > button { padding-top: calc(4px + var(--digit-dn, 0) * 1em); padding-bottom: calc(4px - var(--digit-dn, 0) * 1em); }
-.seg button { padding-top: calc(5px + var(--digit-dn, 0) * 1em); padding-bottom: calc(5px - var(--digit-dn, 0) * 1em); }
+/* Numbers centred in their pills, whatever the font. A font's line box isn't balanced around its digits
+   (Inter, Segoe UI Variable and Segoe UI each sit them a little high or low), so the number's text goes in a
+   .num-trim span trimmed to exactly the height of capitals and digits (cap height to baseline). The pill
+   then centres that span, which centres the digits' ink. Each pill keeps its old outer size (1lh = its line
+   height). Checked on the drawn pixels by tools/ui-shots/centering.mjs (Chromium, and Edge on Windows).
+   :root.ld-before is only set by that check, to picture the old layout. */
+@supports (text-box: trim-both cap alphabetic) {
+  :root:not(.ld-before) .num-trim { display: block; text-box: trim-both cap alphabetic; }
+  :root:not(.ld-before) #page-tabs .tab { padding-top: 0; padding-bottom: 0; min-height: calc(1lh + 12px); }
+  :root:not(.ld-before) .zoom-ctl > button { display: inline-flex; align-items: center; justify-content: center; padding-top: 0; padding-bottom: 0; min-height: calc(1lh + 10px); }
+  :root:not(.ld-before) .seg button { display: flex; align-items: center; justify-content: center; padding-top: 0; padding-bottom: 0; min-height: calc(1lh + 10px); }
+}
 .zoom-ctl > button { min-width: 34px; font-variant-numeric: tabular-nums; }
 .zoom-ctl > .zoom-val { min-width: 64px; }
 .set-tips { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
