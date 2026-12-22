@@ -1906,6 +1906,25 @@ function renderAppearance() {
   if (document.activeElement !== hex) { hex.value = t.accent; hex.classList.remove("bad"); }
   $("#accent-reset").disabled = t.accent === Theme.DEFAULT_ACCENT;
 }
+// ---- numbers centred in their pills, whatever the font
+// A font's line box isn't balanced around its digits: depending on the font (Inter, Segoe UI Variable,
+// Segoe UI), digits sit up to about a tenth of the text size high or low in a pill. Measure the UI font
+// once and set --digit-dn (em, + = move down) for the number pills in style.css to use.
+function measureDigitCentre() {
+  try {
+    const c = document.createElement("canvas").getContext("2d");
+    c.font = `600 100px ${getComputedStyle(document.body).fontFamily}`;
+    const m = c.measureText("0123456789");
+    const lineCentreToBaseline = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
+    const inkCentreAboveBaseline = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+    const low = (lineCentreToBaseline - inkCentreAboveBaseline) / 100; // em the digits sit below the centre
+    const dn = Math.max(-0.15, Math.min(0.15, -low));
+    document.documentElement.style.setProperty("--digit-dn", dn.toFixed(4));
+  } catch {}
+}
+measureDigitCentre();
+document.fonts?.ready?.then(measureDigitCentre);
+
 // ---- zoom: the whole editor window bigger or smaller (WebView2's own zoom, saved in config.json)
 const ZOOM_STEPS = [67, 75, 80, 90, 100, 110, 125, 140, 150];
 const zoomNow = () => Math.min(150, Math.max(67, Number(cfg.settings.zoom) || 100));

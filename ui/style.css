@@ -963,6 +963,13 @@ button.primary.danger-fill:hover { background: color-mix(in srgb, var(--bad), #f
 .set-good { background: transparent; }
 .about-text { margin: 0; color: var(--text); line-height: 1.5; }
 .zoom-ctl { display: flex; align-items: center; gap: 6px; flex: none; }
+/* Numbers centred in their pills for any UI font: --digit-dn (em, set by app.js from the font's own
+   metrics) moves the text down (+) or up (-) by shifting padding from one side to the other, so the
+   pill keeps its size. Checked by tools/ui-shots/centering.mjs and, in the real app, tools/win-shots. */
+.nav-count { padding-top: max(0px, calc(var(--digit-dn, 0) * 2em)); padding-bottom: max(0px, calc(var(--digit-dn, 0) * -2em)); }
+#page-tabs .tab { padding-top: calc(5px + var(--digit-dn, 0) * 1em); padding-bottom: calc(5px - var(--digit-dn, 0) * 1em); }
+.zoom-ctl > button { padding-top: calc(4px + var(--digit-dn, 0) * 1em); padding-bottom: calc(4px - var(--digit-dn, 0) * 1em); }
+.seg button { padding-top: calc(5px + var(--digit-dn, 0) * 1em); padding-bottom: calc(5px - var(--digit-dn, 0) * 1em); }
 .zoom-ctl > button { min-width: 34px; font-variant-numeric: tabular-nums; }
 .zoom-ctl > .zoom-val { min-width: 64px; }
 .set-tips { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
