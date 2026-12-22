@@ -131,7 +131,34 @@ jobs:
       - run: node tools/ui-shots/shots.mjs ui-shots
         env:
           UI_SHOTS_LOG: "1"
+      # Hammers views, Settings, themes, sliders, keys and window sizes; fails on stutter, stuck views, leaks or errors.
+      - run: node tools/ui-shots/stress.mjs ui-stress
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ui-shots
-          path: ui-shots/
+          path: |
+            ui-shots/
+            ui-stress/
+
+  # Run by hand: starts the built portable app on Windows 11 (Server 2025) in each theme and material and
+  # pictures the real window, native title bar included.
+  win-shots:
+    if: github.event_name == 'workflow_dispatch'
+    needs: windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: LiteDock-windows
+          path: dl
+      - shell: pwsh
+        env:
+          UI_SHOTS_LOG: "1"
+        run: ./tools/win-shots/shots.ps1 -Zip (Get-ChildItem dl -Filter *-portable.zip -Recurse | Select-Object -First 1).FullName -Out win-shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: win-shots
+          path: win-shots/

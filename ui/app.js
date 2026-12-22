@@ -1438,7 +1438,12 @@ function setupDialogs(boot) {
   document.querySelectorAll("dialog [data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
   document.querySelectorAll("[data-url]").forEach((b) => (b.onclick = () => call("open_url", { url: b.dataset.url })));
 
-  const sd = $("#settings-dlg");
+  // Settings is a page inside the main window (a view, like the deck and the keyboard), not a dialog.
+  const sd = $("#settings-view");
+  const settingsShown = () => !sd.classList.contains("hidden");
+  window.settingsShown = settingsShown;
+  let showView = () => {}; // set below, with the view switching
+  let lastEditorView = store.get("view", "deck") === "keyboard" ? "keyboard" : "deck";
   const tabs = [...sd.querySelectorAll(".set-nav [data-pane]")];
   const search = $("#set-search");
   let current = "general";
@@ -1447,7 +1452,7 @@ function setupDialogs(boot) {
     if (search.value) clearSearch();
     tabs.forEach((x) => { const on = x.dataset.pane === name; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; });
     // Narrow windows show the pages as one scrolling row: keep the chosen one in view.
-    if (sd.open) tabs.find((t) => t.dataset.pane === name)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (settingsShown()) tabs.find((t) => t.dataset.pane === name)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     sd.querySelectorAll(".set-pane").forEach((x) => x.classList.toggle("on", x.dataset.pane === name));
     $("#set-main").scrollTop = 0;
     if (name === "updates") invoke("update_status").then(setUpdStatus).catch(() => {});
@@ -1476,6 +1481,7 @@ function setupDialogs(boot) {
     runSearch.sig = null;
     sd.classList.remove("searching");
     sd.querySelectorAll(".s-miss").forEach((x) => x.classList.remove("s-miss"));
+    sd.querySelectorAll(".s-hit").forEach((x) => x.classList.remove("s-hit"));
     tabs.forEach((x) => x.classList.remove("hit"));
     $("#set-noresults").classList.add("hidden");
   }
@@ -1493,7 +1499,14 @@ function setupDialogs(boot) {
         let n = 0;
         if (units.length) {
           const all = hits(head, ws);
-          for (const u of units) { const ok = all || hits(`${head} ${u.dataset.k} ${u.textContent}`, ws); u.classList.toggle("s-miss", !ok); n += ok ? 1 : 0; }
+          for (const u of units) {
+            // s-hit marks rows that match by their own words (not only because the card's title did).
+            const own = hits(`${u.dataset.k} ${u.textContent}`, ws);
+            const ok = all || hits(`${head} ${u.dataset.k} ${u.textContent}`, ws);
+            u.classList.toggle("s-miss", !ok);
+            u.classList.toggle("s-hit", own);
+            n += ok ? 1 : 0;
+          }
         } else n = hits(`${head} ${g.textContent}`, ws) ? 1 : 0;
         g.classList.toggle("s-miss", !n);
         paneHits += n;
@@ -1514,12 +1527,21 @@ function setupDialogs(boot) {
     if (e.key === "Escape" && search.value) { e.preventDefault(); e.stopPropagation(); const keep = current; clearSearch(); pane(keep); }
     if (e.key === "Enter") { const first = sd.querySelector(".set-pane:not(.s-miss) [data-k]:not(.s-miss) input, .set-pane:not(.s-miss) [data-k]:not(.s-miss) button"); first?.focus(); }
   };
-  // Esc clears an active search before it closes the dialog.
-  sd.addEventListener("cancel", (e) => { if (search.value) { e.preventDefault(); const keep = current; clearSearch(); pane(keep); search.focus(); } });
-  sd.addEventListener("keydown", (e) => {
+  // Esc clears an active search first, then goes back to the editor. A dialog open on top (a confirm, the
+  // plugins window) handles its own Esc.
+  const dialogOnTop = () => !!document.querySelector("dialog[open]");
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !settingsShown() || dialogOnTop() || e.defaultPrevented) return;
+    e.preventDefault();
+    if (search.value) { const keep = current; clearSearch(); pane(keep); search.focus(); return; }
+    leaveSettings();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!settingsShown() || dialogOnTop()) return;
     if ((e.ctrlKey && e.key.toLowerCase() === "f") || (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName))) { e.preventDefault(); search.focus(); search.select(); }
   });
-  sd.addEventListener("close", () => { if (search.value) clearSearch(); onSaved = null; });
+  // Leaving the Settings page: drop the search, stop the "Saved" note.
+  const settingsLeft = () => { if (search.value) clearSearch(); onSaved = null; };
 
   // ---- "Saved" confirmation after a setting is written
   let savedT = 0;
@@ -1547,14 +1569,16 @@ function setupDialogs(boot) {
     $("#set-datadir").textContent = boot.dataDir;
     $("#about").textContent = `Version ${version} · ${boot.portable ? "portable copy" : "installed"} · data in ${boot.dataDir}`;
     pane(name);
-    onSaved = showSaved;
-    if (!sd.open || sd._closing) {
-      sd.showModal();
-      // A closed dialog keeps its old scroll, and pane() can't reset it while hidden: start at the top.
+    if (!settingsShown()) {
+      showView("settings");
+      // A hidden page keeps its old scroll, and pane() can't reset it while hidden: start at the top.
       $("#set-main").scrollTop = 0;
       tabs.find((t) => t.dataset.pane === name)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   };
+  // Done (or Esc) goes back to the view you came from.
+  const leaveSettings = () => showView(lastEditorView);
+  $("#set-done").onclick = leaveSettings;
   $("#btn-settings").onclick = () => window.openSettings();
   // "How often to check" only matters while LiteDock checks by itself.
   function syncUpdDeps() {
@@ -1607,14 +1631,14 @@ function setupDialogs(boot) {
   $("#upd-main").onclick = () => (upd.state === "available" || upd.state === "ready" ? installUpdate() : checkUpdate(true));
   $("#upd-notes").onclick = () => updateInfo && showReleaseNotes(updateInfo);
   $("#set-changelog").onclick = async () => showWhatsNew(await call("changelog"), { title: "Changelog", sub: `You have v${version}`, markSeen: false });
-  const goKeyboard = () => { sd.close(); document.querySelector('#viewseg button[data-view="keyboard"]')?.click(); };
+  const goKeyboard = () => showView("keyboard");
   $("#set-go-kbd").onclick = goKeyboard;
   $("#set-go-kbd2").onclick = goKeyboard;
   // Pick the keyboard log first, so the Troubleshooting page loads only that one.
   $("#set-dev-log").onclick = () => { document.querySelector('#log-pick button[data-log="device.log"]')?.click(); pane("logs"); };
-  $("#set-pl-open").onclick = () => { sd.close(); openPluginsDialog(); };
+  $("#set-pl-open").onclick = () => openPluginsDialog();
   $("#set-pl-folder").onclick = () => call("open_plugins_folder");
-  $("#set-sd-import").onclick = () => { sd.close(); $("#btn-import").click(); };
+  $("#set-sd-import").onclick = () => $("#btn-import").click();
   $("#set-sd-copy").onclick = async () => { const n = await call("copy_streamdock_plugins"); toast(n ? `Copied ${n} plugin(s) into LiteDock.` : "Nothing new to copy."); await refreshPlugins(); renderPluginsPane(); };
   $("#btn-export").onclick = async () => { await flushSave(); const p = await call("export_backup"); if (p) toast("Backup saved to " + p); };
   $("#btn-restore").onclick = async () => {
@@ -1644,24 +1668,35 @@ function setupDialogs(boot) {
   // scripted animations (Motion.clear), so it always rests fully visible. A newer switch takes over cleanly:
   // `viewSeq` drops the older one, and clicking back during an exit simply restores the view that was leaving.
   let viewSeq = 0;
-  const showView = async (v) => {
-    const next = $(v === "keyboard" ? "#kb-view" : "#deck-view");
-    const prev = $(v === "keyboard" ? "#deck-view" : "#kb-view");
+  const VIEWS = { deck: "#deck-view", keyboard: "#kb-view", settings: "#settings-view" };
+  showView = async (v) => {
+    if (!VIEWS[v]) v = "deck";
+    const next = $(VIEWS[v]);
+    const others = Object.keys(VIEWS).filter((k) => k !== v).map((k) => $(VIEWS[k]));
     const n = ++viewSeq;
+    const wasSettings = settingsShown();
     document.querySelectorAll("#viewseg button").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
-    store.set("view", v);
+    const sb = $("#btn-settings");
+    sb.classList.toggle("on", v === "settings");
+    if (v === "settings") sb.setAttribute("aria-current", "page"); else sb.removeAttribute("aria-current");
+    if (v === "settings") onSaved = showSaved;
+    else {
+      store.set("view", v); // the editor reopens on the deck or the keyboard, never on Settings
+      lastEditorView = v;
+      if (wasSettings) settingsLeft();
+    }
     if (!next.classList.contains("hidden")) {
-      // Already the shown view, or the one still fading out after a quick click away and back.
+      // Already the shown view, or one still fading out after a quick click away and back.
       Motion.clear(next);
-      if (!prev.classList.contains("hidden")) { prev.classList.add("hidden"); Motion.clear(prev); }
+      for (const o of others) if (!o.classList.contains("hidden")) { o.classList.add("hidden"); Motion.clear(o); }
       return;
     }
-    if (!prev.classList.contains("hidden")) {
-      await Motion.exit(prev, { kind: "fade", speed: "exit" });
+    const leaving = others.filter((o) => !o.classList.contains("hidden"));
+    if (leaving.length) {
+      await Promise.all(leaving.map((o) => Motion.exit(o, { kind: "fade", speed: "exit" })));
       if (n !== viewSeq) return;
     }
-    prev.classList.add("hidden");
-    Motion.clear(prev); // drop its held exit frame, so it is fully visible the next time it is shown
+    for (const o of leaving) { o.classList.add("hidden"); Motion.clear(o); } // drop held exit frames
     if (v !== "keyboard") window.LiteDockKeyboard?.hide();
     next.classList.remove("hidden");
     Motion.clear(next);
@@ -1670,7 +1705,10 @@ function setupDialogs(boot) {
   };
   document.querySelectorAll("#viewseg button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
   if (store.get("view", "deck") === "keyboard") setTimeout(() => showView("keyboard"), 0);
-  listen("show-view", (e) => showView(e.payload));
+  // The tray menu's Keyboard lighting and Settings items (also asked for before this window existed).
+  const openView = (v) => (v === "settings" ? window.openSettings() : showView(v));
+  listen("show-view", (e) => openView(e.payload));
+  if (boot.openView) setTimeout(() => openView(boot.openView), 0);
   $("#pl-url-go").onclick = installFromLink;
   $("#pl-url").onkeydown = (e) => { if (e.key === "Enter") installFromLink(); };
   $("#pl-store-sd").onclick = () => call("open_store", { store: "streamdock" });
@@ -1872,7 +1910,7 @@ function setupAppearance() {
   hex.onkeydown = (e) => { if (e.key === "Enter") hex.blur(); };
   $("#accent-reset").onclick = () => setTheme(Theme.get().mode, Theme.DEFAULT_ACCENT);
   // The Dark | OLED switch in the navigation can change the theme while Settings is open.
-  Theme.onChange(() => { if ($("#settings-dlg").open) renderAppearance(); });
+  Theme.onChange(() => { if (window.settingsShown?.()) renderAppearance(); });
 }
 
 // ------------------------------------------------------------ error log
@@ -2075,12 +2113,12 @@ async function boot() {
   await listen("update", (e) => setUpdate(e.payload));
   await listen("update-status", (e) => setUpdStatus(e.payload));
   invoke("update_status").then(setUpdStatus).catch(() => {});
-  setInterval(() => { if ($("#settings-dlg").open) renderUpdPane(); }, 30000);
+  setInterval(() => { if (window.settingsShown?.()) renderUpdPane(); }, 30000);
   await listen("check-update", () => checkUpdate(true));
   await listen("brightness", (e) => {
     cfg.settings.brightness = e.payload;
     // Keep the Settings slider in step when a knob changes it.
-    if ($("#settings-dlg").open && document.activeElement !== $("#set-brightness")) {
+    if (window.settingsShown?.() && document.activeElement !== $("#set-brightness")) {
       $("#set-brightness").value = e.payload;
       $("#set-brightness-val").textContent = e.payload + "%";
     }

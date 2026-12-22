@@ -87,10 +87,8 @@
     </aside>
   </main>
 
-  </div><!-- /main-col -->
-
-  <!-- Settings -->
-  <dialog id="settings-dlg" class="settings" aria-label="Settings">
+  <!-- Settings: a page inside the main window (not a pop-up), opened from the navigation -->
+  <main id="settings-view" class="settings setview hidden" aria-label="Settings">
     <nav class="set-nav" aria-label="Settings sections">
       <div class="set-brand"><span class="logo"></span><div><b>Settings</b><span class="muted" id="set-ver"></span></div></div>
       <div class="set-search"><input id="set-search" type="search" placeholder="Search settings" aria-label="Search settings" spellcheck="false" autocomplete="off" /></div>
@@ -109,7 +107,7 @@
         <button data-pane="about" role="tab"><i>ⓘ</i><span>About</span></button>
       </div>
       <div class="spacer"></div>
-      <button class="primary set-done" data-close>Done</button>
+      <button class="primary set-done" id="set-done" title="Back to the editor (Esc)">Done</button>
     </nav>
     <div class="set-main" id="set-main">
       <div class="set-saved" id="set-saved" role="status" aria-live="polite">✓ Saved</div>
@@ -415,7 +413,9 @@
         </section>
       </div>
     </div>
-  </dialog>
+  </main>
+
+  </div><!-- /main-col -->
 
   <!-- Confirmation (destructive actions) -->
   <dialog id="confirm-dlg" class="confirm" aria-labelledby="confirm-title">

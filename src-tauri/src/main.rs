@@ -242,23 +242,25 @@ fn theme_bg(mode: &str) -> tauri::window::Color {
     }
 }
 
-/// Windows 11 title bar colour, so the frame runs seamlessly into the app: #11141D in Dark, pure black in
-/// OLED. Windows 10 ignores this and keeps its dark frame.
+/// Windows 11 title bar and window border colours, so the top of the window follows the theme and the
+/// glass material (see litedock_core::frame): pure black in OLED, matching each material in Dark.
+/// Windows 10 ignores these and keeps its dark frame.
 #[cfg(windows)]
-fn set_caption_color(w: &tauri::WebviewWindow, mode: &str) {
-    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR};
+fn set_caption_color(app: &AppHandle, w: &tauri::WebviewWindow) {
+    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR};
     let Ok(hwnd) = w.hwnd() else { return };
-    // COLORREF is 0x00BBGGRR.
-    let caption: u32 = if mode == "oled" { 0x0000_0000 } else { 0x001D_1411 };
-    let text: u32 = 0x00F8_F5F3;
+    let (mode, accent) = theme_settings(app);
+    let c = litedock_core::frame::frame_colors(&mode, glass_setting(app).as_deref(), accent.as_deref(), os_transparency());
+    let (caption, border, text) = (litedock_core::frame::colorref(c.caption), litedock_core::frame::colorref(c.border), litedock_core::frame::colorref(c.text));
     unsafe {
         let h = hwnd.0 as _;
         DwmSetWindowAttribute(h, DWMWA_CAPTION_COLOR as _, &caption as *const u32 as *const _, 4);
+        DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR as _, &border as *const u32 as *const _, 4);
         DwmSetWindowAttribute(h, DWMWA_TEXT_COLOR as _, &text as *const u32 as *const _, 4);
     }
 }
 #[cfg(not(windows))]
-fn set_caption_color(_w: &tauri::WebviewWindow, _mode: &str) {}
+fn set_caption_color(_app: &AppHandle, _w: &tauri::WebviewWindow) {}
 
 /// Title bar / native controls: always dark (LiteDock has only the Dark and OLED themes).
 fn theme_frame(_mode: &str) -> Option<tauri::Theme> {
@@ -273,12 +275,28 @@ fn apply_window_theme(app: &AppHandle) {
             let _ = w.set_theme(theme_frame(&mode));
             let _ = w.set_background_color(Some(theme_bg(&mode)));
             if label == "main" {
-                set_caption_color(&w, &mode);
+                set_caption_color(app, &w);
             }
         }
     }
     // Not to the editor: it already shows the new theme (and may be mid-drag on the colour picker).
     let _ = app.emit_to(TRAY_LABEL, "theme", theme_payload(app));
+}
+
+/// A view the editor should open on when it starts ("keyboard", "settings"): set when the tray asks for one
+/// before the editor window exists, and taken by `bootstrap`, because an event sent then would be lost.
+static PENDING_VIEW: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Brings the editor up on one of its views (from the tray menu).
+fn open_view(app: &AppHandle, view: &str) {
+    hide_tray_menu(app);
+    if app.get_webview_window("main").is_some() {
+        show_window(app);
+        let _ = app.emit("show-view", view);
+    } else {
+        *PENDING_VIEW.lock().unwrap() = Some(view.to_string());
+        show_window(app);
+    }
 }
 
 fn show_window(app: &AppHandle) {
@@ -299,7 +317,7 @@ fn show_window(app: &AppHandle) {
         .on_new_window(popup_handler(app.clone()))
         .build();
     if let Ok(w) = built {
-        set_caption_color(&w, &mode);
+        set_caption_color(app, &w);
         // Closing the editor always ends a key test, so the LCD keys work again.
         w.on_window_event(|ev| {
             if matches!(ev, tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }) {
@@ -659,11 +677,8 @@ fn tray_do(app: AppHandle, s: S, what: String, value: Option<i64>, scene: Option
             show_window(&app);
             let _ = app.emit("check-update", ());
         }
-        "openKeyboard" => {
-            hide_tray_menu(&app);
-            show_window(&app);
-            let _ = app.emit("show-view", "keyboard");
-        }
+        "openKeyboard" => open_view(&app, "keyboard"),
+        "openSettings" => open_view(&app, "settings"),
         "quit" => {
             hide_tray_menu(&app);
             quit(&app);
@@ -734,6 +749,8 @@ struct Boot {
     whats_new_since: Option<String>,
     /// LiteDock crashed last time and the user hasn't dismissed the notice yet.
     last_crash: Option<CrashInfo>,
+    /// The view the tray asked for before this window existed ("keyboard", "settings").
+    open_view: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -759,6 +776,7 @@ fn bootstrap(s: S) -> Boot {
             (seen != updater::CURRENT).then_some(seen)
         },
         last_crash: errlog::last_crash().map(|(when, what)| CrashInfo { when, what }),
+        open_view: PENDING_VIEW.lock().unwrap().take(),
     }
 }
 
