@@ -121,15 +121,22 @@
       f = { id, node, refs: 0, key };
       filters.set(key, f);
     }
+    filters.delete(key);
+    filters.set(key, f); // most recently used last
     f.refs++;
     return f;
   }
+  // Unused filters stay cached for a while: redrawn controls (the keyboard section bar is rebuilt on every
+  // change) come back at the same size and reuse theirs instead of drawing a new map. Only the oldest unused
+  // ones are dropped, once more than KEEP are cached.
+  const KEEP = 24;
   function release(f) {
     if (!f) return;
-    f.refs--;
-    if (f.refs <= 0) {
-      f.node.remove();
-      filters.delete(f.key);
+    f.refs = Math.max(0, f.refs - 1);
+    if (f.refs > 0 || filters.size <= KEEP) return;
+    for (const [k, g] of filters) {
+      if (filters.size <= KEEP) break;
+      if (g.refs === 0) { g.node.remove(); filters.delete(k); }
     }
   }
 
@@ -258,5 +265,5 @@
   if (document.body) start();
   else document.addEventListener("DOMContentLoaded", start, { once: true });
 
-  window.LiteDockGlass = { canRefract, refresh: refreshAll, syncRange, drawMap, filters: () => filters.size };
+  window.LiteDockGlass = { canRefract, refresh: refreshAll, syncRange, drawMap, filters: () => filters.size, inUse: () => [...filters.values()].filter((f) => f.refs > 0).length };
 })();
