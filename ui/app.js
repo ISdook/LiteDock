@@ -1525,6 +1525,14 @@ function setupDialogs(boot) {
     renderGlass();
     showSaved();
   }));
+  // Live while dragging; the write to config.json is debounced by save().
+  $("#set-strength").oninput = (e) => {
+    const v = Theme.setGlassStrength(e.target.value);
+    cfg.settings.glassStrength = v;
+    $("#set-strength-val").textContent = v + "%";
+    save(false);
+  };
+  $("#set-strength").onchange = () => showSaved();
   $("#set-motion").onchange = (e) => { Theme.setReduceMotion(e.target.checked); showSaved(); };
   const setSetting = (k, v) => { cfg.settings[k] = v; save(false); };
   setupAppearance();
@@ -1752,6 +1760,16 @@ function renderGlass() {
     b.classList.toggle("on", on);
     b.setAttribute("aria-checked", String(on));
   });
+  // Glass strength only applies to Liquid Glass.
+  const liquid = Theme.glassEffective() === "liquid";
+  const sr = $("#set-strength"), sv = Theme.glassStrength();
+  if (document.activeElement !== sr) sr.value = sv;
+  sr.disabled = !liquid;
+  $("#set-strength-row").classList.toggle("dep-off", !liquid);
+  $("#set-strength-val").textContent = sv + "%";
+  $("#set-strength-hint").textContent = liquid
+    ? "How much Liquid Glass blurs, bends the light at its edges and glows. 50% is the standard look."
+    : "Used with the Liquid Glass material.";
   $("#set-glass-hint").textContent = Theme.transparencyReduced()
     ? "Transparency effects are off in Windows, so LiteDock shows solid surfaces for now."
     : GLASS_HINTS[m] || "";
@@ -1762,6 +1780,7 @@ function syncTheme() {
   Theme.apply({ mode: s.theme === "oled" ? "oled" : "dark", accent: s.accent || Theme.DEFAULT_ACCENT }); // old Light / System open as Dark
   // Material: config.json wins once one has been chosen; before that the old Glass effects switch counts.
   if (Theme.GLASS.includes(s.glass) && s.glass !== Theme.glass()) Theme.setGlass(s.glass);
+  if (s.glassStrength != null && s.glassStrength !== Theme.glassStrength()) Theme.setGlassStrength(s.glassStrength);
 }
 function setTheme(mode, accent) {
   const s = cfg.settings;

@@ -103,8 +103,21 @@
 
   const filters = new Map(); // key → { id, node, refs }
   let seq = 0;
-  function acquire(w, h, r, bezel, scale) {
-    const key = `${w}x${h}r${r}b${bezel}s${scale}`;
+  // Lens strength: the theme's --glass-refract-scale (px) times the Glass strength setting (--glass-k on
+  // <html>, 0–1; 0.5 = as designed, so the factor runs 0–2). Applied to every filter at once.
+  let strengthF = 1;
+  const readStrength = () => {
+    const k = parseFloat(getComputedStyle(root).getPropertyValue("--glass-k"));
+    return Number.isFinite(k) ? Math.max(0, Math.min(1, k)) * 2 : 1;
+  };
+  function applyStrength() {
+    const f = readStrength();
+    if (Math.abs(f - strengthF) < 0.001) return;
+    strengthF = f;
+    for (const g of filters.values()) g.dm.setAttribute("scale", Math.round(g.base * strengthF));
+  }
+  function acquire(w, h, r, bezel, base) {
+    const key = `${w}x${h}r${r}b${bezel}s${base}`;
     let f = filters.get(key);
     if (!f) {
       const id = `lg-refract-${++seq}`;
@@ -115,10 +128,10 @@
       for (const [k, v] of [["x", 0], ["y", 0], ["width", w], ["height", h], ["preserveAspectRatio", "none"], ["result", "lgmap"]]) im.setAttribute(k, v);
       im.setAttribute("href", drawMap(w, h, r, bezel));
       const dm = document.createElementNS(SVGNS, "feDisplacementMap");
-      for (const [k, v] of [["in", "SourceGraphic"], ["in2", "lgmap"], ["scale", scale], ["xChannelSelector", "R"], ["yChannelSelector", "G"]]) dm.setAttribute(k, v);
+      for (const [k, v] of [["in", "SourceGraphic"], ["in2", "lgmap"], ["scale", Math.round(base * strengthF)], ["xChannelSelector", "R"], ["yChannelSelector", "G"]]) dm.setAttribute(k, v);
       node.append(im, dm);
       svgDefs().append(node);
-      f = { id, node, refs: 0, key };
+      f = { id, node, dm, base, refs: 0, key };
       filters.set(key, f);
     }
     filters.delete(key);
@@ -260,7 +273,10 @@
     mo.observe(document.body, { childList: true, subtree: true });
     // Material or theme switched: rebuild (liquid on) or drop (liquid off) the filters; the bezel and
     // strength tokens differ between themes.
+    strengthF = readStrength();
     new MutationObserver(() => { refreshAll(); if (!liquid()) cool(); }).observe(root, { attributes: true, attributeFilter: ["data-glass", "data-theme"] });
+    // Glass strength lives in <html>'s style (--glass-k): follow it without rebuilding any maps.
+    new MutationObserver(applyStrength).observe(root, { attributes: true, attributeFilter: ["style"] });
   }
   if (document.body) start();
   else document.addEventListener("DOMContentLoaded", start, { once: true });

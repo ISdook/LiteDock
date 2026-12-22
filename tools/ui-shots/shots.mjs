@@ -107,6 +107,25 @@ for (const theme of ["dark", "oled"]) {
   await p.waitForTimeout(300);
   await shot(p, `${theme}-liquid-settings-controls`);
   if (thumb) await p.mouse.up();
+  // Glass strength slider: turned up, then the main view at that strength, then turned down
+  const setStrength = (v) => p.evaluate((v) => { const r = document.querySelector("#set-strength"); r.value = v; r.dispatchEvent(new Event("input", { bubbles: true })); }, v);
+  await p.evaluate(() => { const r = document.querySelector("#set-strength-row"); document.querySelector(".set-main").scrollTop += r.getBoundingClientRect().top - 330; });
+  await setStrength(90);
+  await p.waitForTimeout(400);
+  await shot(p, `${theme}-liquid-strength-90-settings`);
+  report.checks[theme].strength90 = await p.evaluate(() => ({ k: getComputedStyle(document.documentElement).getPropertyValue("--glass-k"), saved: window.__saved?.settings?.glassStrength ?? null, lens: document.querySelector("feDisplacementMap")?.getAttribute("scale") }));
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(400);
+  await shot(p, `${theme}-liquid-strength-90-main`);
+  await p.evaluate(() => window.openSettings("appearance"));
+  await p.waitForTimeout(500);
+  await setStrength(10);
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(400);
+  await shot(p, `${theme}-liquid-strength-10-main`);
+  await p.evaluate(() => window.openSettings("appearance"));
+  await p.waitForTimeout(500);
+  await setStrength(50);
   await p.keyboard.press("Escape");
   await p.waitForTimeout(400);
   // Keyboard view: section bar with the sliding pill, effect tiles, sliders
