@@ -1565,6 +1565,7 @@ function setupDialogs(boot) {
     syncUpdDeps();
     renderAdmin();
     renderAppearance();
+    renderZoom();
     $("#set-ver").textContent = `v${version}`;
     $("#set-datadir").textContent = boot.dataDir;
     $("#about").textContent = `Version ${version} · ${boot.portable ? "portable copy" : "installed"} · data in ${boot.dataDir}`;
@@ -1609,6 +1610,7 @@ function setupDialogs(boot) {
   $("#set-motion").onchange = (e) => { Theme.setReduceMotion(e.target.checked); showSaved(); };
   const setSetting = (k, v) => { cfg.settings[k] = v; save(false); };
   setupAppearance();
+  setupZoom();
   $("#set-admin-btn").onclick = restartAsAdmin;
   $("#set-brightness").oninput = (e) => { $("#set-brightness-val").textContent = e.target.value + "%"; setSetting("brightness", Number(e.target.value)); };
   $("#set-animations").onchange = (e) => setSetting("animations", e.target.checked);
@@ -1671,6 +1673,7 @@ function setupDialogs(boot) {
   // scripted animations (Motion.clear), so it always rests fully visible. A newer switch takes over cleanly:
   // `viewSeq` drops the older one, and clicking back during an exit simply restores the view that was leaving.
   let viewSeq = 0;
+  let viewMovingT = 0;
   const VIEWS = { deck: "#deck-view", keyboard: "#kb-view", settings: "#settings-view" };
   showView = async (v) => {
     if (!VIEWS[v]) v = "deck";
@@ -1692,9 +1695,14 @@ function setupDialogs(boot) {
       // Already the shown view, or one still fading out after a quick click away and back.
       Motion.clear(next);
       for (const o of others) if (!o.classList.contains("hidden")) { o.classList.add("hidden"); Motion.clear(o); }
+      document.documentElement.classList.remove("view-moving");
       return;
     }
     const leaving = others.filter((o) => !o.classList.contains("hidden"));
+    // While views fade, glass panels skip their edge lens (an SVG filter redrawn every frame under a
+    // moving layer); found by the stress test as stutter in Dark Liquid Glass. Back on when the switch ends.
+    document.documentElement.classList.add("view-moving");
+    clearTimeout(viewMovingT);
     if (leaving.length) {
       await Promise.all(leaving.map((o) => Motion.exit(o, { kind: "fade", speed: "exit" })));
       if (n !== viewSeq) return;
@@ -1704,7 +1712,10 @@ function setupDialogs(boot) {
     next.classList.remove("hidden");
     Motion.clear(next);
     if (v === "keyboard") window.LiteDockKeyboard?.show();
-    Motion.enter(next, { kind: "view", speed: "view" });
+    const a = Motion.enter(next, { kind: "view", speed: "view" });
+    const settle = () => { if (n === viewSeq) document.documentElement.classList.remove("view-moving"); };
+    if (a) a.finished.then(settle, settle); else settle();
+    viewMovingT = setTimeout(settle, 900); // backstop
   };
   document.querySelectorAll("#viewseg button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
   if (store.get("view", "deck") === "keyboard") setTimeout(() => showView("keyboard"), 0);
@@ -1896,6 +1907,55 @@ function renderAppearance() {
   if (document.activeElement !== hex) { hex.value = t.accent; hex.classList.remove("bad"); }
   $("#accent-reset").disabled = t.accent === Theme.DEFAULT_ACCENT;
 }
+// ---- zoom: the whole editor window bigger or smaller (WebView2's own zoom, saved in config.json)
+const ZOOM_STEPS = [67, 75, 80, 90, 100, 110, 125, 140, 150];
+const zoomNow = () => Math.min(150, Math.max(67, Number(cfg.settings.zoom) || 100));
+function renderZoom() {
+  const z = zoomNow();
+  $("#zoom-val").textContent = z + "%";
+  $("#zoom-out").disabled = z <= ZOOM_STEPS[0];
+  $("#zoom-in").disabled = z >= ZOOM_STEPS[ZOOM_STEPS.length - 1];
+}
+function setZoom(z, fromShortcut = false) {
+  z = Math.min(150, Math.max(67, Math.round(z)));
+  if (z === zoomNow()) { renderZoom(); return; }
+  cfg.settings.zoom = z === 100 ? null : z;
+  invoke("set_zoom", { percent: z }).catch(() => {});
+  save(false);
+  renderZoom();
+  if (fromShortcut && !window.settingsShown?.()) toast(`Zoom ${z}%`);
+}
+function zoomStep(dir) {
+  const z = zoomNow();
+  const next = dir > 0 ? ZOOM_STEPS.find((s) => s > z) : [...ZOOM_STEPS].reverse().find((s) => s < z);
+  if (next) setZoom(next, true);
+}
+function setupZoom() {
+  $("#zoom-out").onclick = () => zoomStep(-1);
+  $("#zoom-in").onclick = () => zoomStep(1);
+  $("#zoom-val").onclick = () => setZoom(100);
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return;
+    if (document.activeElement?.classList.contains("recording")) return; // recording a hotkey for a key
+    const k = e.key, c = e.code;
+    const dir = k === "=" || k === "+" || c === "NumpadAdd" ? 1 : k === "-" || k === "_" || c === "NumpadSubtract" ? -1 : k === "0" || c === "Numpad0" ? 0 : null;
+    if (dir == null) return;
+    e.preventDefault();
+    if (dir === 0) setZoom(100, true); else zoomStep(dir);
+  });
+  // Ctrl + wheel: one step per notch, however fast the wheel spins
+  let wheelAt = 0;
+  window.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - wheelAt < 90 || !e.deltaY) return;
+    wheelAt = now;
+    zoomStep(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+  renderZoom();
+}
+
 function setupAppearance() {
   document.querySelectorAll("#theme-modes .theme-mode").forEach((b) => (b.onclick = () => setTheme(b.dataset.mode, Theme.get().accent)));
   fill($("#accent-presets"), ACCENT_PRESETS.map(([hex, name]) => h("button", { class: "accent-sw", "data-hex": hex, title: name, style: `background:${hex}`, onclick: () => setTheme(Theme.get().mode, hex) })));

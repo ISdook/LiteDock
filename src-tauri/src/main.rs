@@ -299,6 +299,23 @@ fn open_view(app: &AppHandle, view: &str) {
     }
 }
 
+/// The editor's zoom (Settings > Appearance & style, Ctrl + / Ctrl - / Ctrl 0, Ctrl + wheel). WebView2's own
+/// zoom, so the page lays itself out for the smaller or larger space and stays sharp.
+fn apply_zoom(app: &AppHandle, w: &tauri::WebviewWindow) {
+    let z = shared(app).engine.lock().unwrap().cfg.settings.zoom_percent();
+    let _ = w.set_zoom(z as f64 / 100.0);
+}
+
+/// Zoom the editor now (the page saves the choice with the rest of the settings).
+#[tauri::command]
+fn set_zoom(app: AppHandle, percent: u16) {
+    use litedock_core::model::ZOOM_STEPS;
+    let p = percent.clamp(ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_zoom(p as f64 / 100.0);
+    }
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -318,6 +335,7 @@ fn show_window(app: &AppHandle) {
         .build();
     if let Ok(w) = built {
         set_caption_color(app, &w);
+        apply_zoom(app, &w);
         // Closing the editor always ends a key test, so the LCD keys work again.
         w.on_window_event(|ev| {
             if matches!(ev, tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }) {
@@ -760,7 +778,12 @@ struct CrashInfo {
 }
 
 #[tauri::command]
-fn bootstrap(s: S) -> Boot {
+fn bootstrap(app: AppHandle, s: S) -> Boot {
+    // The page is up: apply the frame colours and zoom again (the first start of WebView2 can reset them).
+    if let Some(w) = app.get_webview_window("main") {
+        set_caption_color(&app, &w);
+        apply_zoom(&app, &w);
+    }
     let (config, state) = s.snapshot();
     Boot {
         config,
@@ -2038,6 +2061,7 @@ fn main() {
             admin_status,
             restart_as_admin,
             bootstrap,
+            set_zoom,
             previews,
             preview_button,
             save_config,

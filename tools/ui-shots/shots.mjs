@@ -20,14 +20,18 @@ const report = { shots: [], checks: {} };
 setTimeout(() => { console.error("ui-shots: timed out"); process.exit(1); }, 6 * 60 * 1000).unref();
 const browser = await chromium.launch({ args: ["--force-color-profile=srgb", "--enable-gpu-rasterization"] });
 
-async function open({ theme = "dark", glass = "liquid", file = "index.html", w = 1360, h = 860, keepMotion = true } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+// zoom: the editor's zoom in percent. WebView2's zoom lays the page out in a smaller (or larger) CSS
+// viewport drawn at a higher (or lower) pixel ratio, which is exactly a viewport of w/zoom at that ratio.
+async function open({ theme = "dark", glass = "liquid", file = "index.html", w = 1360, h = 860, keepMotion = true, zoom = 100 } = {}) {
+  const z = zoom / 100;
+  const ctx = await browser.newContext({ viewport: { width: Math.round(w / z), height: Math.round(h / z) }, deviceScaleFactor: z });
   const p = await ctx.newPage();
   p.setDefaultTimeout(15000);
   p.on("pageerror", (e) => console.log("page error:", e.message));
   const d = structuredClone(data);
   d.cfg.settings.theme = theme;
   d.cfg.settings.glass = glass;
+  if (zoom !== 100) d.cfg.settings.zoom = zoom;
   await p.addInitScript(`
     window.__LD_DATA = ${JSON.stringify(d)};
     window.__LD_THEME = ${JSON.stringify({ mode: theme, accent: "#7389a9", glass, transparency: true })};
@@ -138,7 +142,8 @@ for (const theme of ["dark", "oled"]) {
     const pl = (uuid, name, author, kind, n) => ({ uuid, name, category: name, version: "1.0", author, iconUrl: null, kind, source: "litedock", needsNode: kind === "node", actions: [] });
     window.__LD_PLUGINS = { plugins: [pl("com.ex.obs", "OBS Studio", "Elgato", "node"), pl("com.ex.spotify", "Spotify", "Mirabox", "html"), pl("com.ex.hotkeys", "Photoshop keys", "Mirabox", "hotkeys")], hasNode: true, streamdockPlugins: true };
   });
-  for (const name of ["general", "device", "plugins", "updates", "backup", "logs"]) {
+  await p.mouse.move(700, 845); // no hover left on the navigation
+  for (const name of ["general", "appearance", "device", "lcd", "plugins", "updates", "backup", "logs", "about"]) {
     await p.evaluate((n) => window.openSettings(n), name);
     await p.waitForTimeout(700);
     await shot(p, `${theme}-settings-${name}`);
@@ -156,8 +161,8 @@ for (const theme of ["dark", "oled"]) {
   await p.fill("#set-search", "");
   await p.keyboard.press("Escape");
   await p.waitForTimeout(400);
-  // narrow window: the groups become one row of pills
-  await p.setViewportSize({ width: 700, height: 820 });
+  // the smallest window LiteDock allows (1080 x 680): slim navigation, Settings still side by side
+  await p.setViewportSize({ width: 1080, height: 680 });
   await p.evaluate(() => window.openSettings("device"));
   await p.waitForTimeout(700);
   await shot(p, `${theme}-settings-narrow`);
@@ -165,6 +170,17 @@ for (const theme of ["dark", "oled"]) {
   await p.setViewportSize({ width: 1360, height: 860 });
   report.checks[theme].errors = await errs(p);
   await ctx.close();
+
+  // Zoom: the editor and Settings at 80% and 125% (same 1360 x 860 window)
+  for (const zoom of [80, 125]) {
+    ({ p, ctx } = await open({ theme, zoom }));
+    await shot(p, `${theme}-zoom-${zoom}-main`);
+    await p.evaluate(() => window.openSettings("appearance"));
+    await p.waitForTimeout(700);
+    await shot(p, `${theme}-zoom-${zoom}-settings`);
+    report.checks[`${theme}-zoom-${zoom}`] = { errors: await errs(p), overflowX: await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1) };
+    await ctx.close();
+  }
 
   // Frosted and Solid, for comparison
   for (const glass of ["frosted", "solid"]) {

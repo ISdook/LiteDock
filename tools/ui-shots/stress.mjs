@@ -162,14 +162,35 @@ for (const [theme, glass] of [["dark", "liquid"], ["oled", "liquid"], ["dark", "
   await phase("editor", async () => {
     await p.click('#viewseg button[data-view="deck"]');
     await p.waitForTimeout(500);
-    const keys = await p.$$(".key");
-    for (let i = 0; i < 150 && keys.length; i++) { await keys[i % keys.length].click(); await p.waitForTimeout(10); }
-    const tabs = await p.$$("#page-tabs .tab");
-    for (let i = 0; i < 60 && tabs.length; i++) { await tabs[i % tabs.length].click(); await p.waitForTimeout(15); }
-    const scenes = await p.$$("#scene-list li");
-    for (let i = 0; i < 60 && scenes.length; i++) { await scenes[i % scenes.length].click(); await p.waitForTimeout(20); }
+    // locators, not handles: the deck, tabs and scene list are redrawn as they change
+    const nKeys = await p.locator(".key").count();
+    for (let i = 0; i < 150 && nKeys; i++) { await p.locator(".key").nth(i % nKeys).click(); await p.waitForTimeout(10); }
+    const nTabs = await p.locator("#page-tabs .tab").count();
+    for (let i = 0; i < 60 && nTabs; i++) { await p.locator("#page-tabs .tab").nth(i % nTabs).click(); await p.waitForTimeout(15); }
+    const nScenes = Math.min(12, await p.locator("#scene-list li").count());
+    for (let i = 0; i < 60 && nScenes; i++) { await p.locator("#scene-list li").nth(i % nScenes).click(); await p.waitForTimeout(20); }
     for (let i = 0; i < 40; i++) { await p.click(`#lib-tabs button >> nth=${i % 2}`); await p.waitForTimeout(15); }
     for (const q of ["a", "ap", "app", "", "spot", "volume", ""]) { await p.fill("#lib-search", q); await p.waitForTimeout(120); }
+  });
+
+  // 5b. zoom: shortcuts, Ctrl + wheel and the Settings buttons, past both ends
+  await phase("zoom", async () => {
+    await p.mouse.move(700, 400);
+    for (let i = 0; i < 12; i++) { await p.keyboard.press("Control+Equal"); await p.waitForTimeout(30); }
+    let z = await p.evaluate(() => document.querySelector("#zoom-val").textContent);
+    if (z !== "150%") fail(name, `zoom: Ctrl + stopped at ${z}, expected 150%`);
+    for (let i = 0; i < 30; i++) { await p.keyboard.down("Control"); await p.mouse.wheel(0, 120); await p.keyboard.up("Control"); await p.waitForTimeout(100); }
+    z = await p.evaluate(() => document.querySelector("#zoom-val").textContent);
+    if (z !== "67%") fail(name, `zoom: Ctrl + wheel stopped at ${z}, expected 67%`);
+    await p.keyboard.press("Control+Digit0");
+    await p.evaluate(() => window.openSettings("appearance"));
+    await p.waitForTimeout(300);
+    for (let i = 0; i < 10; i++) { await p.click("#zoom-in", { force: i > 6 }).catch(() => {}); await p.waitForTimeout(20); }
+    await p.click("#zoom-val");
+    await p.waitForTimeout(300);
+    z = await p.evaluate(() => [document.querySelector("#zoom-val").textContent, window.__saved?.settings?.zoom ?? null]);
+    if (z[0] !== "100%") fail(name, `zoom: reset shows ${z[0]}`);
+    if (await p.evaluate(() => document.documentElement.classList.contains("view-moving"))) fail(name, "views: view-moving left on");
   });
 
   // 6. window sizes: from the minimum size to wide, many times, on every view
