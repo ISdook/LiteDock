@@ -71,6 +71,8 @@ const SCREENS = [
 // Measures one screen state: the font-metric estimate (dx/dy) and the drawn pixels (pdx/pdy). The pixels decide:
 // a number counts as off when its drawn ink is off by more than the tolerance.
 async function measure(p) {
+  // no pointer sheen while picturing: it follows the mouse and would differ between the three pictures
+  await p.evaluate(() => { window.dispatchEvent(new Event("blur")); document.querySelectorAll(".lg-hot").forEach((e) => e.classList.remove("lg-hot")); });
   const found = await p.evaluate(MEASURE, true);
   const shot = async (cls) => {
     await p.evaluate((cls) => { document.documentElement.classList.remove("ld-hd", "ld-ht"); document.documentElement.classList.add("ld-px", ...cls); }, cls);
