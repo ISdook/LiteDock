@@ -83,6 +83,19 @@ jobs:
             target/release/bundle/nsis/*-portable.zip
             target/release/bundle/nsis/SHA256SUMS.txt
 
+      # Run by hand only: the installer and portable zip also go into the job log (base64), for test copies
+      # where artifact downloads aren't reachable. Never part of a release.
+      - name: Test copies into the log
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          Get-ChildItem target/release/bundle/nsis -Include *-setup.exe,*-portable.zip -Recurse | ForEach-Object {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            $n = [math]::Ceiling($b.Length / 8000)
+            for ($i = 0; $i -lt $n; $i++) { "@@FILE $($_.Name) $($i + 1)/$n " + $b.Substring($i * 8000, [math]::Min(8000, $b.Length - $i * 8000)) }
+            "@@SHA $($_.Name) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash)"
+          }
+
       - name: Release notes from CHANGELOG.md
         if: steps.ver.outputs.release == 'true'
         shell: pwsh
