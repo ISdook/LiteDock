@@ -2,7 +2,7 @@
 // screenshots of the main views in each theme and material, plus a report of what the page did.
 //   npm install --no-save playwright && npx playwright install chromium
 //   node tools/ui-shots/shots.mjs <out-dir>
-// Used by .github/workflows/ui-shots.yml (run it from the Actions tab). Nothing here ships with the app.
+// Used by the ui-shots job in .github/workflows/build.yml (run the workflow by hand). Nothing here ships with the app.
 import { chromium } from "playwright";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
