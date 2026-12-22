@@ -1,0 +1,50 @@
+# Starts the built portable LiteDock on a Windows runner in each theme and material, and saves a picture of
+# the real window (title bar included), to check that the native title bar follows the theme and glass.
+# Used by the win-shots job in .github/workflows/build.yml (manual runs only). Nothing here ships with the app.
+param([Parameter(Mandatory)] [string] $Zip, [string] $Out = "win-shots")
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class W {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
+}
+"@
+New-Item -ItemType Directory -Force $Out | Out-Null
+$scr = [System.Windows.Forms.Screen]::PrimaryScreen
+Write-Host "screen: $([System.Windows.Forms.SystemInformation]::PrimaryMonitorSize)"
+foreach ($combo in @("dark liquid", "dark frosted", "dark solid", "oled liquid", "oled frosted", "oled solid")) {
+  $theme, $glass = $combo.Split(" ")
+  $dir = Join-Path $env:RUNNER_TEMP "ld-$theme-$glass"
+  Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+  Expand-Archive $Zip -DestinationPath $dir
+  $app = Join-Path $dir "LiteDock"
+  New-Item -ItemType Directory -Force "$app/data" | Out-Null
+  "{`"version`":1,`"settings`":{`"theme`":`"$theme`",`"glass`":`"$glass`",`"openEditorOnStart`":true,`"showWhatsNew`":false,`"updateMode`":`"off`"}}" | Out-File -Encoding ascii "$app/data/config.json"
+  $p = Start-Process -FilePath "$app/LiteDock.exe" -PassThru
+  $h = [IntPtr]::Zero
+  for ($i = 0; $i -lt 40 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $p.Refresh(); $h = $p.MainWindowHandle }
+  if ($h -eq [IntPtr]::Zero) { Write-Host "no window for $combo"; Stop-Process $p -Force; continue }
+  [W]::MoveWindow($h, 0, 0, 1080, 680, $true) | Out-Null
+  [W]::SetForegroundWindow($h) | Out-Null
+  Start-Sleep -Seconds 5
+  $r = New-Object W+RECT
+  [W]::DwmGetWindowAttribute($h, 9, [ref] $r, 16) | Out-Null # DWMWA_EXTENDED_FRAME_BOUNDS
+  $w = [Math]::Min($r.R, $scr.Bounds.Width) - [Math]::Max($r.L, 0); $ht = [Math]::Min($r.B, $scr.Bounds.Height) - [Math]::Max($r.T, 0)
+  $bmp = New-Object System.Drawing.Bitmap $w, $ht
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen([Math]::Max($r.L, 0), [Math]::Max($r.T, 0), 0, 0, $bmp.Size)
+  $file = Join-Path $Out "win-$theme-$glass.png"
+  $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+  $g.Dispose(); $bmp.Dispose()
+  Write-Host "saved $file ($w x $ht)"
+  if ($env:UI_SHOTS_LOG -eq "1") {
+    $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($file)); $n = [Math]::Ceiling($b64.Length / 8000)
+    for ($k = 0; $k -lt $n; $k++) { Write-Host ("@@SHOT win-$theme-$glass {0}/{1} {2}" -f ($k + 1), $n, $b64.Substring($k * 8000, [Math]::Min(8000, $b64.Length - $k * 8000))) }
+  }
+  Stop-Process $p -Force
+  Start-Sleep -Seconds 1
+}

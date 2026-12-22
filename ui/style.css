@@ -838,10 +838,11 @@ dialog.whatsnew .dlg-foot { padding: 12px 24px 18px; }
 /* ---------------------------------------------------------------- settings
    Two columns inside the dialog: a floating glass card with the categories (pill for the open one) on the
    left, and the open category's section cards on the right. Collapses to one column when narrow. */
-dialog.settings { width: min(980px, 94vw); height: min(680px, 90vh); padding: 0; display: none; overflow: hidden; }
-dialog.settings[open] { display: grid; grid-template-columns: 236px minmax(0, 1fr); }
+/* Settings is a page of the main window (a view like the deck), never a pop-up. */
+.settings.setview { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr); overflow: hidden; }
 .set-nav {
-  margin: 14px 0 14px 14px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-card);
+  margin: var(--gap) 0 var(--gap) var(--gap); background: var(--panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel);
+  border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--specular), var(--shadow-sm);
   padding: 16px 10px 12px; display: flex; flex-direction: column; gap: 3px; overflow: auto;
 }
 .set-brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; }
@@ -907,7 +908,7 @@ input.switch:focus-visible { outline: 2px solid var(--accent-border); outline-of
 .set-col { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 0; }
 .set-lead { margin: -8px 0 0 !important; color: var(--muted); font-size: 13px; }
 /* each group is a glass section card with a bold title */
-.set-group { display: flex; flex-direction: column; gap: 12px; padding: 22px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-card); }
+.set-group { display: flex; flex-direction: column; gap: 12px; padding: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--specular); }
 .set-card { display: flex; flex-direction: column; background: var(--field); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
 .set-card > .set-row { background: transparent; border: 0; border-radius: 0; }
 .set-card > .set-row + .set-row { border-top: 1px solid var(--line); }
@@ -936,6 +937,7 @@ button.primary.danger-fill:hover { background: color-mix(in srgb, var(--bad), #f
 .settings.searching .set-pane > h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 4px 0 0; }
 .settings.searching .set-lead, .settings.searching .about-hero + p { display: none; }
 .settings .s-miss { display: none !important; }
+.settings.searching .s-hit { box-shadow: inset 3px 0 0 var(--accent); background: color-mix(in srgb, var(--accent-subtle) 60%, transparent); }
 /* Settings layout (AniTrack-style, LiteDock look): the side list is split into groups under small uppercase
    headings; each section is one card with a title, a one-line grey description and its rows separated by
    hairlines; status boxes (keyboard, plugins, Stream Dock) show an icon, a status pill and pill buttons; each
@@ -971,7 +973,7 @@ dialog.confirm h2 { font-size: 17px; margin-bottom: 6px; }
 dialog.confirm p { margin: 0; line-height: 1.5; }
 /* narrow windows: categories become a scrollable row of pills above the content */
 @media (max-width: 760px) {
-  dialog.settings[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings.setview { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .set-nav { margin: 12px 12px 0; padding: 10px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; overflow: visible; }
   .set-brand { display: none; }
   .set-search { padding: 0; flex: 1 1 200px; }
@@ -1198,7 +1200,6 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 /* ---------------------------------------------------------------- concentric corners
    Nested rounded shapes share a centre: outer radius = inner radius + the gap between them. */
 :root { --r-xl: 24px; }
-dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* category card is inset 14px */
 .keys { border-radius: calc(12px + 14px); }                                /* 12px keys, 14px well padding */
 .deck { border-radius: calc(12px + 14px + 18px); }                         /* the well, 18px deck padding */
 .kb-lcd { border-radius: calc(6px + 6px); }
@@ -1269,7 +1270,8 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
 [data-glass="liquid"] .banner { border-color: color-mix(in srgb, var(--accent-border) 40%, var(--glass-border)); }
 /* -- content cards: calmer, more opaque glass, the same rims */
 [data-glass="liquid"] .library, [data-glass="liquid"] .inspector, [data-glass="liquid"] .kb-card,
-[data-glass="liquid"] .kb-edit, [data-glass="liquid"] .kb-off, [data-glass="liquid"] .kb-empty {
+[data-glass="liquid"] .kb-edit, [data-glass="liquid"] .kb-off, [data-glass="liquid"] .kb-empty,
+[data-glass="liquid"] .set-nav, [data-glass="liquid"] .set-group {
   border-color: var(--glass-border); box-shadow: var(--glass-rim-soft), var(--glass-shadow);
 }
 [data-glass="liquid"] .kb-empty { border-color: var(--line-strong); }
@@ -1295,7 +1297,7 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
 [data-glass="liquid"] .theme-switch, [data-glass="liquid"] .library { position: relative; }
 [data-glass="liquid"] .banner::after, [data-glass="liquid"] .kb-tabs::after, [data-glass="liquid"] .toast::after,
 [data-glass="liquid"] .seg::after, [data-glass="liquid"] .theme-switch::after, [data-glass="liquid"] .library::after,
-[data-glass="liquid"] dialog.settings::after, [data-glass="liquid"] dialog.whatsnew::after, [data-glass="liquid"] dialog.confirm::after,
+[data-glass="liquid"] dialog.whatsnew::after, [data-glass="liquid"] dialog.confirm::after,
 [data-glass="liquid"] .has-ind > .m-ind::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 1;
   background: linear-gradient(155deg, var(--glass-specular-top) 0%, rgba(255, 255, 255, .05) 24%, rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, 0) 64%, var(--glass-rim-tint) 100%);
@@ -1465,7 +1467,8 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
 :root[data-theme="oled"][data-glass="liquid"] .kb-card, :root[data-theme="oled"][data-glass="liquid"] .kb-edit,
 :root[data-theme="oled"][data-glass="liquid"] .kb-off, :root[data-theme="oled"][data-glass="liquid"] .kb-empty,
 :root[data-theme="oled"][data-glass="liquid"] .kb-tabs, :root[data-theme="oled"][data-glass="liquid"] .banner,
-:root[data-theme="oled"][data-glass="liquid"] .kb-board {
+:root[data-theme="oled"][data-glass="liquid"] .kb-board, :root[data-theme="oled"][data-glass="liquid"] .set-nav,
+:root[data-theme="oled"][data-glass="liquid"] .set-group {
   background: #000000; -webkit-backdrop-filter: none; backdrop-filter: none;
   --glass-refract-scale: 0; /* liquid-glass.js: no lens on a black panel over black */
 }

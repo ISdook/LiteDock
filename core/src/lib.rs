@@ -4,6 +4,7 @@
 pub mod builtin;
 pub mod changelog;
 pub mod engine;
+pub mod frame;
 pub mod importer;
 pub mod kbd;
 pub mod model;
