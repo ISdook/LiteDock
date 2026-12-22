@@ -150,7 +150,8 @@
      there is nothing behind it to bend: it gets the glass rims, droplet controls and lit pills. */
   :root, [data-theme="dark"] { --glass-top: rgba(255, 255, 255, .24); --glass-bottom: rgba(255, 255, 255, .09); --glass-tint: rgba(255, 255, 255, .11); --glass-pill: rgba(255, 255, 255, .075); }
   [data-theme="oled"] { --glass-top: rgba(255, 255, 255, .2); --glass-bottom: rgba(255, 255, 255, .08); --glass-tint: color-mix(in srgb, var(--accent-border) 38%, transparent); --glass-pill: rgba(255, 255, 255, .07); }
-  [data-theme="oled"][data-glass="liquid"] { --card: rgba(18, 20, 28, .56); --ambient: radial-gradient(300px 220px at 100% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 75%), radial-gradient(260px 200px at 0% 100%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 75%); }
+  /* OLED: the menu stays true black (no glow behind it); its card is black glass with lit edges */
+  [data-theme="oled"][data-glass="liquid"] { --card: #000000; --ambient: none; --glass-top: rgba(255, 255, 255, .17); }
   [data-glass="liquid"] body { box-shadow: inset 0 1px 0 var(--glass-top); }
   [data-glass="liquid"] .card {
     position: relative; background: linear-gradient(180deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, 0) 40%), var(--card);

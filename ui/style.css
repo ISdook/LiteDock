@@ -198,28 +198,26 @@
   --kb-lcd-line: #1c1f27;
   --kb-lcd-from: #10131c;
   --kb-lcd-to: #0a0c12;
-  /* Liquid Glass (smoked crystal over true black). The canvas stays #000; a faint, static glow tinted with
-     the accent sits behind the floating glass so it has light to bend. */
-  --glass-bg: rgba(18, 20, 28, .56);
-  --glass-bg-content: rgba(12, 13, 18, .72);
+  /* Liquid Glass on OLED: everything that stays on screen (canvas, navigation, cards, bars) is true #000 so
+     those pixels stay off; the glass shows as lit 1px edges and a faint accent glow that hugs each panel.
+     Only things that come and go (dialogs, toasts, menus) are smoked translucent glass. */
+  --glass-bg: #000000;
+  --glass-bg-content: #000000;
   --glass-bg-elevated: rgba(14, 16, 22, .86);
-  --glass-bg-nav: rgba(5, 6, 9, .72);
+  --glass-bg-nav: #000000;
   --glass-bg-pill: rgba(255, 255, 255, .08);
-  --glass-specular-top: rgba(255, 255, 255, .22);
-  --glass-specular-bottom: rgba(255, 255, 255, .09);
-  --glass-specular-side: rgba(255, 255, 255, .04);
-  --glass-spec-top-a: .22;
-  --glass-spec-bottom-a: .09;
-  --glass-spec-side-a: .04;
+  --glass-specular-top: rgba(255, 255, 255, .18);
+  --glass-specular-bottom: rgba(255, 255, 255, .07);
+  --glass-specular-side: rgba(255, 255, 255, .035);
+  --glass-spec-top-a: .18;
+  --glass-spec-bottom-a: .07;
+  --glass-spec-side-a: .035;
   --glass-sheen-a: .09;
   --glass-rim-tint: color-mix(in srgb, var(--accent-border) 38%, transparent);
   --glass-border: rgba(255, 255, 255, .12);
-  --glass-shadow: 0 0 0 1px rgba(255, 255, 255, .025), 0 18px 44px -16px rgba(0, 0, 0, .95);
+  --glass-shadow: 0 0 0 1px rgba(255, 255, 255, .02);
   --glass-sheen: rgba(255, 255, 255, .09);
-  --glass-ambient:
-    radial-gradient(820px 640px at 94% 10%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 72%),
-    radial-gradient(760px 560px at 18% 104%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%),
-    radial-gradient(520px 420px at 50% 46%, color-mix(in srgb, var(--accent) 4%, transparent), transparent 70%);
+  --glass-ambient: none;
   color-scheme: dark;
 }
 
@@ -1219,7 +1217,6 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
 }
 [data-glass="liquid"] .main-col::before { opacity: min(1, calc(.25 + .75 * var(--glass-f))); }
 [data-glass="liquid"] .main-col::after { opacity: clamp(0, calc(var(--glass-f) - 1), 1); }
-[data-theme="oled"][data-glass="liquid"] body { background: radial-gradient(420px 520px at 0% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%), var(--bg); }
 
 /* -- navigation rail: smoked glass with a lit right-hand edge */
 [data-glass="liquid"] .nav {
@@ -1418,3 +1415,31 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
 /* the pill under the open page doesn't follow a hover lift, so the tabs keep still while it is there */
 .tabs.has-ind > .tab:hover { transform: none; }
 .theme-preview .demo-range { width: 140px; }
+
+/* ---------------------------------------------------------------- Liquid Glass on OLED: burn-in friendly
+   True black stays true black at every Glass strength: no glow on the canvas, black fills on everything that
+   stays on screen, and nothing to blur or bend behind them (so no backdrop work either). Rims are kept dim
+   (they grow less with strength than in Dark), and the accent glow is a thin halo that hugs each panel. */
+[data-theme="oled"][data-glass="liquid"] {
+  --glass-rim-f: calc(.45 + .35 * var(--glass-f));       /* at most 1.15× the standard rim */
+  --glass-halo: 0 0 calc(6px + 6px * var(--glass-f)) -5px color-mix(in srgb, var(--accent-border) 30%, transparent);
+  --glass-glow: calc(4px + 6px * var(--glass-f));         /* pills and sliders: a tighter glow than in Dark */
+}
+:root[data-theme="oled"][data-glass="liquid"] .nav, :root[data-theme="oled"][data-glass="liquid"] .sidebar,
+:root[data-theme="oled"][data-glass="liquid"] .library, :root[data-theme="oled"][data-glass="liquid"] .inspector,
+:root[data-theme="oled"][data-glass="liquid"] .kb-card, :root[data-theme="oled"][data-glass="liquid"] .kb-edit,
+:root[data-theme="oled"][data-glass="liquid"] .kb-off, :root[data-theme="oled"][data-glass="liquid"] .kb-empty,
+:root[data-theme="oled"][data-glass="liquid"] .kb-tabs, :root[data-theme="oled"][data-glass="liquid"] .banner,
+:root[data-theme="oled"][data-glass="liquid"] .kb-board {
+  background: #000000; -webkit-backdrop-filter: none; backdrop-filter: none;
+  --glass-refract-scale: 0; /* liquid-glass.js: no lens on a black panel over black */
+}
+:root[data-theme="oled"][data-glass="liquid"] .sidebar, :root[data-theme="oled"][data-glass="liquid"] .library,
+:root[data-theme="oled"][data-glass="liquid"] .inspector, :root[data-theme="oled"][data-glass="liquid"] .kb-card,
+:root[data-theme="oled"][data-glass="liquid"] .kb-edit, :root[data-theme="oled"][data-glass="liquid"] .kb-tabs,
+:root[data-theme="oled"][data-glass="liquid"] .banner {
+  box-shadow: var(--glass-rim), var(--glass-halo);
+}
+:root[data-theme="oled"][data-glass="liquid"] .nav { box-shadow: inset -1px 0 0 0 var(--glass-specular-side); }
+:root[data-theme="oled"][data-glass="liquid"] .kb-board { box-shadow: var(--glass-rim), var(--glass-halo); }
+:root[data-theme="oled"][data-glass="liquid"] .main-col::before, :root[data-theme="oled"][data-glass="liquid"] .main-col::after { display: none; }

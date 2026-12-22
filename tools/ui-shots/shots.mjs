@@ -110,13 +110,13 @@ for (const theme of ["dark", "oled"]) {
   // Glass strength slider: turned up, then the main view at that strength, then turned down
   const setStrength = (v) => p.evaluate((v) => { const r = document.querySelector("#set-strength"); r.value = v; r.dispatchEvent(new Event("input", { bubbles: true })); }, v);
   await p.evaluate(() => { const r = document.querySelector("#set-strength-row"); document.querySelector(".set-main").scrollTop += r.getBoundingClientRect().top - 330; });
-  await setStrength(90);
+  await setStrength(100);
   await p.waitForTimeout(400);
-  await shot(p, `${theme}-liquid-strength-90-settings`);
-  report.checks[theme].strength90 = await p.evaluate(() => ({ k: getComputedStyle(document.documentElement).getPropertyValue("--glass-k"), saved: window.__saved?.settings?.glassStrength ?? null, lens: document.querySelector("feDisplacementMap")?.getAttribute("scale") }));
+  await shot(p, `${theme}-liquid-strength-100-settings`);
+  report.checks[theme].strength100 = await p.evaluate(() => ({ k: getComputedStyle(document.documentElement).getPropertyValue("--glass-k"), saved: window.__saved?.settings?.glassStrength ?? null, lens: document.querySelector("feDisplacementMap")?.getAttribute("scale") }));
   await p.keyboard.press("Escape");
   await p.waitForTimeout(400);
-  await shot(p, `${theme}-liquid-strength-90-main`);
+  await shot(p, `${theme}-liquid-strength-100-main`);
   await p.evaluate(() => window.openSettings("appearance"));
   await p.waitForTimeout(500);
   await setStrength(10);
