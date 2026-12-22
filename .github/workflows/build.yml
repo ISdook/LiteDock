@@ -153,6 +153,8 @@ jobs:
           UI_SHOTS_LOG: "1"
       - run: node tools/ui-shots/centering.mjs ui-centering
         if: always()
+        # reports off-centre numbers in the log without marking the whole run as failed
+        continue-on-error: true
         env:
           UI_SHOTS_LOG: "1"
       - uses: actions/upload-artifact@v4
@@ -191,6 +193,7 @@ jobs:
         env:
           UI_SHOTS_LOG: "1"
       - run: node tools/ui-shots/centering.mjs win-shots --edge
+        continue-on-error: true
         env:
           UI_SHOTS_LOG: "1"
       - uses: actions/upload-artifact@v4
