@@ -42,8 +42,15 @@ async function open({ theme = "dark", glass = "liquid", file = "index.html", w =
 }
 async function shot(p, name, opts = {}) {
   const file = path.join(out, name + ".png");
-  await p.screenshot({ path: file, ...opts });
+  const buf = await p.screenshot({ path: file, ...opts });
   report.shots.push(name);
+  // UI_SHOTS_LOG=1: also print the picture into the job log (base64 in lines), for readers who can reach
+  // the log but not the artifact storage.
+  if (process.env.UI_SHOTS_LOG === "1") {
+    const b64 = buf.toString("base64");
+    const n = Math.ceil(b64.length / 8000);
+    for (let i = 0; i < n; i++) console.log(`@@SHOT ${name} ${i + 1}/${n} ${b64.slice(i * 8000, (i + 1) * 8000)}`);
+  }
 }
 const errs = async (p) => p.evaluate(() => window.__errs);
 

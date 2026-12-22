@@ -127,6 +127,8 @@ jobs:
       - run: npm install --no-save playwright@1.49.1
       - run: npx playwright install --with-deps chromium
       - run: node tools/ui-shots/shots.mjs ui-shots
+        env:
+          UI_SHOTS_LOG: "1"
       - uses: actions/upload-artifact@v4
         with:
           name: ui-shots
