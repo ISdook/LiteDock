@@ -193,10 +193,43 @@ fn theme_settings(app: &AppHandle) -> (String, Option<String>) {
 /// The accent used when none is chosen (steel blue). Same as DEFAULT_ACCENT in ui/theme.js.
 const DEFAULT_ACCENT: &str = "#7389a9";
 
+/// The surface material from config.json ("liquid", "frosted", "solid"), or None when never chosen.
+fn glass_setting(app: &AppHandle) -> Option<String> {
+    let s = shared(app);
+    let e = s.engine.lock().unwrap();
+    e.cfg.settings.glass_mode().map(str::to_string)
+}
+
+/// Windows' own "Transparency effects" switch (Settings > Personalization > Colors). When it is off,
+/// LiteDock draws solid surfaces whatever its own glass setting says.
+#[cfg(windows)]
+fn os_transparency() -> bool {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .and_then(|k| k.get_value::<u32, _>("EnableTransparency"))
+        .map(|v| v != 0)
+        .unwrap_or(true)
+}
+#[cfg(not(windows))]
+fn os_transparency() -> bool {
+    true
+}
+
+/// Theme payload for theme.js (also sent to the tray menu when the theme changes).
+fn theme_payload(app: &AppHandle) -> serde_json::Value {
+    let (mode, accent) = theme_settings(app);
+    serde_json::json!({
+        "mode": mode,
+        "accent": accent.unwrap_or_else(|| DEFAULT_ACCENT.into()),
+        "glass": glass_setting(app),
+        "transparency": os_transparency(),
+    })
+}
+
 /// Runs before a window's page loads: theme.js reads it and applies the theme before first paint.
 fn theme_script(app: &AppHandle) -> String {
-    let (mode, accent) = theme_settings(app);
-    format!("window.__LD_THEME = {};", serde_json::json!({ "mode": mode, "accent": accent.unwrap_or_else(|| DEFAULT_ACCENT.into()) }))
+    format!("window.__LD_THEME = {};", theme_payload(app))
 }
 
 /// Window background (shown for a moment before the page draws) matching the theme.
@@ -233,7 +266,7 @@ fn theme_frame(_mode: &str) -> Option<tauri::Theme> {
 
 /// After the theme changed in Settings: update the open windows' frames, and the tray menu's page.
 fn apply_window_theme(app: &AppHandle) {
-    let (mode, accent) = theme_settings(app);
+    let (mode, _) = theme_settings(app);
     for label in ["main", TRAY_LABEL] {
         if let Some(w) = app.get_webview_window(label) {
             let _ = w.set_theme(theme_frame(&mode));
@@ -244,7 +277,7 @@ fn apply_window_theme(app: &AppHandle) {
         }
     }
     // Not to the editor: it already shows the new theme (and may be mid-drag on the colour picker).
-    let _ = app.emit_to(TRAY_LABEL, "theme", serde_json::json!({ "mode": mode, "accent": accent.unwrap_or_else(|| DEFAULT_ACCENT.into()) }));
+    let _ = app.emit_to(TRAY_LABEL, "theme", theme_payload(app));
 }
 
 fn show_window(app: &AppHandle) {
@@ -800,7 +833,7 @@ fn save_config(app: AppHandle, s: S, config: Config) -> AppState {
     s.save_config();
     s.save_state();
     apply_settings(&s, &before, &after);
-    if before.theme != after.theme || before.accent != after.accent {
+    if before.theme != after.theme || before.accent != after.accent || before.glass != after.glass {
         apply_window_theme(&app);
     }
     s.push_page();

@@ -154,7 +154,7 @@
           <div class="set-group">
             <h3>Effects</h3>
             <div class="set-card">
-              <label class="set-row" data-k="glass blur transparency translucent effects solid readability performance"><div><b>Glass effects</b><span>See-through, softly blurred dialogs and pop-ups. Turn off for solid surfaces that are easier to read.</span></div><input type="checkbox" class="switch" id="set-glass" /></label>
+              <div class="set-row" id="set-glass-row" data-k="glass liquid glass material frosted solid blur transparency translucent refraction effects readability performance"><div><b>Material</b><span id="set-glass-hint"></span></div><div class="seg set-seg" id="set-glass" role="radiogroup" aria-label="Material"><button data-glass="liquid" role="radio">Liquid Glass</button><button data-glass="frosted" role="radio">Frosted</button><button data-glass="solid" role="radio">Solid</button></div></div>
               <label class="set-row" data-k="motion animation animations reduce reduced movement accessibility sliding zoom effects"><div><b>Reduce motion</b><span>Quick fades instead of sliding and zooming. LiteDock also does this by itself when Windows' animation effects are off.</span></div><input type="checkbox" class="switch" id="set-motion" /></label>
             </div>
           </div>
@@ -167,6 +167,7 @@
               <span class="link-text">Link text</span>
               <input class="demo" placeholder="Text field" aria-label="Sample text field" />
               <input type="checkbox" class="switch" checked aria-label="Sample switch" />
+              <input type="range" class="demo-range" min="0" max="100" value="60" aria-label="Sample slider" />
             </div>
           </div>
         </section>
@@ -193,7 +194,7 @@
           <h2>Updates</h2>
           <div class="set-group" data-k="update version check download install status">
             <div class="upd-card" id="upd-card">
-              <div class="upd-icon" id="upd-icon">✓</div>
+              <div class="upd-icon" id="upd-icon"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3 2.9 6.6-6.6"/></svg></div>
               <div class="upd-text"><b id="upd-title">You're up to date</b><span id="upd-sub"></span>
                 <div class="upd-bar hidden" id="upd-bar"><div id="upd-fill"></div></div>
               </div>
@@ -245,7 +246,7 @@
           <p class="set-lead">Logs that help find and fix problems.</p>
           <div class="set-group" data-k="error log crash problems bug diagnostics keyboard connection plugins">
             <div class="upd-card" id="log-card">
-              <div class="upd-icon" id="log-icon">✓</div>
+              <div class="upd-icon" id="log-icon"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3 2.9 6.6-6.6"/></svg></div>
               <div class="upd-text"><b id="log-title">No problems logged</b><span id="log-sub"></span></div>
               <div class="upd-actions">
                 <button id="log-open" class="ghost" title="Open the log file in Notepad">Open file</button>
@@ -372,6 +373,7 @@
   <script src="icons.js"></script>
   <script src="library.js"></script>
   <script src="motion.js"></script>
+  <script src="liquid-glass.js"></script>
   <script src="app.js"></script>
   <script src="keyboard.js"></script>
 </body>
