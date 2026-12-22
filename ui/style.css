@@ -1376,9 +1376,9 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
     linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 60%) 0 0 / var(--val, 50%) 100% no-repeat,
     linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent) calc(var(--val, 50%) - 2%), color-mix(in srgb, var(--accent), #ffffff 35%) var(--val, 50%), var(--track) var(--val, 50%));
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, .5), inset 0 -1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px var(--glass-border);
-  filter: drop-shadow(0 0 calc(var(--glass-glow) * .6) var(--accent-glow));
+  filter: drop-shadow(0 0 calc(var(--glass-glow) * .25) var(--accent-glow)) drop-shadow(0 0 var(--glass-glow) var(--accent-glow));
 }
-[data-glass="liquid"] input.glow-range::-webkit-slider-thumb { margin-top: -5px; box-shadow: 0 1px 4px rgba(0, 0, 0, .5), 0 0 var(--glass-glow) -2px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(0, 0, 0, .12); }
+[data-glass="liquid"] input.glow-range::-webkit-slider-thumb { margin-top: -5px; box-shadow: 0 1px 4px rgba(0, 0, 0, .5), 0 0 calc(var(--glass-glow) * 1.4) 2px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(0, 0, 0, .12); }
 [data-glass="liquid"] input[type=range]:hover::-webkit-slider-thumb { box-shadow: 0 1px 4px rgba(0, 0, 0, .5), 0 0 0 4px var(--accent-subtle), inset 0 1px 0 rgba(255, 255, 255, .95); }
 [data-glass="liquid"] input[type=range]:active::-webkit-slider-thumb {
   transform: scale(1.22); transition-duration: var(--dur-fast);
