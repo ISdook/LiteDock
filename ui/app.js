@@ -1566,7 +1566,6 @@ function setupDialogs(boot) {
     renderAdmin();
     renderAppearance();
     renderZoom();
-    $("#set-ver").textContent = `v${version}`;
     $("#set-datadir").textContent = boot.dataDir;
     $("#about").textContent = `Version ${version} · ${boot.portable ? "portable copy" : "installed"} · data in ${boot.dataDir}`;
     pane(name);
