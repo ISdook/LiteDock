@@ -306,6 +306,27 @@ fn apply_zoom(app: &AppHandle, w: &tauri::WebviewWindow) {
     let _ = w.set_zoom(z as f64 / 100.0);
 }
 
+/// Re-applies the saved zoom to the open editor (after a backup restore or any other config change).
+fn apply_zoom_now(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        apply_zoom(app, &w);
+    }
+}
+
+/// Windows' Transparency effects switch as last seen (2 = not read yet).
+static LAST_TRANSPARENCY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
+
+/// Follows Windows' Transparency effects switch while LiteDock runs (checked when the editor gets focus,
+/// which is when someone comes back from Windows Settings): frames, tray menu and editor all switch.
+fn follow_os_transparency(app: &AppHandle) {
+    let now = os_transparency() as u8;
+    let prev = LAST_TRANSPARENCY.swap(now, Ordering::Relaxed);
+    if prev != 2 && prev != now {
+        apply_window_theme(app);
+        let _ = app.emit_to("main", "os-transparency", now == 1);
+    }
+}
+
 /// Zoom the editor now (the page saves the choice with the rest of the settings).
 #[tauri::command]
 fn set_zoom(app: AppHandle, percent: u16) {
@@ -336,8 +357,13 @@ fn show_window(app: &AppHandle) {
     if let Ok(w) = built {
         set_caption_color(app, &w);
         apply_zoom(app, &w);
+        follow_os_transparency(app);
+        let app2 = app.clone();
         // Closing the editor always ends a key test, so the LCD keys work again.
-        w.on_window_event(|ev| {
+        w.on_window_event(move |ev| {
+            if matches!(ev, tauri::WindowEvent::Focused(true)) {
+                follow_os_transparency(&app2);
+            }
             if matches!(ev, tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }) {
                 KEY_TEST.store(false, Ordering::Relaxed);
             }
@@ -877,6 +903,9 @@ fn save_config(app: AppHandle, s: S, config: Config) -> AppState {
     apply_settings(&s, &before, &after);
     if before.theme != after.theme || before.accent != after.accent || before.glass != after.glass || before.glass_strength != after.glass_strength {
         apply_window_theme(&app);
+    }
+    if before.zoom_percent() != after.zoom_percent() {
+        apply_zoom_now(&app);
     }
     s.push_page();
     let used = s.used_plugin_actions();
@@ -1542,6 +1571,7 @@ fn import_backup(app: AppHandle, s: S) -> Result<Option<ImportResult>, String> {
     apply_settings(&s, &before, &after);
     s.save_config();
     apply_window_theme(&app);
+    apply_zoom_now(&app); // a restored backup can bring another zoom
     after_move(&app);
     Ok(Some(ImportResult { config: s.snapshot().0, state, report: ImportReport::default() }))
 }

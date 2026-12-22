@@ -118,7 +118,7 @@ jobs:
   # releases.
   ui-shots:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright installs its browser on 24.04 (not yet on 26.04)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
