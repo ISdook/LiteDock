@@ -14,7 +14,10 @@ const label = process.argv[3] || "app";
 const tol = 0.75;
 mkdirSync(out, { recursive: true });
 
-const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
+let browser;
+for (let i = 0; i < 30 && !browser; i++) {
+  try { browser = await chromium.connectOverCDP("http://127.0.0.1:9222"); } catch (e) { if (i === 29) throw e; await new Promise((r) => setTimeout(r, 1000)); }
+}
 const page = browser.contexts().flatMap((c) => c.pages()).find((p) => /index\.html|tauri\.localhost\/?$/.test(p.url())) || browser.contexts()[0].pages()[0];
 console.log("attached to", page.url());
 await page.addStyleTag({ content: "*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}" });
