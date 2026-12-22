@@ -133,6 +133,11 @@ jobs:
           UI_SHOTS_LOG: "1"
       # Hammers views, Settings, themes, sliders, keys and window sizes; fails on stutter, stuck views, leaks or errors.
       - run: node tools/ui-shots/stress.mjs ui-stress
+      # Every number centred in its pill, badge, circle or key (all screens, Dark/OLED, sizes, zoom steps).
+      - run: node tools/ui-shots/centering.mjs ui-centering
+        if: always()
+        env:
+          UI_SHOTS_LOG: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -140,6 +145,7 @@ jobs:
           path: |
             ui-shots/
             ui-stress/
+            ui-centering/
 
   # Run by hand: starts the built portable app on Windows 11 (Server 2025) in each theme and material and
   # pictures the real window, native title bar included.
