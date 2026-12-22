@@ -17,6 +17,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p litedock-core
+      # UI scripts parse, and every theme / material / accent keeps WCAG AA contrast.
+      - run: for f in ui/*.js; do node --check "$f"; done
+      - run: node ui/check-contrast.mjs
 
   windows:
     needs: test

@@ -333,6 +333,10 @@ pub struct Settings {
     /// Custom accent colour ("#rrggbb"); None = LiteDock's default steel blue.
     #[serde(default)]
     pub accent: Option<String>,
+    /// Surface material: "liquid" (Liquid Glass), "frosted" or "solid". None = not chosen yet (configs from
+    /// before 0.5.6: the editor keeps what was picked in its old Glass effects switch).
+    #[serde(default)]
+    pub glass: Option<String>,
 }
 
 fn dark() -> String {
@@ -345,6 +349,14 @@ impl Settings {
         match self.theme.as_str() {
             "oled" => "oled",
             _ => "dark",
+        }
+    }
+
+    /// The surface material if it's one LiteDock knows ("liquid", "frosted" or "solid"); None otherwise.
+    pub fn glass_mode(&self) -> Option<&str> {
+        match self.glass.as_deref() {
+            Some(g @ ("liquid" | "frosted" | "solid")) => Some(g),
+            _ => None,
         }
     }
 
@@ -382,6 +394,7 @@ impl Default for Settings {
             open_editor_on_start: true,
             theme: dark(),
             accent: None,
+            glass: None,
         }
     }
 }
@@ -536,6 +549,21 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn glass_setting_default_and_validate() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(s.glass_mode(), None);
+        for g in ["liquid", "frosted", "solid"] {
+            let s: Settings = serde_json::from_str(&format!(r#"{{"glass":"{g}"}}"#)).unwrap();
+            assert_eq!(s.glass_mode(), Some(g));
+        }
+        let s: Settings = serde_json::from_str(r#"{"glass":"chrome"}"#).unwrap();
+        assert_eq!(s.glass_mode(), None);
+        // Saved back as written (camelCase key, same value), so a round trip keeps the choice.
+        let s: Settings = serde_json::from_str(r#"{"glass":"frosted"}"#).unwrap();
+        assert!(serde_json::to_string(&s).unwrap().contains(r#""glass":"frosted""#));
+    }
 
     #[test]
     fn theme_settings_default_and_validate() {

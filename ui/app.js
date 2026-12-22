@@ -49,6 +49,13 @@ const UI_ICON = {
   edit: '<path d="M10.4 2.9l2.7 2.7-7.6 7.6-3.2.5.5-3.2z"/>',
   copy: '<rect x="5.25" y="5.25" width="8" height="8" rx="1.6"/><path d="M10.75 5.25V3.9a1.15 1.15 0 0 0-1.15-1.15H3.9A1.15 1.15 0 0 0 2.75 3.9v5.7a1.15 1.15 0 0 0 1.15 1.15h1.35"/>',
   trash: '<path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4.1 4.25l.65 9h6.5l.65-9M6.6 6.75v4M9.4 6.75v4"/>',
+  x: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  chev: '<path d="M6 3.5L10.5 8 6 12.5"/>',
+  check: '<path d="M3.2 8.4l3 2.9 6.6-6.6"/>',
+  alert: '<path d="M8 3.5v5.5"/><circle cx="8" cy="12.1" r=".9" fill="currentColor" stroke="none"/>',
+  down: '<path d="M8 2.75v9M4.25 8.25L8 12l3.75-3.75M3.5 14h9"/>',
+  sync: '<path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3"/><path d="M13.4 2.4v3.1h-3.1"/>',
+  star: '<path d="M8 2.2l1.75 3.6 3.95.55-2.85 2.8.7 3.95L8 11.25 4.45 13.1l.7-3.95-2.85-2.8 3.95-.55z"/>',
 };
 function uiIcon(name) {
   const t = document.createElement("template");
@@ -354,7 +361,7 @@ function actionEditor(action, onChange, label, nested, { test = true } = {}) {
             cb.onchange = () => { c[m] = cb.checked; rec.textContent = comboText(c); onChange(action, false); };
             return h("label", {}, cb, m[0].toUpperCase() + m.slice(1));
           }));
-        const del = h("button", { class: "icon small", title: "Remove step", onclick: () => { action.combos.splice(i, 1); onChange(action, true); } }, "✕");
+        const del = h("button", { class: "icon small", title: "Remove step", "aria-label": "Remove step", onclick: () => { action.combos.splice(i, 1); onChange(action, true); } }, uiIcon("x"));
         box.append(h("div", { class: "combo" }, rec, action.combos.length > 1 ? del : null), mods);
       });
       box.append(h("button", { class: "small", onclick: () => { action.combos.push({ ctrl: false, shift: false, alt: false, win: false, vk: 0 }); onChange(action, true); } }, "+ Add another shortcut after this one"));
@@ -446,7 +453,7 @@ function actionEditor(action, onChange, label, nested, { test = true } = {}) {
           h("span", { class: "muted small-text" }, `Step ${i + 1}`), h("div", { class: "spacer" }),
           i > 0 ? h("button", { class: "icon small ghost", title: "Move up", onclick: () => move(-1) }, "↑") : null,
           i < action.steps.length - 1 ? h("button", { class: "icon small ghost", title: "Move down", onclick: () => move(1) }, "↓") : null,
-          h("button", { class: "icon small ghost danger", title: "Remove step", onclick: () => { action.steps.splice(i, 1); onChange(action, true); } }, "✕"));
+          h("button", { class: "icon small ghost danger", title: "Remove step", "aria-label": "Remove step", onclick: () => { action.steps.splice(i, 1); onChange(action, true); } }, uiIcon("x")));
         const ed = actionEditor(st, (na, rerender) => { action.steps[i] = na; onChange(action, rerender); }, null, true);
         ed.prepend(tools);
         list.append(ed);
@@ -571,7 +578,7 @@ function renderLibrary(anim = null) {
   for (const g of libraryItems()) {
     const open = q || !collapsed.has(g.id);
     const head = h("div", { class: "lib-head" + (open ? " open" : "") },
-      h("span", { class: "chev" }, "›"),
+      h("span", { class: "chev" }, uiIcon("chev")),
       g.iconUrl ? h("img", { src: g.iconUrl, class: "lib-gicon", loading: "lazy", decoding: "async", alt: "" })
         : g.badge ? h("span", { class: "lib-gicon badge-tile", style: `background:linear-gradient(135deg,${g.badge.from},${g.badge.to})` }, g.badge.badge[0])
         : h("span", { class: "lib-gicon svg", html: iconSvg(g.svg || "plugin", "currentColor", 18) }),
@@ -983,7 +990,7 @@ function renderPages() {
         const cur = scene() === sc ? (at < st.page ? st.page - 1 : st.page) : st.page;
         go(st.sceneId, Math.max(0, Math.min(cur, scene().pages.length - 1)));
       });
-    } }, "✕");
+    } }, uiIcon("x"));
     const tab = h("div", { class: "tab" + (i === st.page ? " active" : ""), onclick: () => go(st.sceneId, i) }, "Page " + (i + 1), x);
     tabs.append(tab);
   });
@@ -1018,7 +1025,7 @@ function renderDeck() {
         h("span", { class: "turn l" }, "↺"),
         h("div", { class: "cap" }),
         h("span", { class: "turn r" }, "↻"),
-        h("span", { class: "edit" }, "✎")),
+        h("span", { class: "edit" }, uiIcon("edit"))),
       h("div", { class: "label" }, name),
       knobProblem(k) ? h("span", { class: "warnbadge", title: knobProblem(k) }, "⚠") : null);
     startDragOn(el, () => ({ type: "knob", index: i }), () => { markKnobHintSeen(); sel = { kind: "knob", index: i }; renderDeck(); renderInspector(); });
@@ -1244,17 +1251,17 @@ function renderUpdPane() {
   const v = upd.info?.latest;
   const pct = upd.total ? Math.round((upd.downloaded / upd.total) * 100) : null;
   const card = $("#upd-card"), icon = $("#upd-icon"), main = $("#upd-main");
-  let title = "You're up to date", sub = `LiteDock ${version} · checked ${ago(upd.lastChecked)}`, ic = "✓", cls = "ok", btn = "Check now", notes = false;
+  let title = "You're up to date", sub = `LiteDock ${version} · checked ${ago(upd.lastChecked)}`, ic = "check", cls = "ok", btn = "Check now", notes = false;
   switch (upd.state) {
-    case "checking": title = "Checking for updates…"; ic = "⟳"; cls = "busy"; btn = "Checking…"; break;
-    case "available": title = `LiteDock ${v} is available`; sub = `You have ${version}.`; ic = "↓"; cls = "new"; btn = "Download & install"; notes = true; break;
-    case "downloading": title = `Downloading LiteDock ${v}`; sub = pct != null ? `${pct}% · ${mb(upd.downloaded)} of ${mb(upd.total)} MB` : `${mb(upd.downloaded)} MB`; ic = "↓"; cls = "busy"; btn = "Downloading…"; notes = true; break;
-    case "ready": title = `LiteDock ${v} is ready to install`; sub = upd.mode === "auto" ? "It installs by itself when you're not using LiteDock — or restart now." : "Restart LiteDock to finish."; ic = "★"; cls = "new"; btn = "Restart now"; notes = true; break;
-    case "installing": title = `Installing LiteDock ${v}…`; sub = "LiteDock restarts in a moment."; ic = "⟳"; cls = "busy"; btn = "Installing…"; break;
-    case "error": title = "Couldn't check for updates"; sub = (upd.error || "") + ` · last try ${ago(upd.lastChecked)}`; ic = "!"; cls = "err"; btn = "Try again"; break;
+    case "checking": title = "Checking for updates…"; ic = "sync"; cls = "busy"; btn = "Checking…"; break;
+    case "available": title = `LiteDock ${v} is available`; sub = `You have ${version}.`; ic = "down"; cls = "new"; btn = "Download & install"; notes = true; break;
+    case "downloading": title = `Downloading LiteDock ${v}`; sub = pct != null ? `${pct}% · ${mb(upd.downloaded)} of ${mb(upd.total)} MB` : `${mb(upd.downloaded)} MB`; ic = "down"; cls = "busy"; btn = "Downloading…"; notes = true; break;
+    case "ready": title = `LiteDock ${v} is ready to install`; sub = upd.mode === "auto" ? "It installs by itself when you're not using LiteDock — or restart now." : "Restart LiteDock to finish."; ic = "star"; cls = "new"; btn = "Restart now"; notes = true; break;
+    case "installing": title = `Installing LiteDock ${v}…`; sub = "LiteDock restarts in a moment."; ic = "sync"; cls = "busy"; btn = "Installing…"; break;
+    case "error": title = "Couldn't check for updates"; sub = (upd.error || "") + ` · last try ${ago(upd.lastChecked)}`; ic = "alert"; cls = "err"; btn = "Try again"; break;
   }
   card.className = "upd-card " + cls;
-  icon.textContent = ic;
+  icon.replaceChildren(uiIcon(ic));
   $("#upd-title").textContent = title;
   $("#upd-sub").textContent = sub;
   main.textContent = btn;
@@ -1488,7 +1495,7 @@ function setupDialogs(boot) {
     $("#set-autostart").checked = s.startWithWindows;
     $("#set-startmin").checked = s.openEditorOnStart === false;
     $("#set-whatsnew").checked = s.showWhatsNew !== false;
-    $("#set-glass").checked = Theme.glass();
+    renderGlass();
     $("#set-motion").checked = Theme.reduceMotionSetting();
     syncUpdDeps();
     renderAdmin();
@@ -1509,7 +1516,13 @@ function setupDialogs(boot) {
     row.querySelectorAll("button").forEach((b) => (b.disabled = off));
     $("#upd-every-hint").textContent = off ? "Turned off: LiteDock won't check by itself. You can still check by hand above." : "Also checked shortly after LiteDock starts.";
   }
-  $("#set-glass").onchange = (e) => { Theme.setGlass(e.target.checked); showSaved(); };
+  document.querySelectorAll("#set-glass button").forEach((b) => (b.onclick = () => {
+    const m = Theme.setGlass(b.dataset.glass);
+    cfg.settings.glass = m; // config.json, so the tray menu and the next start use it too
+    save(false);
+    renderGlass();
+    showSaved();
+  }));
   $("#set-motion").onchange = (e) => { Theme.setReduceMotion(e.target.checked); showSaved(); };
   const setSetting = (k, v) => { cfg.settings[k] = v; save(false); };
   setupAppearance();
@@ -1721,13 +1734,32 @@ const ACCENT_PRESETS = [
 ];
 const MODE_HINTS = {
   dark: "Deep navy glass with a soft warm glow behind the cards.",
-  oled: "True black everywhere, with thin outlines between parts. Easiest on OLED screens.",
+  oled: "True black, with thin outlines between parts. In Liquid Glass the panels are smoked glass over a faint glow in your accent colour. Easiest on OLED screens.",
 };
 const Theme = window.LiteDockTheme;
+const GLASS_HINTS = {
+  liquid: "Curved glass that bends the light along its edges, with lit rims and a soft shine under the pointer.",
+  frosted: "Plain frosted glass, the look from LiteDock 0.5.5.",
+  solid: "Solid surfaces with crisp outlines. Easiest to read, and the lightest on the graphics card.",
+};
+// Settings > Appearance > Material: Liquid Glass / Frosted / Solid.
+function renderGlass() {
+  const m = Theme.glass();
+  document.querySelectorAll("#set-glass button").forEach((b) => {
+    const on = b.dataset.glass === m;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", String(on));
+  });
+  $("#set-glass-hint").textContent = Theme.transparencyReduced()
+    ? "Transparency effects are off in Windows, so LiteDock shows solid surfaces for now."
+    : GLASS_HINTS[m] || "";
+}
 // Bring the page in line with the saved settings (after start-up, a backup restore…).
 function syncTheme() {
   const s = cfg.settings;
   Theme.apply({ mode: s.theme === "oled" ? "oled" : "dark", accent: s.accent || Theme.DEFAULT_ACCENT }); // old Light / System open as Dark
+  // Material: config.json wins once one has been chosen; before that the old Glass effects switch counts.
+  if (Theme.GLASS.includes(s.glass) && s.glass !== Theme.glass()) Theme.setGlass(s.glass);
 }
 function setTheme(mode, accent) {
   const s = cfg.settings;
@@ -1802,7 +1834,7 @@ async function loadLog() {
   const card = $("#log-card");
   const n = v.errors + v.crashes;
   card.className = "upd-card " + (v.crashes ? "err" : n ? "err" : "ok");
-  $("#log-icon").textContent = n ? "!" : "✓";
+  $("#log-icon").replaceChildren(uiIcon(n ? "alert" : "check"));
   $("#log-title").textContent = v.crashes
     ? `${v.crashes} crash${v.crashes > 1 ? "es" : ""}${v.errors ? ` and ${v.errors} error${v.errors > 1 ? "s" : ""}` : ""} logged`
     : v.errors ? `${v.errors} error${v.errors > 1 ? "s" : ""} logged` : "No problems logged";
