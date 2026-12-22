@@ -1644,7 +1644,12 @@ function setupDialogs(boot) {
   $("#set-pl-open").onclick = () => openPluginsDialog();
   $("#set-pl-folder").onclick = () => call("open_plugins_folder");
   $("#set-sd-import").onclick = () => $("#btn-import").click();
-  $("#set-sd-copy").onclick = async () => { const n = await call("copy_streamdock_plugins"); toast(n ? `Copied ${n} plugin(s) into LiteDock.` : "Nothing new to copy."); await refreshPlugins(); renderPluginsPane(); };
+  $("#set-sd-copy").onclick = async () => {
+    // call() already shows and logs a failure; don't let it surface again as an unhandled error
+    try { const n = await call("copy_streamdock_plugins"); toast(n ? `Copied ${n} plugin(s) into LiteDock.` : "Nothing new to copy."); } catch { return; }
+    await refreshPlugins().catch(() => {});
+    renderPluginsPane();
+  };
   $("#btn-export").onclick = async () => { await flushSave(); const p = await call("export_backup"); if (p) toast("Backup saved to " + p); };
   $("#btn-restore").onclick = async () => {
     if (!(await askConfirm({ title: "Restore a backup?", body: "Restoring replaces all your current scenes, pages and keys with the ones in the file. Consider saving a backup first.", ok: "Choose file and restore", danger: true }))) return;
@@ -1722,6 +1727,8 @@ function setupDialogs(boot) {
   // The tray menu's Keyboard lighting and Settings items (also asked for before this window existed).
   const openView = (v) => (v === "settings" ? window.openSettings() : showView(v));
   listen("show-view", (e) => openView(e.payload));
+  // Windows' Transparency effects switched while LiteDock runs: solid surfaces (or glass) right away.
+  listen("os-transparency", (e) => { Theme.apply({ ...Theme.get(), transparency: !!e.payload }); if (window.settingsShown?.()) renderGlass(); });
   if (boot.openView) setTimeout(() => openView(boot.openView), 0);
   $("#pl-url-go").onclick = installFromLink;
   $("#pl-url").onkeydown = (e) => { if (e.key === "Enter") installFromLink(); };
