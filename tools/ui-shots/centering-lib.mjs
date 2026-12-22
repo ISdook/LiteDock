@@ -75,6 +75,7 @@ export const MEASURE = () => {
       dx: Math.round(dx * 100) / 100, dy: Math.round(dy * 100) / 100,
       tabular: cs.fontVariantNumeric.includes("tabular-nums"),
       rect: { x: br.left, y: br.top, w: br.width, h: br.height }, textAlign,
+      why: { font: cv.font, fs: cs.fontSize, lh: cs.lineHeight, fA: +fA.toFixed(2), fD: +fD.toFixed(2), inkA: +m.actualBoundingBoxAscent.toFixed(2), inkD: +m.actualBoundingBoxDescent.toFixed(2), textTop: +(lr.top - bt).toFixed(2), textBottom: +(bb - lr.bottom).toFixed(2), boxH: +(bb - bt).toFixed(2), pad: `${bs.paddingTop} ${bs.paddingBottom}`, display: bs.display, dpr: devicePixelRatio, digitDn: getComputedStyle(document.documentElement).getPropertyValue("--digit-dn") },
     });
   }
   return out;
@@ -90,5 +91,5 @@ export function summarise(offCentre) {
     if (!prev || worst > prev.worst) byEl.set(k, { ...o, worst, combos: (prev?.combos || 0) + 1 });
     else prev.combos++;
   }
-  return [...byEl.entries()].map(([k, v]) => `${k}: dx ${v.dx}px, dy ${v.dy}px (worst at ${v.combo}; off in ${v.combos} checks)`).sort();
+  return [...byEl.entries()].map(([k, v]) => `${k}: dx ${v.dx}px, dy ${v.dy}px (worst at ${v.combo}; off in ${v.combos} checks) ${JSON.stringify(v.why || {})}`).sort();
 }

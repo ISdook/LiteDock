@@ -134,6 +134,10 @@ jobs:
       # Hammers views, Settings, themes, sliders, keys and window sizes; fails on stutter, stuck views, leaks or errors.
       - run: node tools/ui-shots/stress.mjs ui-stress
       # Every number centred in its pill, badge, circle or key (all screens, Dark/OLED, sizes, zoom steps).
+      - run: node tools/ui-shots/centering.mjs ui-centering --before
+        continue-on-error: true
+        env:
+          UI_SHOTS_LOG: "1"
       - run: node tools/ui-shots/centering.mjs ui-centering
         if: always()
         env:
@@ -166,8 +170,16 @@ jobs:
       - shell: pwsh
         env:
           UI_SHOTS_LOG: "1"
-          CENTERING: "1"
         run: ./tools/win-shots/shots.ps1 -Zip (Get-ChildItem dl -Filter *-portable.zip -Recurse | Select-Object -First 1).FullName -Out win-shots
+      # Number centring with Windows' own fonts, in Edge (the engine WebView2 uses): before and after the
+      # font-based nudge.
+      - run: node tools/ui-shots/centering.mjs win-shots --edge --before
+        continue-on-error: true
+        env:
+          UI_SHOTS_LOG: "1"
+      - run: node tools/ui-shots/centering.mjs win-shots --edge
+        env:
+          UI_SHOTS_LOG: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

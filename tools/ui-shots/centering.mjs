@@ -2,10 +2,12 @@
 // horizontally and vertically, on every screen, in Dark and OLED, at the smallest and a large window, and at
 // every zoom step. "Centred" is measured on the ink of the digits (font metrics from the element's own
 // font), not on the line box, so a number that looks low or high in a pill is caught.
-//   node tools/ui-shots/centering.mjs <out-dir> [--tol 0.75]
+//   node tools/ui-shots/centering.mjs <out-dir> [--tol 0.75] [--edge] [--before]
+// --edge: use Microsoft Edge (on Windows: the same engine and fonts as WebView2, Segoe UI included).
+// --before: switch the font-based digit nudge off (--digit-dn: 0), to show how numbers sat before it.
 // Writes centering-report.json and a picture per screen with each off-centre number outlined; exits 1 when
 // any number is off by more than the tolerance (in CSS px). Same stand-in backend as shots.mjs.
-import { chromium } from "playwright";
+import { chromium } from "playwright-core";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
@@ -19,7 +21,10 @@ mkdirSync(out, { recursive: true });
 const data = JSON.parse(readFileSync(path.join(here, "data.json"), "utf8"));
 const mock = readFileSync(path.join(here, "mock.js"), "utf8");
 setTimeout(() => { console.error("centering: timed out"); process.exit(1); }, 14 * 60 * 1000).unref();
-const browser = await chromium.launch({ args: ["--force-color-profile=srgb"] });
+const edge = process.argv.includes("--edge");
+const before = process.argv.includes("--before");
+const browser = await chromium.launch({ args: ["--force-color-profile=srgb"], ...(edge ? { channel: "msedge" } : {}) });
+const prefix = (edge ? "edge-" : "") + (before ? "before-" : "");
 
 async function open({ theme, w, h, zoom = 100, file = "index.html" }) {
   const z = zoom / 100;
@@ -37,7 +42,7 @@ async function open({ theme, w, h, zoom = 100, file = "index.html" }) {
     ${mock}`);
   await p.goto(pathToFileURL(path.join(ui, file)).href);
   await p.waitForTimeout(1300);
-  await p.addStyleTag({ content: "*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}" });
+  await p.addStyleTag({ content: "*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}" + (before ? ":root{--digit-dn:0!important}" : "") });
   return { p, ctx };
 }
 
@@ -79,7 +84,7 @@ for (const c of combos) {
       await p.evaluate((bad) => {
         for (const b of bad) { const o = document.createElement("div"); o.className = "__ctr"; Object.assign(o.style, { position: "fixed", left: b.rect.x - 2 + "px", top: b.rect.y - 2 + "px", width: b.rect.w + 4 + "px", height: b.rect.h + 4 + "px", outline: "2px solid #ff2d55", zIndex: 99999, pointerEvents: "none", borderRadius: "4px" }); document.body.append(o); }
       }, bad);
-      await snap(p, `${c.theme}-${name}`);
+      await snap(p, `${prefix}${c.theme}-${name}`);
       await p.evaluate(() => document.querySelectorAll(".__ctr").forEach((o) => o.remove()));
     }
   }
@@ -92,13 +97,15 @@ for (const theme of ["dark", "oled"]) for (const zoom of [100]) {
   const bad = found.filter((f) => Math.abs(f.dx) > tol || Math.abs(f.dy) > tol);
   report.results.push({ combo: `${theme}-tray`, screen: "tray", checked: found.length, off: bad.length });
   for (const b of bad) report.offCentre.push({ combo: `${theme}-tray`, screen: "tray", ...b });
-  await snap(p, `${theme}-tray`);
+  await snap(p, `${prefix}${theme}-tray`);
   await ctx.close();
 }
 
 report.summary = summarise(report.offCentre);
-writeFileSync(path.join(out, "centering-report.json"), JSON.stringify(report, null, 2));
-console.log("CENTERING SUMMARY");
+const fontUsed = await (async () => { const { p, ctx } = await open({ theme: "dark", w: 800, h: 600 }); const f = await p.evaluate(() => ({ family: getComputedStyle(document.body).fontFamily, inter: document.fonts.check("12px Inter"), segoeVar: document.fonts.check('12px "Segoe UI Variable Text"'), segoe: document.fonts.check('12px "Segoe UI"'), digitDn: getComputedStyle(document.documentElement).getPropertyValue("--digit-dn") })); await ctx.close(); return f; })();
+report.font = fontUsed;
+writeFileSync(path.join(out, `${prefix}centering-report.json`), JSON.stringify(report, null, 2));
+console.log(`CENTERING SUMMARY ${prefix || "chromium-"}(fonts ${JSON.stringify(fontUsed)})`);
 for (const l of report.summary) console.log("  " + l);
 console.log(`checked ${report.results.reduce((a, r) => a + r.checked, 0)} numbers in ${report.results.length} screen states; ${report.summary.length} element(s) off centre`);
 await browser.close();
