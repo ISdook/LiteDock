@@ -971,6 +971,17 @@ button.primary.danger-fill:hover { background: color-mix(in srgb, var(--bad), #f
 dialog.confirm { width: min(420px, calc(100vw - 32px)); }
 dialog.confirm h2 { font-size: 17px; margin-bottom: 6px; }
 dialog.confirm p { margin: 0; line-height: 1.5; }
+/* short windows (down to LiteDock's 680 px minimum): a tighter side list, so Done stays in view without
+   scrolling (seen on the real Windows window at its smallest size) */
+@media (max-height: 800px) {
+  .set-nav { padding: 12px 10px 10px; }
+  .set-brand { padding: 0 8px 8px; }
+  .set-search { padding-bottom: 6px; }
+  .set-tabs > div.set-group-head { padding: 9px 12px 2px; }
+  .set-tabs > div.set-group-head:first-of-type { padding-top: 0; }
+  .set-tabs > button[data-pane] { padding: 6px 12px; }
+  .set-done { margin-top: 6px; }
+}
 /* narrow windows: categories become a scrollable row of pills above the content */
 @media (max-width: 760px) {
   .settings.setview { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
