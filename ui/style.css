@@ -506,6 +506,10 @@ textarea { min-height: 70px; resize: vertical; }
 .tab.active { border-color: var(--accent-border); background: var(--accent-subtle); color: var(--text-strong); }
 /* the close button always takes its room (shown on hover), so a tab never changes width under the pill */
 .tab .x { display: inline-flex; visibility: hidden; color: var(--muted); }
+/* The delete × floats in the tab's right padding (shown on hover), so "Page N" sits centred in its pill
+   whether the × shows or not; it used to keep a hidden slot on the right and sat about 6 px left. */
+#page-tabs .tab { position: relative; padding-left: 20px; padding-right: 20px; }
+#page-tabs .tab .x { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); }
 .tab:hover .x, .tab:focus-within .x { visibility: visible; }
 .tab .x .ico { width: 11px; height: 11px; }
 .tab .x:hover { color: var(--bad); }
@@ -971,6 +975,9 @@ button.primary.danger-fill:hover { background: color-mix(in srgb, var(--bad), #f
    :root.ld-before is only set by that check, to picture the old layout. */
 @supports (text-box: trim-both cap alphabetic) {
   :root:not(.ld-before) .num-trim { display: block; text-box: trim-both cap alphabetic; }
+  /* key caps on the keyboard picture: same trim; the padding keeps letters that reach past capital height
+     or below the baseline (g, y, brackets) inside the label's clip */
+  :root:not(.ld-before) .kb-key .kb-label { text-box: trim-both cap alphabetic; padding-block: .3em; }
   :root:not(.ld-before) #page-tabs .tab { padding-top: 0; padding-bottom: 0; min-height: calc(1lh + 12px); }
   :root:not(.ld-before) .zoom-ctl > button { display: inline-flex; align-items: center; justify-content: center; padding-top: 0; padding-bottom: 0; min-height: calc(1lh + 10px); }
   :root:not(.ld-before) .seg button { display: flex; align-items: center; justify-content: center; padding-top: 0; padding-bottom: 0; min-height: calc(1lh + 10px); }
