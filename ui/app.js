@@ -1217,7 +1217,7 @@ function renderDevicePane() {
   $("#set-dev-name").textContent = deviceName || "K1 Pro";
   $("#set-dev-detail").textContent = on
     ? "Connected over USB. Your keys, knobs and lighting are live."
-    : "Plug the keyboard in. If it's already plugged in, close the Stream Dock app.";
+    : "Plug the keyboard in. If it is plugged in, try another USB port or close the Stream Dock app.";
   pill.className = "pill status " + (on ? "on" : "off");
   pill.textContent = on ? "Connected" : "Not found";
 }
