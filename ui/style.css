@@ -936,6 +936,35 @@ button.primary.danger-fill:hover { background: color-mix(in srgb, var(--bad), #f
 .settings.searching .set-pane > h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 4px 0 0; }
 .settings.searching .set-lead, .settings.searching .about-hero + p { display: none; }
 .settings .s-miss { display: none !important; }
+/* Settings layout (AniTrack-style, LiteDock look): the side list is split into groups under small uppercase
+   headings; each section is one card with a title, a one-line grey description and its rows separated by
+   hairlines; status boxes (keyboard, plugins, Stream Dock) show an icon, a status pill and pill buttons; each
+   page ends with a short "Good to know" list. */
+.set-group-head { font-size: 11px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); padding: 14px 12px 4px; user-select: none; }
+.set-tabs > div.set-group-head:first-of-type { padding-top: 2px; }
+.settings.searching .set-group-head { opacity: .5; }
+.set-group > h3 + .set-desc { margin: -8px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.set-group > .set-card { background: transparent; border: 0; border-radius: 0; overflow: visible; margin: 0 -16px; }
+.set-group > .set-card > .set-row { border-radius: var(--radius); }
+.set-group > .set-card > .set-row + .set-row { border-top: 1px solid var(--line); border-radius: 0; }
+.set-group > .set-card > .set-row + .set-row:hover { border-radius: 0; }
+.set-group.danger-zone { border-color: var(--bad-border); }
+.set-group.danger-zone > h3 { color: var(--bad); }
+.set-acct {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "ico info pill" "foot foot foot";
+  align-items: center; gap: 12px 14px; padding: 16px; background: var(--field); border: 1px solid var(--line); border-radius: var(--r-lg);
+}
+.set-acct-ico { grid-area: ico; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--accent-text); background: var(--accent-subtle); border: 1px solid color-mix(in srgb, var(--accent-border) 50%, transparent); }
+.set-acct-ico .ico { width: 20px; height: 20px; }
+.set-acct-info { grid-area: info; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.set-acct-info b { font-weight: 650; color: var(--text-strong); }
+.set-acct-info span { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.set-acct > .pill { grid-area: pill; justify-self: end; }
+.set-acct-foot { grid-area: foot; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.set-acct-foot button { border-radius: var(--r-pill); }
+.set-good { background: transparent; }
+.set-tips { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.set-tips li::marker { color: var(--accent-text); }
 /* confirmation dialog */
 dialog.confirm { width: min(420px, calc(100vw - 32px)); }
 dialog.confirm h2 { font-size: 17px; margin-bottom: 6px; }
@@ -955,6 +984,12 @@ dialog.confirm p { margin: 0; line-height: 1.5; }
   .set-group { padding: 16px; }
   .set-row { flex-wrap: wrap; }
   .upd-modes, .theme-modes { grid-template-columns: 1fr 1fr; }
+  .set-tabs > .set-group-head { display: none; }
+  .set-group > .set-card { margin: 0 -8px; }
+  .set-group > .set-card > .set-row { padding-left: 8px; padding-right: 8px; }
+  .set-acct { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "ico info" "pill pill" "foot foot"; }
+  .set-acct > .pill { justify-self: start; }
+  .set-acct-foot { justify-content: flex-start; }
 }
 
 /* volume target */

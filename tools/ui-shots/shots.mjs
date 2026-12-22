@@ -132,6 +132,37 @@ for (const theme of ["dark", "oled"]) {
   await p.click('.viewseg button[data-view="keyboard"]');
   await p.waitForTimeout(900);
   await shot(p, `${theme}-liquid-keyboard`);
+  // Settings pages in the grouped layout (side list under uppercase headings, one card per section,
+  // status boxes, "Good to know"), at the top of each page.
+  await p.evaluate(() => {
+    const pl = (uuid, name, author, kind, n) => ({ uuid, name, category: name, version: "1.0", author, iconUrl: null, kind, source: "litedock", needsNode: kind === "node", actions: [] });
+    window.__LD_PLUGINS = { plugins: [pl("com.ex.obs", "OBS Studio", "Elgato", "node"), pl("com.ex.spotify", "Spotify", "Mirabox", "html"), pl("com.ex.hotkeys", "Photoshop keys", "Mirabox", "hotkeys")], hasNode: true, streamdockPlugins: true };
+  });
+  for (const name of ["general", "device", "plugins", "updates", "backup", "logs"]) {
+    await p.evaluate((n) => window.openSettings(n), name);
+    await p.waitForTimeout(700);
+    await shot(p, `${theme}-settings-${name}`);
+  }
+  // keyboard unplugged: the status box and pill change
+  await p.evaluate(() => window.__setDevice?.(null));
+  await p.evaluate(() => window.openSettings("device"));
+  await p.waitForTimeout(500);
+  await shot(p, `${theme}-settings-device-off`);
+  await p.evaluate(() => window.__setDevice?.("K1 Pro"));
+  // search across pages
+  await p.fill("#set-search", "plugins");
+  await p.waitForTimeout(500);
+  await shot(p, `${theme}-settings-search`);
+  await p.fill("#set-search", "");
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(400);
+  // narrow window: the groups become one row of pills
+  await p.setViewportSize({ width: 700, height: 820 });
+  await p.evaluate(() => window.openSettings("device"));
+  await p.waitForTimeout(700);
+  await shot(p, `${theme}-settings-narrow`);
+  await p.keyboard.press("Escape");
+  await p.setViewportSize({ width: 1360, height: 860 });
   report.checks[theme].errors = await errs(p);
   await ctx.close();
 

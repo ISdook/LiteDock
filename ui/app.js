@@ -1199,11 +1199,48 @@ function mergePluginState(incoming) {
 }
 
 // ------------------------------------------------------------ device / updates
+let deviceName = null;
 function setDevice(name) {
+  deviceName = name || null;
   const text = name ? `${name} connected` : "Keyboard not found";
   $("#device-pill").className = "pill status " + (name ? "on" : "off");
   $("#device-pill").title = text;
   $("#device-text").textContent = text;
+  renderDevicePane();
+}
+
+// Settings > Keyboard: the connection box (icon, name, status pill), like a connected account.
+function renderDevicePane() {
+  const pill = $("#set-dev-pill");
+  if (!pill) return;
+  const on = !!deviceName;
+  $("#set-dev-name").textContent = deviceName || "K1 Pro";
+  $("#set-dev-detail").textContent = on
+    ? "Connected over USB. Your keys, knobs and lighting are live."
+    : "Plug the keyboard in. If it's already plugged in, close the Stream Dock app.";
+  pill.className = "pill status " + (on ? "on" : "off");
+  pill.textContent = on ? "Connected" : "Not found";
+}
+
+// Settings > Plugins & Stream Dock: the plugin host and the Mirabox app, each as a status box.
+function renderPluginsPane() {
+  const pill = $("#set-pl-pill");
+  if (!pill) return;
+  const n = plugins.plugins.length;
+  const needNode = plugins.plugins.some((p) => p.needsNode);
+  const missingNode = needNode && !plugins.hasNode;
+  $("#set-pl-detail").textContent = (n ? `${n} installed` : "None installed yet") + (missingNode ? " · some need Node.js" : plugins.hasNode ? " · Node.js ready" : "");
+  pill.className = "pill status " + (missingNode ? "warn" : n ? "on" : "off");
+  pill.textContent = missingNode ? "Needs Node.js" : n ? "Ready" : "No plugins";
+  const found = !!bootInfo?.streamdockFound;
+  $("#set-sd-detail").textContent = found
+    ? "Found on this PC. You can bring its scenes and plugins over."
+    : "Not on this PC. You can still import a backup file or a copied folder.";
+  const sp = $("#set-sd-pill");
+  sp.className = "pill status " + (found ? "on" : "off");
+  sp.textContent = found ? "Found" : "Not found";
+  $("#set-sd-copy").disabled = !plugins.streamdockPlugins;
+  $("#set-sd-copy").title = plugins.streamdockPlugins ? "" : "No Stream Dock plugins found on this PC";
 }
 
 let upd = { state: "idle" };
@@ -1413,6 +1450,8 @@ function setupDialogs(boot) {
     $("#set-main").scrollTop = 0;
     if (name === "updates") invoke("update_status").then(setUpdStatus).catch(() => {});
     if (name === "logs") loadLog();
+    if (name === "device") renderDevicePane();
+    if (name === "plugins") { renderPluginsPane(); refreshPlugins().then(renderPluginsPane).catch(() => {}); }
   };
   tabs.forEach((x) => (x.onclick = () => pane(x.dataset.pane)));
   // Arrow keys / Home / End move between sections, like any tab list.
@@ -1561,7 +1600,15 @@ function setupDialogs(boot) {
   $("#upd-main").onclick = () => (upd.state === "available" || upd.state === "ready" ? installUpdate() : checkUpdate(true));
   $("#upd-notes").onclick = () => updateInfo && showReleaseNotes(updateInfo);
   $("#set-changelog").onclick = async () => showWhatsNew(await call("changelog"), { title: "Changelog", sub: `You have v${version}`, markSeen: false });
-  $("#set-go-kbd").onclick = () => { sd.close(); document.querySelector('#viewseg button[data-view="keyboard"]')?.click(); };
+  const goKeyboard = () => { sd.close(); document.querySelector('#viewseg button[data-view="keyboard"]')?.click(); };
+  $("#set-go-kbd").onclick = goKeyboard;
+  $("#set-go-kbd2").onclick = goKeyboard;
+  // Pick the keyboard log first, so the Troubleshooting page loads only that one.
+  $("#set-dev-log").onclick = () => { document.querySelector('#log-pick button[data-log="device.log"]')?.click(); pane("logs"); };
+  $("#set-pl-open").onclick = () => { sd.close(); openPluginsDialog(); };
+  $("#set-pl-folder").onclick = () => call("open_plugins_folder");
+  $("#set-sd-import").onclick = () => { sd.close(); $("#btn-import").click(); };
+  $("#set-sd-copy").onclick = async () => { const n = await call("copy_streamdock_plugins"); toast(n ? `Copied ${n} plugin(s) into LiteDock.` : "Nothing new to copy."); await refreshPlugins(); renderPluginsPane(); };
   $("#btn-export").onclick = async () => { await flushSave(); const p = await call("export_backup"); if (p) toast("Backup saved to " + p); };
   $("#btn-restore").onclick = async () => {
     if (!(await askConfirm({ title: "Restore a backup?", body: "Restoring replaces all your current scenes, pages and keys with the ones in the file. Consider saving a backup first.", ok: "Choose file and restore", danger: true }))) return;
