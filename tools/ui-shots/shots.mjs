@@ -48,7 +48,7 @@ for (const theme of ["dark", "oled"]) {
   let { p, ctx } = await open({ theme });
   report.checks[theme] = {
     refract: await p.evaluate(() => document.documentElement.getAttribute("data-refract")),
-    filters: await p.evaluate(() => window.LiteDockGlass?.filters()),
+    filters: await p.evaluate(() => window.LiteDockGlass?.inUse()),
     sidebarBackdrop: await p.evaluate(() => getComputedStyle(document.querySelector(".sidebar")).backdropFilter),
   };
   // Idle cost: animation frames requested while nothing happens (the knob hint pulse is CSS, not counted).
