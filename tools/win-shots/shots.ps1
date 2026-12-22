@@ -63,6 +63,18 @@ foreach ($combo in @("dark liquid", "dark frosted", "dark solid", "oled liquid",
   [W]::SetForegroundWindow($h) | Out-Null
   Start-Sleep -Seconds 7
   $r = Save-Window $h "win-$theme-$glass"
+  if ($combo -eq "dark liquid") {
+    # the whole screen once: the taskbar button and the tray icon show the app icon
+    $bmp = New-Object System.Drawing.Bitmap $scr.Bounds.Width, $scr.Bounds.Height
+    $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+    $crop = $bmp.Clone((New-Object System.Drawing.Rectangle 0, ($scr.Bounds.Height - 64), $scr.Bounds.Width, 64), $bmp.PixelFormat)
+    $file = Join-Path $Out "win-taskbar.png"; $crop.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose(); $crop.Dispose()
+    if ($env:UI_SHOTS_LOG -eq "1") {
+      $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($file)); $n = [Math]::Ceiling($b64.Length / 8000)
+      for ($k = 0; $k -lt $n; $k++) { Write-Host ("@@SHOT win-taskbar {0}/{1} {2}" -f ($k + 1), $n, $b64.Substring($k * 8000, [Math]::Min(8000, $b64.Length - $k * 8000))) }
+    }
+  }
   # the Settings page: the gear in the slim navigation (window at its smallest size)
   [W]::Click($r.L + 38, $r.T + 415)
   Start-Sleep -Seconds 2
