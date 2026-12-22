@@ -961,6 +961,7 @@ button.primary.danger-fill:hover { background: color-mix(in srgb, var(--bad), #f
 .set-acct-foot { grid-area: foot; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .set-acct-foot button { border-radius: var(--r-pill); }
 .set-good { background: transparent; }
+.about-text { margin: 0; color: var(--text); line-height: 1.5; }
 .zoom-ctl { display: flex; align-items: center; gap: 6px; flex: none; }
 .zoom-ctl > button { min-width: 34px; font-variant-numeric: tabular-nums; }
 .zoom-ctl > .zoom-val { min-width: 64px; }
@@ -1286,6 +1287,14 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 :root[data-glass="liquid"][data-refract="on"] .lg-refract {
   -webkit-backdrop-filter: var(--lg-filter,) var(--glass-filter);
   backdrop-filter: var(--lg-filter,) var(--glass-filter);
+}
+/* While views switch, panels drop their backdrop blur and lens for the ~0.3 s of the fade: blurring under
+   a layer that moves and fades is redrawn every frame, and the stress test showed it as dropped frames in
+   Dark with Liquid Glass and Frosted. What's behind them is the soft background glow, so it looks the same. */
+:root.view-moving .sidebar, :root.view-moving .library, :root.view-moving .inspector, :root.view-moving .kb-card,
+:root.view-moving .kb-edit, :root.view-moving .kb-tabs, :root.view-moving .set-nav, :root.view-moving .kb-off,
+:root.view-moving .kb-empty, :root.view-moving .lg-refract {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
 }
 /* while views switch, plain glass (no lens): the lens is redrawn every frame under a moving layer */
 :root[data-glass="liquid"][data-refract="on"].view-moving .lg-refract {

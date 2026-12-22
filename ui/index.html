@@ -90,7 +90,7 @@
   <!-- Settings: a page inside the main window (not a pop-up), opened from the navigation -->
   <main id="settings-view" class="settings setview hidden" aria-label="Settings">
     <nav class="set-nav" aria-label="Settings sections">
-      <div class="set-brand"><span class="logo"></span><div><b>Settings</b><span class="muted" id="set-ver"></span></div></div>
+      <div class="set-brand"><b>Settings</b></div>
       <div class="set-search"><input id="set-search" type="search" placeholder="Search settings" aria-label="Search settings" spellcheck="false" autocomplete="off" /></div>
       <div class="set-tabs" role="tablist" aria-orientation="vertical">
         <div class="set-group-head" role="presentation">General</div>
@@ -406,9 +406,12 @@
         </section>
 
         <section class="set-pane" data-pane="about" role="tabpanel">
+          <h2>About</h2>
+          <p class="set-lead">The version you have and where LiteDock keeps your data.</p>
           <div class="set-group" data-k="about version licence license mit open source github">
-            <div class="about-hero"><span class="logo big"></span><div><h2>LiteDock</h2><span class="muted" id="about"></span></div></div>
-            <p>A light, fast replacement for Stream Dock, made for the K1 Pro keyboard. Free and open source (MIT).</p>
+            <h3>This copy</h3>
+            <p class="set-desc" id="about"></p>
+            <p class="about-text">A light, fast replacement for Stream Dock, made for the K1 Pro keyboard. Free and open source (MIT).</p>
           </div>
           <div class="set-group">
             <h3>Links</h3>
