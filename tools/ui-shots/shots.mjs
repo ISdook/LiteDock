@@ -16,11 +16,15 @@ const data = JSON.parse(readFileSync(path.join(here, "data.json"), "utf8"));
 const mock = readFileSync(path.join(here, "mock.js"), "utf8");
 const report = { shots: [], checks: {} };
 
+// Never let a stuck step hold the job: give up after 6 minutes.
+setTimeout(() => { console.error("ui-shots: timed out"); process.exit(1); }, 6 * 60 * 1000).unref();
 const browser = await chromium.launch({ args: ["--force-color-profile=srgb", "--enable-gpu-rasterization"] });
 
 async function open({ theme = "dark", glass = "liquid", file = "index.html", w = 1360, h = 860, keepMotion = true } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
   const p = await ctx.newPage();
+  p.setDefaultTimeout(15000);
+  p.on("pageerror", (e) => console.log("page error:", e.message));
   const d = structuredClone(data);
   d.cfg.settings.theme = theme;
   d.cfg.settings.glass = glass;
@@ -78,7 +82,8 @@ for (const theme of ["dark", "oled"]) {
   const tb = await p.locator("#toast").boundingBox();
   if (tb) await shot(p, `${theme}-liquid-toast-closeup`, { clip: { x: tb.x - 30, y: tb.y - 30, width: Math.min(tb.width + 60, 700), height: tb.height + 60 } });
   // confirm dialog
-  await p.evaluate(() => window.askConfirm?.({ title: "Delete page 2?", body: "Its keys and knob setup are removed. This can't be undone.", ok: "Delete page", danger: true }));
+  // (askConfirm's promise only settles when the dialog closes, so it isn't returned to the test)
+  await p.evaluate(() => { window.askConfirm?.({ title: "Delete page 2?", body: "Its keys and knob setup are removed. This can't be undone.", ok: "Delete page", danger: true }); });
   await p.waitForTimeout(600);
   await shot(p, `${theme}-liquid-dialog`);
   report.checks[theme].dialogBackdrop = await p.evaluate(() => getComputedStyle(document.querySelector("dialog.confirm[open]") || document.querySelector("dialog[open]")).backdropFilter);
