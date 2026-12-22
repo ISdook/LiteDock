@@ -223,6 +223,7 @@ fn theme_payload(app: &AppHandle) -> serde_json::Value {
         "mode": mode,
         "accent": accent.unwrap_or_else(|| DEFAULT_ACCENT.into()),
         "glass": glass_setting(app),
+        "strength": shared(app).engine.lock().unwrap().cfg.settings.glass_strength(),
         "transparency": os_transparency(),
     })
 }
@@ -833,7 +834,7 @@ fn save_config(app: AppHandle, s: S, config: Config) -> AppState {
     s.save_config();
     s.save_state();
     apply_settings(&s, &before, &after);
-    if before.theme != after.theme || before.accent != after.accent || before.glass != after.glass {
+    if before.theme != after.theme || before.accent != after.accent || before.glass != after.glass || before.glass_strength != after.glass_strength {
         apply_window_theme(&app);
     }
     s.push_page();

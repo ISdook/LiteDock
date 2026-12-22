@@ -337,6 +337,9 @@ pub struct Settings {
     /// before 0.5.6: the editor keeps what was picked in its old Glass effects switch).
     #[serde(default)]
     pub glass: Option<String>,
+    /// Liquid Glass strength, 0–100 (blur, edge bending, rims and glow); None = the default, 50.
+    #[serde(default)]
+    pub glass_strength: Option<u8>,
 }
 
 fn dark() -> String {
@@ -358,6 +361,11 @@ impl Settings {
             Some(g @ ("liquid" | "frosted" | "solid")) => Some(g),
             _ => None,
         }
+    }
+
+    /// Liquid Glass strength, 0–100 (50 when unset; larger saved values are capped at 100).
+    pub fn glass_strength(&self) -> u8 {
+        self.glass_strength.unwrap_or(50).min(100)
     }
 
     /// The accent colour if it's a valid "#rrggbb" (anything else = the default).
@@ -395,6 +403,7 @@ impl Default for Settings {
             theme: dark(),
             accent: None,
             glass: None,
+            glass_strength: None,
         }
     }
 }
@@ -560,6 +569,11 @@ mod tests {
         }
         let s: Settings = serde_json::from_str(r#"{"glass":"chrome"}"#).unwrap();
         assert_eq!(s.glass_mode(), None);
+        assert_eq!(s.glass_strength(), 50);
+        let s: Settings = serde_json::from_str(r#"{"glassStrength":80}"#).unwrap();
+        assert_eq!(s.glass_strength(), 80);
+        let s: Settings = serde_json::from_str(r#"{"glassStrength":250}"#).unwrap();
+        assert_eq!(s.glass_strength(), 100);
         // Saved back as written (camelCase key, same value), so a round trip keeps the choice.
         let s: Settings = serde_json::from_str(r#"{"glass":"frosted"}"#).unwrap();
         assert!(serde_json::to_string(&s).unwrap().contains(r#""glass":"frosted""#));

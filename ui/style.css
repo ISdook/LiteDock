@@ -132,6 +132,10 @@
   --glass-specular-top: rgba(255, 255, 255, .26);
   --glass-specular-bottom: rgba(255, 255, 255, .10);
   --glass-specular-side: rgba(255, 255, 255, .045);
+  --glass-spec-top-a: .26;
+  --glass-spec-bottom-a: .10;
+  --glass-spec-side-a: .045;
+  --glass-sheen-a: .11;
   --glass-rim-tint: rgba(255, 255, 255, .12);
   --glass-border: rgba(255, 255, 255, .10);
   --glass-shadow: 0 18px 44px -16px rgba(0, 0, 0, .70), 0 2px 8px -3px rgba(0, 0, 0, .45);
@@ -204,6 +208,10 @@
   --glass-specular-top: rgba(255, 255, 255, .22);
   --glass-specular-bottom: rgba(255, 255, 255, .09);
   --glass-specular-side: rgba(255, 255, 255, .04);
+  --glass-spec-top-a: .22;
+  --glass-spec-bottom-a: .09;
+  --glass-spec-side-a: .04;
+  --glass-sheen-a: .09;
   --glass-rim-tint: color-mix(in srgb, var(--accent-border) 38%, transparent);
   --glass-border: rgba(255, 255, 255, .12);
   --glass-shadow: 0 0 0 1px rgba(255, 255, 255, .025), 0 18px 44px -16px rgba(0, 0, 0, .95);
@@ -1179,19 +1187,38 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
    Everything is static while the app is idle: no animation loops, the glow behind is painted once.
    Solid (data-glass="off"), Windows' Transparency effects off and reduced transparency all fall back to the
    opaque surfaces with crisp hairlines; Frosted keeps the plain frosted look from 0.5.5. */
+/* Strength (Settings → Appearance → Glass strength, 0–100): theme.js sets --glass-k (0–1) on <html>.
+   --glass-f = 0…2 (1 = the designed look at 50) scales blur, colour boost, rims, sheen, glows and, in
+   liquid-glass.js, the edge bending. Panel fills don't change, so text stays as readable at every setting. */
+:root { --glass-k: .5; }
 [data-glass="liquid"] {
+  --glass-f: calc(var(--glass-k) * 2);
+  --glass-rim-f: calc(.35 + .65 * var(--glass-f));
+  --glass-blur-now: calc(var(--glass-blur) * (.35 + .65 * var(--glass-f)));
+  --glass-sat-now: calc(1 + .75 * var(--glass-f));
+  --glass-specular-top: rgba(255, 255, 255, calc(var(--glass-spec-top-a) * var(--glass-rim-f)));
+  --glass-specular-bottom: rgba(255, 255, 255, calc(var(--glass-spec-bottom-a) * var(--glass-rim-f)));
+  --glass-specular-side: rgba(255, 255, 255, calc(var(--glass-spec-side-a) * var(--glass-rim-f)));
+  --glass-sheen: rgba(255, 255, 255, calc(var(--glass-sheen-a) * var(--glass-rim-f)));
+  --glass-glow: calc(4px + 14px * var(--glass-f));
   --panel: var(--glass-bg-content);
   --float: var(--glass-bg-elevated);
-  --blur: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  --blur-panel: blur(calc(var(--glass-blur) * .75)) saturate(var(--glass-saturate));
-  --glass-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  --blur: blur(var(--glass-blur-now)) saturate(var(--glass-sat-now));
+  --blur-panel: blur(calc(var(--glass-blur-now) * .75)) saturate(var(--glass-sat-now));
+  --glass-filter: blur(var(--glass-blur-now)) saturate(var(--glass-sat-now));
   --specular: inset 0 1px 0 var(--glass-specular-top);
   /* bevel (top), Fresnel rim (bottom), faint side catch-lights: follows every corner, also when scrolling */
   --glass-rim: inset 0 1px 0 0 var(--glass-specular-top), inset 0 -1px 0 0 var(--glass-specular-bottom), inset 1px 0 0 0 var(--glass-specular-side), inset -1px 0 0 0 var(--glass-specular-side);
   --glass-rim-soft: inset 0 1px 0 0 color-mix(in srgb, var(--glass-specular-top) 55%, transparent), inset 0 -1px 0 0 color-mix(in srgb, var(--glass-specular-bottom) 70%, transparent);
 }
 /* the glow behind the glass: Dark keeps its warm light, OLED gets the faint accent glow on true black */
-[data-glass="liquid"] .main-col { background: var(--glass-ambient), var(--bg); }
+/* (two copies of the glow: the first fades in up to strength 50, the second adds to it above 50) */
+[data-glass="liquid"] .main-col { background: var(--bg); isolation: isolate; }
+[data-glass="liquid"] .main-col::before, [data-glass="liquid"] .main-col::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--glass-ambient);
+}
+[data-glass="liquid"] .main-col::before { opacity: min(1, calc(.25 + .75 * var(--glass-f))); }
+[data-glass="liquid"] .main-col::after { opacity: clamp(0, calc(var(--glass-f) - 1), 1); }
 [data-theme="oled"][data-glass="liquid"] body { background: radial-gradient(420px 520px at 0% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%), var(--bg); }
 
 /* -- navigation rail: smoked glass with a lit right-hand edge */
@@ -1258,7 +1285,7 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
 [data-glass="liquid"] .has-ind > .m-ind {
   background-color: var(--accent);
   background-image: linear-gradient(180deg, rgba(255, 255, 255, var(--glass-pill-sheen, .26)) 0%, rgba(255, 255, 255, calc(var(--glass-pill-sheen, .26) * .38)) 46%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .04) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(0, 0, 0, .14), 0 3px 10px -3px rgba(0, 0, 0, .55), 0 0 18px -6px var(--accent-glow);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(0, 0, 0, .14), 0 3px 10px -3px rgba(0, 0, 0, .55), 0 0 var(--glass-glow) -6px var(--accent-glow);
 }
 /* neutral pills (navigation, Settings categories): clear glass */
 [data-glass="liquid"] .viewseg.has-ind > .m-ind, [data-glass="liquid"] .set-tabs.has-ind > .m-ind {
@@ -1280,7 +1307,7 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
 :where([data-glass="liquid"] button:not(.link, .ghost)) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09); }
 [data-glass="liquid"] button.primary {
   background-image: linear-gradient(180deg, rgba(255, 255, 255, var(--glass-pill-sheen, .26)) 0%, rgba(255, 255, 255, calc(var(--glass-pill-sheen, .26) * .38)) 46%, rgba(255, 255, 255, 0) 62%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -1px 0 rgba(0, 0, 0, .14), 0 4px 12px -5px var(--accent-glow);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -1px 0 rgba(0, 0, 0, .14), 0 4px var(--glass-glow) -5px var(--accent-glow);
 }
 [data-glass="liquid"] button.primary.danger-fill { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 4px 12px -5px var(--bad-border); }
 /* inside pill tracks the buttons are just labels over the sliding droplet */
@@ -1311,7 +1338,7 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
 }
 [data-glass="liquid"] input.switch:checked {
   background-image: linear-gradient(180deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, 0) 60%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 12px -4px var(--accent-glow);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 var(--glass-glow) -4px var(--accent-glow);
 }
 [data-glass="liquid"] input.switch::after {
   background: radial-gradient(circle at 38% 30%, #ffffff 0, rgba(250, 251, 253, .96) 38%, rgba(222, 228, 238, .9) 100%);
@@ -1331,6 +1358,8 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
   height: 6px; border-radius: var(--r-pill);
   background: linear-gradient(90deg, var(--accent) var(--val, 50%), var(--track) var(--val, 50%));
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45), inset 0 -1px 0 rgba(255, 255, 255, .06);
+  /* the filled part glows in the accent colour (the empty part is nearly clear, so it barely casts any) */
+  filter: drop-shadow(0 0 calc(var(--glass-glow) * .35) var(--accent-glow));
 }
 [data-glass="liquid"] input[type=range]::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none; width: 26px; height: 18px; margin-top: -6px; border-radius: var(--r-pill);
@@ -1338,6 +1367,18 @@ dialog.settings { border-radius: calc(var(--r-card) + 14px); }             /* ca
   box-shadow: 0 1px 4px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(0, 0, 0, .12);
   transition: transform var(--dur-standard) var(--ease-spring), background var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
 }
+/* Glass strength: a lit glass channel that glows brighter as the strength goes up */
+.glow-range { width: 100%; }
+[data-glass="liquid"] input.glow-range { height: 26px; }
+[data-glass="liquid"] input.glow-range::-webkit-slider-runnable-track {
+  height: 10px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 60%) 0 0 / var(--val, 50%) 100% no-repeat,
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent) calc(var(--val, 50%) - 2%), color-mix(in srgb, var(--accent), #ffffff 35%) var(--val, 50%), var(--track) var(--val, 50%));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .5), inset 0 -1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px var(--glass-border);
+  filter: drop-shadow(0 0 calc(var(--glass-glow) * .6) var(--accent-glow));
+}
+[data-glass="liquid"] input.glow-range::-webkit-slider-thumb { margin-top: -5px; box-shadow: 0 1px 4px rgba(0, 0, 0, .5), 0 0 var(--glass-glow) -2px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(0, 0, 0, .12); }
 [data-glass="liquid"] input[type=range]:hover::-webkit-slider-thumb { box-shadow: 0 1px 4px rgba(0, 0, 0, .5), 0 0 0 4px var(--accent-subtle), inset 0 1px 0 rgba(255, 255, 255, .95); }
 [data-glass="liquid"] input[type=range]:active::-webkit-slider-thumb {
   transform: scale(1.22); transition-duration: var(--dur-fast);

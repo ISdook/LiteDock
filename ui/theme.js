@@ -124,6 +124,7 @@
 
   function apply(next) {
     if (next && typeof next.transparency === "boolean") osTransparency = next.transparency;
+    if (next && next.strength != null && Number.isFinite(Number(next.strength))) { strength = clampStrength(next.strength); syncStrength(); }
     if (next && GLASS.includes(next.glass)) { glassChoice = next.glass; syncGlass(); }
     else if (next && typeof next.transparency === "boolean") syncGlass();
     const mode = MODES.includes(next && next.mode) ? next.mode : state.mode;
@@ -170,6 +171,27 @@
     if (reduce) root.setAttribute("data-transparency", "reduce");
     else root.removeAttribute("data-transparency");
   }
+  // Liquid Glass strength 0–100 (blur, edge bending, rims and glow; 50 = the designed look). --glass-k on
+  // <html> carries it to style.css (0–1) and ui/liquid-glass.js (lens strength).
+  const STRENGTH_KEY = "ld-glass-strength";
+  const clampStrength = (n) => Math.max(0, Math.min(100, Math.round(Number(n))));
+  function initialStrength() {
+    const injected = window.__LD_THEME && window.__LD_THEME.strength;
+    if (Number.isFinite(Number(injected)) && injected !== null) return clampStrength(injected);
+    try { const v = localStorage.getItem(STRENGTH_KEY); if (v !== null && Number.isFinite(Number(v))) return clampStrength(v); } catch {}
+    return 50;
+  }
+  let strength = initialStrength();
+  function syncStrength() { document.documentElement.style.setProperty("--glass-k", String(strength / 100)); }
+  function setGlassStrength(n) {
+    if (!Number.isFinite(Number(n))) return strength;
+    strength = clampStrength(n);
+    try { localStorage.setItem(STRENGTH_KEY, String(strength)); } catch {}
+    syncStrength();
+    return strength;
+  }
+  window.addEventListener("storage", (e) => { if (e.key === STRENGTH_KEY && e.newValue !== null) { strength = clampStrength(e.newValue); syncStrength(); } });
+  syncStrength();
   function glassOn() { return glassChoice; }
   // Accepts a material name; true / false still mean Liquid Glass / Solid (the old switch).
   function setGlass(mode) {
@@ -223,6 +245,8 @@
     GLASS,
     glass: glassOn,
     setGlass,
+    glassStrength: () => strength,
+    setGlassStrength,
     glassEffective: () => (transparencyReduced() ? "solid" : glassChoice),
     transparencyReduced,
     reduceMotionSetting,
