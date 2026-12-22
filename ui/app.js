@@ -50,6 +50,8 @@ const UI_ICON = {
   copy: '<rect x="5.25" y="5.25" width="8" height="8" rx="1.6"/><path d="M10.75 5.25V3.9a1.15 1.15 0 0 0-1.15-1.15H3.9A1.15 1.15 0 0 0 2.75 3.9v5.7a1.15 1.15 0 0 0 1.15 1.15h1.35"/>',
   trash: '<path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4.1 4.25l.65 9h6.5l.65-9M6.6 6.75v4M9.4 6.75v4"/>',
   x: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  up: '<path d="M8 13V3.5M4.25 7.25L8 3.5l3.75 3.75"/>',
+  dn: '<path d="M8 3v9.5M4.25 8.75L8 12.5l3.75-3.75"/>',
   chev: '<path d="M6 3.5L10.5 8 6 12.5"/>',
   check: '<path d="M3.2 8.4l3 2.9 6.6-6.6"/>',
   alert: '<path d="M8 3.5v5.5"/><circle cx="8" cy="12.1" r=".9" fill="currentColor" stroke="none"/>',
@@ -451,8 +453,8 @@ function actionEditor(action, onChange, label, nested, { test = true } = {}) {
         const move = (d) => { const j = i + d; [action.steps[i], action.steps[j]] = [action.steps[j], action.steps[i]]; onChange(action, true); };
         const tools = h("div", { class: "step-tools" },
           h("span", { class: "muted small-text" }, `Step ${i + 1}`), h("div", { class: "spacer" }),
-          i > 0 ? h("button", { class: "icon small ghost", title: "Move up", onclick: () => move(-1) }, "↑") : null,
-          i < action.steps.length - 1 ? h("button", { class: "icon small ghost", title: "Move down", onclick: () => move(1) }, "↓") : null,
+          i > 0 ? h("button", { class: "icon small ghost", title: "Move up", "aria-label": "Move up", onclick: () => move(-1) }, uiIcon("up")) : null,
+          i < action.steps.length - 1 ? h("button", { class: "icon small ghost", title: "Move down", "aria-label": "Move down", onclick: () => move(1) }, uiIcon("dn")) : null,
           h("button", { class: "icon small ghost danger", title: "Remove step", "aria-label": "Remove step", onclick: () => { action.steps.splice(i, 1); onChange(action, true); } }, uiIcon("x")));
         const ed = actionEditor(st, (na, rerender) => { action.steps[i] = na; onChange(action, rerender); }, null, true);
         ed.prepend(tools);
