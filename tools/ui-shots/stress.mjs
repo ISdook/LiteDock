@@ -81,7 +81,7 @@ for (const [theme, glass] of [["dark", "liquid"], ["oled", "liquid"], ["dark", "
   const phase = async (label, fn) => {
     await sample(p); // reset
     const t = Date.now();
-    await fn();
+    try { await fn(); } catch (e) { fail(name, `${label}: ${String(e.message || e).split("\n")[0]}`); }
     await p.waitForTimeout(500);
     const s = await sample(p);
     s.ms = Date.now() - t;
@@ -123,6 +123,8 @@ for (const [theme, glass] of [["dark", "liquid"], ["oled", "liquid"], ["dark", "
 
   // 3. themes and materials: flip many times from Settings
   await phase("themes", async () => {
+    await p.evaluate(() => window.openSettings("appearance"));
+    await p.waitForTimeout(500);
     for (let i = 0; i < 40; i++) {
       await p.click(`#theme-modes [data-mode="${i % 2 ? theme : theme === "dark" ? "oled" : "dark"}"]`);
       await p.waitForTimeout(20);

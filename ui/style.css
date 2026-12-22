@@ -839,7 +839,7 @@ dialog.whatsnew .dlg-foot { padding: 12px 24px 18px; }
    Two columns inside the dialog: a floating glass card with the categories (pill for the open one) on the
    left, and the open category's section cards on the right. Collapses to one column when narrow. */
 /* Settings is a page of the main window (a view like the deck), never a pop-up. */
-.settings.setview { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr); overflow: hidden; }
+.settings.setview { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr); overflow: hidden; }
 .set-nav {
   margin: var(--gap) 0 var(--gap) var(--gap); background: var(--panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel);
   border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--specular), var(--shadow-sm);
