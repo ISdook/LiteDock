@@ -63,11 +63,8 @@
 
   /* header */
   .head { display: flex; align-items: center; gap: 10px; padding: 4px 4px 2px; }
-  .logo {
-    width: 34px; height: 34px; border-radius: 12px; flex: none; display: grid; place-items: center;
-    background: var(--accent); color: var(--on-accent);
-  }
-  .logo svg { width: 20px; height: 20px; }
+  /* LiteDock's app icon (ui/assets/icon-64.png, made by tools/icons/make-icons.py) */
+  .logo { width: 34px; height: 34px; flex: none; display: block; }
   .who { flex: 1; min-width: 0; }
   .name { font-weight: 750; font-size: 14.5px; color: var(--text-strong); display: flex; align-items: baseline; gap: 6px; }
   .ver { font-weight: 400; font-size: 11px; color: var(--muted); }
@@ -165,7 +162,7 @@
   }
   [data-glass="liquid"] .item:hover, [data-glass="liquid"] .item:focus-visible { background: var(--glass-pill); box-shadow: inset 0 1px 0 var(--glass-top), inset 0 -1px 0 var(--glass-bottom); }
   [data-glass="liquid"] .step:hover { background: var(--glass-pill); box-shadow: inset 0 1px 0 var(--glass-top); }
-  [data-glass="liquid"] .logo, [data-glass="liquid"] .badge {
+  [data-glass="liquid"] .badge {
     background-image: linear-gradient(180deg, rgba(255, 255, 255, var(--glass-pill-sheen, .26)), rgba(255, 255, 255, 0) 60%);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 3px 10px -4px var(--accent-glow);
   }
@@ -189,9 +186,7 @@
 </head>
 <body>
   <div class="head">
-    <div class="logo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>
-    </div>
+    <img class="logo" src="assets/icon-64.png" alt="" width="34" height="34" />
     <div class="who">
       <div class="name">LiteDock <span class="ver" id="ver"></span></div>
       <div class="dev" id="dev"><span class="dot"></span><span id="dev-text">Keyboard not found</span></div>
