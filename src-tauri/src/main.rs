@@ -56,6 +56,8 @@ struct Shared {
     upd: Mutex<Upd>,
     host: OnceLock<Arc<plugins::Host>>,
     kbd: Mutex<KbdState>,
+    /// Held while a page is drawn and sent, so an older redraw can't land after a newer one.
+    drawing: Mutex<()>,
 }
 
 /// What we know about the keyboard part (lighting, layers…), filled from its answers.
@@ -95,6 +97,7 @@ impl Shared {
 
     /// Send the current page to the keyboard (and tell plugins what is showing).
     fn push_page(&self) {
+        let _one_at_a_time = self.drawing.lock().unwrap_or_else(|p| p.into_inner());
         let (page, animate, instances) = {
             let e = self.engine.lock().unwrap();
             (e.page().clone(), e.cfg.settings.animations, e.instances())
@@ -1011,7 +1014,7 @@ fn admin_status() -> bool {
 fn restart_as_admin(app: AppHandle) -> Result<(), String> {
     if os::restart_elevated() {
         shared(&app).save_config();
-        app.exit(0);
+        quit(&app);
         Ok(())
     } else {
         Err("LiteDock wasn't restarted as administrator (Windows' question was answered No).".into())
@@ -1112,6 +1115,8 @@ fn plugin_action_defaults(s: S, uuid: String) -> Option<ActionDefaults> {
 }
 
 fn reload_plugins(s: &Shared) {
+    // Stop everything so the keys on screen start their plugins again with the new files.
+    s.host().stop_all();
     s.host().reload(&plugin_dirs(&s.paths));
     s.cache.lock().unwrap().clear();
     s.push_page();
@@ -1387,15 +1392,15 @@ fn remove_plugin(s: S, uuid: String) -> Result<(), String> {
         return Err("This plugin lives in Stream Dock's folder; remove it there.".into());
     }
     s.host().stop_all();
-    std::fs::remove_dir_all(&p.dir).map_err(|e| e.to_string())?;
-    reload_plugins(&s);
-    Ok(())
+    let removed = std::fs::remove_dir_all(&p.dir).map_err(|e| e.to_string());
+    reload_plugins(&s); // also when removing failed, to start the stopped plugins again
+    removed
 }
 
 #[tauri::command(async)]
 fn get_node(s: S) -> Result<(), String> {
     plugins::download_node(&s.paths.data.join("runtime"))?;
-    s.push_page();
+    reload_plugins(&s);
     Ok(())
 }
 
@@ -1511,17 +1516,12 @@ fn import_streamdock(app: AppHandle, s: S, source: String, mode: String, only_k1
             importer::import_streamdock_archive(&f.into_path().map_err(|e| e.to_string())?, &s.paths.images, only_k1)?
         }
     };
-    let (mut scenes, report) = imported;
+    let (scenes, report) = imported;
     let mut cfg = s.engine.lock().unwrap().cfg.clone();
     if mode == "replace" {
         cfg.scenes = scenes;
     } else {
-        for sc in &mut scenes {
-            if cfg.scene_index(&sc.id).is_some() {
-                sc.id = new_id();
-            }
-        }
-        cfg.scenes.extend(scenes);
+        cfg.append_scenes(scenes);
     }
     let state = {
         let mut e = s.engine.lock().unwrap();
@@ -1780,6 +1780,20 @@ fn check_update(app: AppHandle) -> Result<UpdStatus, String> {
 /// Restart into the new version now (downloads first if needed).
 #[tauri::command(async)]
 fn install_update(app: AppHandle, s: S) -> Result<(), String> {
+    let result = install_now(&app, &s);
+    if let Err(e) = &result {
+        // Don't leave the editor showing "Downloading…" or "Installing…" for good.
+        upd_set(&app, |u| {
+            if matches!(u.status.state, "downloading" | "installing") {
+                u.status.state = "error";
+                u.status.error = Some(e.clone());
+            }
+        });
+    }
+    result
+}
+
+fn install_now(app: &AppHandle, s: &Shared) -> Result<(), String> {
     let ready = s.upd.lock().unwrap().ready.clone();
     let path = match ready {
         Some(p) => p,
@@ -1791,7 +1805,7 @@ fn install_update(app: AppHandle, s: S) -> Result<(), String> {
             if !info.available {
                 return Err("You already have the latest version.".into());
             }
-            upd_set(&app, |u| {
+            upd_set(app, |u| {
                 u.status.info = Some(info.clone());
                 u.status.state = "downloading";
             });
@@ -1804,9 +1818,9 @@ fn install_update(app: AppHandle, s: S) -> Result<(), String> {
             })?
         }
     };
-    upd_set(&app, |u| u.status.state = "installing");
+    upd_set(app, |u| u.status.state = "installing");
     updater::launch_update(&path)?;
-    quit(&app);
+    quit(app);
     Ok(())
 }
 
@@ -1919,9 +1933,11 @@ fn data_dir() -> PathBuf {
 
 /// A settings file that can't be read: move it aside (so it can be recovered), log why,
 /// and start with defaults. Returns true when it was moved.
-fn keep_broken_json(path: &std::path::Path) -> bool {
+fn keep_broken_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> bool {
     let Ok(bytes) = std::fs::read(path) else { return false };
-    let Err(e) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return false };
+    // Checked against the real type: valid JSON with a wrong value would otherwise load as defaults and
+    // be overwritten by the next save.
+    let Err(e) = serde_json::from_slice::<T>(&bytes) else { return false };
     {
         let (y, mo, d, h, mi, sec) = os::local_time();
         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
@@ -1993,15 +2009,19 @@ impl plugins::HostApp for AppHost {
 
     fn start_html(&self, plugin: &plugins::Plugin, url: String) {
         let label = html_label(&plugin.uuid);
-        if self.app.get_webview_window(&label).is_some() {
-            return;
-        }
         let Ok(u) = url.parse() else { return };
         let app = self.app.clone();
         let title = format!("LiteDock plugin – {}", plugin.name);
         // Never build a window on the caller's thread: callers include synchronous
         // commands, where creating a window deadlocks WebView2 (the whole app froze).
         std::thread::spawn(move || {
+            // A page that is still closing keeps its name for a moment.
+            for _ in 0..50 {
+                if app.get_webview_window(&label).is_none() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(40));
+            }
             if app.get_webview_window(&label).is_some() {
                 return;
             }
@@ -2015,13 +2035,10 @@ impl plugins::HostApp for AppHost {
     }
 
     fn stop_html(&self, plugin_uuid: &str) {
-        let app = self.app.clone();
-        let label = html_label(plugin_uuid);
-        std::thread::spawn(move || {
-            if let Some(w) = app.get_webview_window(&label) {
-                let _ = w.destroy();
-            }
-        });
+        // Not on another thread: a late close would take down the page of a plugin started right after.
+        if let Some(w) = self.app.get_webview_window(&html_label(plugin_uuid)) {
+            let _ = w.destroy();
+        }
     }
 
     fn log(&self, msg: &str) {
@@ -2161,8 +2178,8 @@ fn main() {
             let _ = std::fs::write(&log_path, format!("LiteDock {}\n", updater::CURRENT));
             let _ = device::LOG_PATH.set(log_path);
             let first_run = !paths.config.exists();
-            let broken = keep_broken_json(&paths.config);
-            keep_broken_json(&paths.state);
+            let broken = keep_broken_json::<Config>(&paths.config);
+            keep_broken_json::<AppState>(&paths.state);
             let mut cfg = Config::load(&paths.config);
             if first_run && updater::portable_dir().is_some() {
                 // A portable copy shouldn't add itself to Windows startup unless asked.
@@ -2184,6 +2201,7 @@ fn main() {
                 upd: Mutex::new(Upd::default()),
                 host: OnceLock::new(),
                 kbd: Mutex::new(KbdState::default()),
+                drawing: Mutex::new(()),
             });
             if first_run || broken {
                 sh.save_config();
