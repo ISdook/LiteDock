@@ -3,6 +3,18 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 1.0.0 — 2026-12-24
+- **LiteDock 1.0.** The first full release, with everything below on top of 0.5.5.
+- **Liquid Glass.** A new glass material with light-bending edges. Choose Liquid Glass, Frosted or Solid in **Settings → Appearance & style**, and set how strong the glass is.
+- **Settings is now a page** inside the main window, with grouped sections and search. The tray menu has a Settings item.
+- **Zoom** the editor from 67% to 150% with Ctrl + / Ctrl - / Ctrl 0, Ctrl + mouse wheel or Settings.
+- **New app icon,** a title bar that follows the theme, and numbers that sit centred on keys and badges.
+- Fixed: settings LiteDock couldn't read are now kept as a copy instead of being overwritten by defaults.
+- Fixed: plugin keys stopped working after installing or removing a plugin until you switched page, and a plugin could start twice.
+- Fixed: quick changes could leave the keyboard showing the previous page; importing the same Stream Dock setup twice mixed up plugin keys.
+- Fixed: a failed update download stayed on "Downloading…"; restarting as administrator left plugins running.
+- Fixed: restoring an unrelated zip could wipe your scenes; a failed backup could destroy the older one; some non-English plugin file names could crash LiteDock.
+
 ## 0.5.5 — 2026-12-13
 - **New frosted look.** LiteDock has a new design: deep navy glass panels with a soft warm glow, a steel-blue accent, pill-shaped buttons and switches, and status pills with a coloured dot. Settings now has a floating sidebar and its options sit in separate cards.
 - **Side navigation.** The views and tools moved from the top bar to a sidebar on the left, with the number of scenes and plugins next to their names. On narrow windows it shrinks to an icon bar.

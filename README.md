@@ -1,125 +1,112 @@
-# LiteDock
+<p align="center"><img src="src-tauri/icons/128x128.png" width="96" alt=""></p>
+<h1 align="center">LiteDock</h1>
+<p align="center">A light replacement for the Mirabox <b>Stream Dock</b> app, made for the <b>Mirabox K1 Pro</b> keyboard (6 LCD keys + 3 knobs).</p>
+<p align="center">
+  <a href="https://github.com/ISdook/LiteDock/releases/latest"><b>Download for Windows</b></a> ·
+  <a href="CHANGELOG.md">What's new</a> ·
+  <a href="LICENSE">MIT</a>
+</p>
 
-A lightweight replacement for the Mirabox **Stream Dock** app, made for the **Mirabox K1 Pro** keyboard (6 LCD keys + 3 knobs).
+![The LiteDock editor in the Dark theme](docs/screenshots/editor-dark.png)
 
-Why it exists:
+## Why LiteDock
 
-1. **Stream Dock uses a lot of CPU.** It runs a Qt + Chromium (CEF) UI, a Node.js plugin host and a GIF loop that wakes up every 3 ms, even when the window is closed.
-2. **Stream Dock forgets where you were.** After closing/restarting it goes back to the first page.
+- **About 0% CPU when idle.** The keyboard thread sleeps until a key is pressed, a GIF frame is due or a heartbeat is needed (every 10 s). Key images are drawn once and cached.
+- **No browser running in the background.** The editor is a WebView2 window that only exists while it's open. Close it and LiteDock stays in the tray.
+- **It remembers where you were.** Your scene and page are saved on every change, so a restart brings you back to the same place.
+- **Brings your Stream Dock setup with you.** Scenes, pages, key images (GIFs too), titles, hotkeys, apps, websites and knob functions, from Stream Dock's folder, a copy of it, or an export file.
+- **Updates itself** from this repo's releases, checked against SHA-256 sums.
 
-LiteDock fixes both:
+## Screenshots
 
-- **~0% CPU when idle.** The keyboard thread blocks until a key is pressed, a GIF frame is due, or a heartbeat is needed (every 10 s). Key images are rendered once and cached, not re-encoded every time.
-- **No browser running in the background.** The editor window is a small WebView2 page that only exists while it's open. Close it and LiteDock stays in the tray with just the tiny native background process.
-- **Remembers your scene and page** on every change, so after a restart (or a PC reboot) you're exactly where you left off.
-- **Imports your Stream Dock setup**: scenes, pages, key images (including GIFs), titles, hotkeys, apps, websites and knob functions — straight from Stream Dock's folder on your PC, from a copied folder, or from an exported/backup file.
-- **Check for updates** button and **automatic updates** from this repo's GitHub releases (SHA-256 verified).
+| OLED theme | Keyboard lighting |
+| --- | --- |
+| ![Editor in the OLED theme](docs/screenshots/editor-oled.png) | ![Keyboard view with lighting effects](docs/screenshots/keyboard.png) |
+
+| Settings | Tray menu |
+| --- | --- |
+| ![Appearance settings](docs/screenshots/settings.png) | <img src="docs/screenshots/tray.png" width="300" alt="Tray menu"> |
+
+*The pictures show the real interface with sample data.*
 
 ## Install
 
 1. Download `LiteDock_x.y.z_x64-setup.exe` from [Releases](https://github.com/ISdook/LiteDock/releases/latest) and run it (installs for your user, no admin needed).
 2. **Quit Stream Dock** (tray icon → Exit) and turn off its autostart (Task Manager → Startup apps). Only one app can drive the keyboard's screens at a time.
-3. Open LiteDock → **Import from Stream Dock** → *Stream Dock on this PC* → **Import**.
+3. Open LiteDock → **Import** → *Stream Dock on this PC* → **Import**.
 
-**Portable version:** download `LiteDock_x.y.z_x64-portable.zip` instead, unzip it anywhere (e.g. a USB stick) and run `LiteDock.exe`. Nothing is installed; settings live in the `data` folder next to the exe, and updates replace the exe in place. Needs the WebView2 Runtime (built into Windows 11). The portable copy doesn't add itself to Windows startup unless you turn that on.
+**Portable:** download `LiteDock_x.y.z_x64-portable.zip`, unzip it anywhere and run `LiteDock.exe`. Settings live in the `data` folder next to it, and updates replace the exe in place. It needs the WebView2 Runtime (built into Windows 11).
 
-The installed version starts with Windows (in the tray) by default — you can change that in ⚙ Settings.
+The installed version starts with Windows, in the tray. You can change that in **Settings → Startup & games**.
 
 ## Using it
 
-The editor is laid out like Stream Dock: scenes on the left, the keyboard in the middle, the selected key's settings underneath, and the action library on the right.
+Scenes are on the left, the keyboard in the middle, the selected key's settings underneath and the action library on the right.
 
-- **Drag actions** from the library (Key / Knob tabs, with search) onto a key or knob, or click an action to put it on the selected key.
-- **Drag apps, shortcuts, files or browser links** from your desktop or Explorer onto a key — LiteDock uses the app's own icon.
-- **Drag keys onto each other** to swap them.
+- **Drag actions** onto a key or knob, or click one to put it on the selected key.
+- **Drag apps, shortcuts, files or browser links** from your desktop onto a key.
+- **Drag keys onto each other** to swap them, and drag scenes to reorder them.
 - Everything saves automatically.
-- Default knobs (same as Stream Dock): **knob 1** switches scenes, **knob 2** is volume (press = mute), **knob 3** switches pages.
-- Pressing a physical key/knob flashes it in the editor, so you always know which is which.
+- Default knobs: **knob 1** switches scenes, **knob 2** is volume (press to mute), **knob 3** switches pages.
 
 ### Actions
 
-- **Built in:** hotkey (including sequences), open app/file/shortcut, open website, type text, media & volume keys, mouse-wheel scroll, run a command, next/previous/go-to page, next/previous/go-to scene, key brightness.
-- **Knob presets:** volume, scenes, pages, tracks, brightness, zoom, undo/redo, scrolling (mouse wheel, sideways or arrow keys), browser tabs, or your own left/right/press actions.
+- **Built in:** hotkeys and hotkey sequences, open an app or file, open a website, type text, media and volume (whole PC, one app, one device or the microphone), mouse-wheel scroll, run a command, multi actions, page and scene switching, key brightness, keyboard lighting.
+- **Knob presets:** volume, app volume, scenes, pages, tracks, brightness, zoom, undo/redo, scrolling, browser tabs, or your own left, right and press actions.
 - **Shortcut packs:** Word, Excel, PowerPoint, Photoshop, Premiere Pro, Illustrator, After Effects.
 
-### Plugins (Stream Dock & Stream Deck)
+### Plugins (Stream Dock and Stream Deck)
 
-LiteDock runs plugins made for Mirabox **Stream Dock** and Elgato **Stream Deck** (same SDK): Discord (mute, deafen, screen share, camera, channels…), OBS, Spotify, Twitch, Premiere, Soundpad, webcam control and so on.
+LiteDock runs plugins made for Mirabox Stream Dock and Elgato Stream Deck (same SDK): Discord, OBS, Spotify, Twitch and so on.
 
-- Plugins you installed in Stream Dock are picked up automatically from its folder. **Plugins → Copy Stream Dock's plugins into LiteDock** keeps them even if you uninstall Stream Dock.
-- **Install from a link:** paste a link into **Plugins** and press Install. It understands
-  - Stream Dock store pages (`https://space.key123.vip/product/…`) — free plugins install straight away,
-  - GitHub repositories (installs the newest release's `.streamDeckPlugin`) and direct `.streamDeckPlugin` / `.zip` links,
-  - Elgato Marketplace pages (opened in the store window, see below).
-- **Browse Stream Dock store / Browse Elgato Marketplace** open the store inside LiteDock. Press a plugin's **Get** / **Download** there and LiteDock installs it — no Stream Dock app needed. Paid Stream Dock plugins are bought in that window first. Elgato's own "Open in Stream Deck" button only talks to Elgato's app, so for Elgato plugins use a direct download (many plugins link one on GitHub or their website).
-- **From file… / From folder…** take `.streamDeckPlugin` / `.sdPlugin` / `.zip` packages you already downloaded.
-- A plugin only starts when one of its actions is on your keyboard, and stops when you remove it — unused plugins cost no CPU.
-- Plugin settings pages open in the panel under the keyboard, just like in Stream Dock.
-- Plugins written in Node.js use Stream Dock's bundled Node if it's installed; otherwise LiteDock offers a one-click download of the official Node.js runtime.
-- Imported Stream Dock keys that use a plugin keep working with their settings.
+- Plugins installed in Stream Dock are picked up from its folder. **Copy Stream Dock's plugins** keeps them if you uninstall it.
+- **Install from a link:** a Stream Dock store page, a GitHub repository, a direct `.streamDeckPlugin` / `.zip` link, or an Elgato Marketplace page (opens in the store window).
+- **Install from a file or folder** you already downloaded.
+- Browse either store inside LiteDock. Elgato's own "Open in Stream Deck" button only works with Elgato's app, so use a direct download for those.
+- A plugin only runs while one of its actions is on your keyboard. Node.js plugins use Stream Dock's Node if present, or a one-click download.
 
-### What isn't supported
+Stream Dock built-in K1 Pro keys that LiteDock doesn't know stay on their key marked ⚠ and do nothing.
 
-Stream Dock's own K1 Pro keys for lighting (mode, speed, brightness) and the Win/Mac switch import as LiteDock's keyboard actions. Any other Stream Dock built-in K1 Pro key that LiteDock doesn't know stays on its key, marked ⚠, and does nothing; the import summary lists it.
+## Keyboard
 
-## Keyboard settings
+The **Keyboard** view sets up the K1 Pro itself, and the settings are stored in the keyboard.
 
-Switch the editor to **Keyboard** (top bar) to set up the K1 Pro's keyboard itself:
+- **Lighting:** effects with a live preview, speed, brightness, rainbow or one colour.
+- **Key mapping:** turn any key into another key, a media key, a shortcut or a lighting control, on 4 layers.
+- **Key test:** press keys, LCD keys and knobs and see their codes and hold time.
+- **System:** Windows or macOS layout, lights-off timer, firmware version, clock sync and factory reset.
 
-- **Lighting** – 16 effects with a live preview on the on-screen keyboard, speed, brightness, rainbow or one colour (presets + recent colours).
-- **Key mapping** – click any key and make it another key, a media/system key, a shortcut (Ctrl/Shift/Alt/Win + key) or a lighting control, on any of the 4 layers. "Restore default" undoes it.
-- **Key test** – press keys (and the LCD keys/knobs) and watch them light up green, with the key code, HID usage and how long it was held.
-- **System** – Windows/macOS layout, lights-off timer, firmware version, clock sync (automatic on connect) and factory reset.
+## Look
 
-The tray menu has a **Keyboard lighting** page too (effect, brightness, speed, colour).
+**Settings → Appearance & style:** Dark or OLED (true black), an accent colour, Liquid Glass, Frosted or Solid panels, glass strength, zoom from 67% to 150% (`Ctrl` `+` / `-` / `0`), and Reduce motion.
 
-Everything is stored in the keyboard, so it keeps working without LiteDock running. The commands are the ones Mirabox's own keyboard page sends (same HID interface as the LCD keys).
+## Backups, updates and problems
 
-## Backups
-
-⚙ Settings → **Save backup…** writes a `.zip` with all your scenes and images. **Restore backup…** loads it back (e.g. on a new PC).
-
-Your data lives in `%APPDATA%\LiteDock` (`config.json`, `state.json`, `images\`). The portable version keeps it in the `data` folder next to `LiteDock.exe`.
-
-## Updates
-
-- **Check for updates** (top bar or tray menu) looks at the latest GitHub release.
-- With *Install updates automatically* on (default), LiteDock checks every few hours and updates itself silently while the editor window is closed. If the window is open you get an **Install now** banner instead.
-- Downloads (installer or portable zip) are verified against `SHA256SUMS.txt` from the same release before they run.
-
-## Problems and crashes
-
-LiteDock writes errors and crashes to `errors.log` in its data folder (`%APPDATA%\LiteDock`, or the `data` folder next to a portable copy). Open **Settings → Error log** to read it, copy it, or report a problem on GitHub — please include the log. The same page shows `device.log` (keyboard connection) and `plugins.log` (plugins). If LiteDock crashed, it says so the next time you open it.
-
-## Publishing a new version (maintainers)
-
-Add a `## x.y.z — date` section with `- ` lines to `CHANGELOG.md` (`cargo test -p litedock-core` fails without it). That text is shown in LiteDock's What's new panel and used as the GitHub release notes.
-
-
-1. Bump `version` in `src-tauri/Cargo.toml` (e.g. `0.1.1`).
-2. Commit and push to `main`.
-3. GitHub Actions builds the installer and, because that version has no release yet, publishes release `v0.1.1` with the installer and `SHA256SUMS.txt`. Every LiteDock install picks it up (pushes that don't change the version just build).
+- **Backup:** Settings → *Backup & data* saves your scenes and images to a `.zip` and restores it. Data lives in `%APPDATA%\LiteDock`, or `data` next to a portable copy.
+- **Updates:** automatic by default, installed while the editor is closed. You can also check by hand.
+- **Problems:** Settings → *Troubleshooting* shows the error, device and plugin logs and lets you report an issue. Please include the log.
 
 ## Build from source
 
-Requirements: Rust (stable), Node.js 20+, Windows 10/11 with WebView2 (preinstalled on Windows 11).
+Requirements: Rust (stable), Node.js 20+, Windows 10/11 with WebView2.
 
 ```sh
 npm ci
-npx tauri build        # installer in target/release/bundle/nsis/
-cargo test -p litedock-core
+npx tauri build            # installer in target/release/bundle/nsis/
+cargo test                 # all tests
 ```
 
-Layout:
+- `core/`: platform-free logic (K1 Pro protocol, config, scene and page engine, importer, key images)
+- `src-tauri/`: the Windows app (keyboard connection, plugin host, actions, tray, updater)
+- `ui/`: the editor (plain HTML, CSS and JavaScript)
+- `tools/`: screenshot, stress and centring checks. `node tools/ui-shots/readme.mjs` renders the pictures above.
 
-- `core/` – platform-independent logic: K1 Pro HID protocol, config model, scene/page engine, Stream Dock importer, key image rendering (all unit-tested).
-- `src-tauri/` – the Windows app: HID connection thread, plugin host (Stream Deck SDK WebSocket protocol), Windows actions (SendInput/ShellExecute), tray, updater.
-- `ui/` – the editor (plain HTML/CSS/JS, no framework).
+## Publishing a new version
+
+1. Add a `## x.y.z — date` section with `- ` lines to `CHANGELOG.md`. It becomes the release notes and the What's new panel.
+2. Set `version` in `src-tauri/Cargo.toml`.
+3. Push to `main`. GitHub Actions builds and publishes the release if that version doesn't exist yet.
 
 ## Credits
 
-Protocol details come from Mirabox's official [StreamDock-Device-SDK](https://github.com/MiraboxSpace/StreamDock-Device-SDK) (K1 Pro: VID `0x6603`, PID `0x1015`, report id 4, 64×64 JPEG keys) and the reverse-engineering work in [mirajazz](https://github.com/4ndv/mirajazz). LiteDock is not affiliated with Mirabox.
-
-## License
-
-MIT
+Protocol details come from Mirabox's [StreamDock-Device-SDK](https://github.com/MiraboxSpace/StreamDock-Device-SDK) and [mirajazz](https://github.com/4ndv/mirajazz). LiteDock is not affiliated with Mirabox.

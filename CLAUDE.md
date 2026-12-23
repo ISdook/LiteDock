@@ -36,14 +36,12 @@ knobs, key lighting and remapping). Rust + Tauri 2, WebView2, plain-JS UI.
 - The app's icon, name and version appear once (the version lives in Settings > About).
 - Test builds are handed over as ready-to-run exes. No merge, version bump or release without the owner's word.
 
-## State at this merge (Dec 2026)
-Merged into main: Round 1 (Liquid Glass / Frosted / Solid materials with a strength slider) and Round 2
-(Settings rebuilt as an in-window page in a grouped layout with search, themed title bar, window zoom
-67-150%, new app icon, stress-test fixes, numbers centred with a cap-height text trim (`.num-trim`), bug-check
-fixes). The version still reads 0.5.5; these changes are unreleased.
+## State at 1.0.0 (Dec 2026)
+1.0.0 ships Round 1 (Liquid Glass / Frosted / Solid materials with a strength slider), Round 2 (Settings as an
+in-window page, themed title bar, window zoom, new app icon, centred numbers) and a bug-check pass.
+README pictures come from `tools/ui-shots/readme.mjs`.
 
 Still open:
-- Release: these rounds were planned to ship together as 0.5.6. Needs a version bump and a CHANGELOG entry.
 - At zoom steps between 100% (80, 90, 110, 125%) a few numbers sit up to about one screen pixel off,
   from text snapping to whole pixels.
 - One picture of the real app in Dark Liquid Glass on a CI machine without a GPU showed a small dark speck;
