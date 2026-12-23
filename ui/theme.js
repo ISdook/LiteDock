@@ -8,14 +8,20 @@
   const DEFAULT_ACCENT = "#7389a9";
   const STORE_KEY = "ld-theme";
   const MODES = ["dark", "oled"];
-  // Panels the accent has to stay readable on (mostly what text and borders sit on).
-  // These are the effective colours of the glass panels in style.css.
-  const PANEL = { dark: "#11141d", oled: "#000000" };
+  // Panels the accent has to stay readable on (mostly what text and borders sit on): the brightest
+  // effective colour of the glass panels in style.css (Liquid Glass over the warm glow in Dark, smoked glass
+  // over the accent-tinted glow in OLED). ui/check-contrast.mjs checks these against the CSS tokens.
+  const PANEL = { dark: "#222222", oled: "#171717" };
   // Dark ink for text on accent fills (the design system's pairing: steel blue with #0B0F17, semibold).
   const INK = [11, 15, 23];
   // The default steel blue uses the design system's exact hover / pressed shades.
   const STEEL = { hover: "#869cbd", active: "#6a7f9f" };
   const GLASS_KEY = "ld-glass";
+  // How much of the pill's top sheen is left where the text starts (the gradient fades out by mid-height).
+  const SHEEN_AT_TEXT = 0.45;
+  // Surface materials: Liquid Glass (refraction, specular rims, pointer sheen), Frosted (plain blur) and
+  // Solid. data-glass on <html> is "liquid" | "frosted" | "off" (solid keeps the older attribute value).
+  const GLASS = ["liquid", "frosted", "solid"];
   const WHITE = [255, 255, 255];
   const BLACK = [0, 0, 0];
 
@@ -66,6 +72,9 @@
     // Text/icons on accent fills: dark ink while it reads well (≥ 4.5:1, the usual look on mid-tone accents
     // such as steel blue), otherwise whichever of white / ink reads better (deep violet, red → white).
     const on = contrast(a, INK) >= 4.5 ? INK : contrast(a, WHITE) >= contrast(a, INK) ? WHITE : INK;
+    // When neither reaches 4.5:1 (some mid-tone violets), the fill under that text is nudged just far enough
+    // away from the text colour (a shade darker under white, lighter under ink) to read at 4.5:1.
+    const fill = contrast(a, on) >= 4.5 ? a : readable(a, on, on === WHITE ? BLACK : WHITE, 4.5);
     // Hover lightens and pressed darkens (light on dark reads as "lit"). Near-black accents always lighten
     // so the change shows.
     const dark = luminance(a) < 0.03;
@@ -75,9 +84,16 @@
     // Accent used as text / links on panels (≥ 4.5:1), and as borders / focus rings (≥ 3:1).
     const text = readable(a, panel, shade, 4.5);
     const border = readable(a, panel, shade, 3);
+    // Liquid Glass pills (sliding indicators, primary buttons) carry a white specular sheen on their top
+    // half. Text sits on that sheen, so the sheen is kept weak enough that the text on the pill keeps the
+    // contrast it has on the plain accent (or 4.5:1, whichever is lower).
+    const need = Math.min(4.5, contrast(on, fill));
+    let sheen = 0.3;
+    while (sheen > 0 && contrast(on, mix(fill, WHITE, sheen * SHEEN_AT_TEXT)) < need - 1e-6) sheen = Math.max(0, sheen - 0.02);
     // Tints are made from the visible border colour, so a near-black accent on OLED still shows.
     return {
-      "--accent": toHex(a),
+      "--glass-pill-sheen": sheen.toFixed(2),
+      "--accent": toHex(fill),
       "--accent-hover": toHex(hover),
       "--accent-active": toHex(active),
       "--on-accent": toHex(on),
@@ -107,6 +123,10 @@
   const listeners = [];
 
   function apply(next) {
+    if (next && typeof next.transparency === "boolean") osTransparency = next.transparency;
+    if (next && next.strength != null && Number.isFinite(Number(next.strength))) { strength = clampStrength(next.strength); syncStrength(); }
+    if (next && GLASS.includes(next.glass)) { glassChoice = next.glass; syncGlass(); }
+    else if (next && typeof next.transparency === "boolean") syncGlass();
     const mode = MODES.includes(next && next.mode) ? next.mode : state.mode;
     const accent = normalizeHex(next && next.accent) || DEFAULT_ACCENT;
     state = { mode, accent };
@@ -128,18 +148,67 @@
     return resolved;
   }
 
+  // Surface material (Settings > Appearance > Material). Saved in config.json and injected with the theme;
+  // before 0.5.6 it was an on/off switch kept only in localStorage ("on" / "off"), which still counts until a
+  // material is chosen. Solid is used whatever the choice while Windows' "Transparency effects" are off (sent
+  // by LiteDock as transparency: false) or the WebView reports prefers-reduced-transparency.
+  const legacyGlass = (v) => (v === "off" ? "solid" : v === "on" ? "liquid" : GLASS.includes(v) ? v : null);
+  function initialGlass() {
+    const injected = window.__LD_THEME && window.__LD_THEME.glass;
+    if (GLASS.includes(injected)) return injected;
+    try { return legacyGlass(localStorage.getItem(GLASS_KEY)) || "liquid"; } catch { return "liquid"; }
+  }
+  let glassChoice = initialGlass();
+  let osTransparency = !(window.__LD_THEME && window.__LD_THEME.transparency === false);
+  const transparencyMedia = window.matchMedia ? window.matchMedia("(prefers-reduced-transparency: reduce)") : null;
+  const transparencyReduced = () => !osTransparency || !!(transparencyMedia && transparencyMedia.matches);
+  function syncGlass() {
+    const reduce = transparencyReduced();
+    const eff = reduce ? "solid" : glassChoice;
+    const root = document.documentElement;
+    root.setAttribute("data-glass", eff === "solid" ? "off" : eff);
+    root.setAttribute("data-glass-choice", glassChoice);
+    if (reduce) root.setAttribute("data-transparency", "reduce");
+    else root.removeAttribute("data-transparency");
+  }
+  // Liquid Glass strength 0–100 (blur, edge bending, rims and glow; 50 = the designed look). --glass-k on
+  // <html> carries it to style.css (0–1) and ui/liquid-glass.js (lens strength).
+  const STRENGTH_KEY = "ld-glass-strength";
+  const clampStrength = (n) => Math.max(0, Math.min(100, Math.round(Number(n))));
+  function initialStrength() {
+    const injected = window.__LD_THEME && window.__LD_THEME.strength;
+    if (Number.isFinite(Number(injected)) && injected !== null) return clampStrength(injected);
+    try { const v = localStorage.getItem(STRENGTH_KEY); if (v !== null && Number.isFinite(Number(v))) return clampStrength(v); } catch {}
+    return 50;
+  }
+  let strength = initialStrength();
+  function syncStrength() { document.documentElement.style.setProperty("--glass-k", String(strength / 100)); }
+  function setGlassStrength(n) {
+    if (!Number.isFinite(Number(n))) return strength;
+    strength = clampStrength(n);
+    try { localStorage.setItem(STRENGTH_KEY, String(strength)); } catch {}
+    syncStrength();
+    return strength;
+  }
+  window.addEventListener("storage", (e) => { if (e.key === STRENGTH_KEY && e.newValue !== null) { strength = clampStrength(e.newValue); syncStrength(); } });
+  syncStrength();
+  function glassOn() { return glassChoice; }
+  // Accepts a material name; true / false still mean Liquid Glass / Solid (the old switch).
+  function setGlass(mode) {
+    const m = mode === true ? "liquid" : mode === false ? "solid" : GLASS.includes(mode) ? mode : glassChoice;
+    glassChoice = m;
+    try { localStorage.setItem(GLASS_KEY, m); } catch {}
+    syncGlass();
+    return m;
+  }
+  if (transparencyMedia) {
+    if (transparencyMedia.addEventListener) transparencyMedia.addEventListener("change", syncGlass);
+    else if (transparencyMedia.addListener) transparencyMedia.addListener(syncGlass);
+  }
+  // Another window (tray menu / editor) changed the material.
+  window.addEventListener("storage", (e) => { if (e.key === GLASS_KEY) { const m = legacyGlass(e.newValue); if (m) { glassChoice = m; syncGlass(); } } });
+  syncGlass();
   apply(initial());
-
-  // Glass effects (translucent, blurred floating layers) can be turned off in Settings.
-  // Stored per machine; applied here before the first paint like the theme.
-  function glassOn() {
-    try { return localStorage.getItem(GLASS_KEY) !== "off"; } catch { return true; }
-  }
-  function setGlass(on) {
-    document.documentElement.setAttribute("data-glass", on ? "on" : "off");
-    try { localStorage.setItem(GLASS_KEY, on ? "on" : "off"); } catch {}
-  }
-  document.documentElement.setAttribute("data-glass", glassOn() ? "on" : "off");
 
   // Reduced motion: on when Windows' animation effects are off, or when "Reduce motion" is on in Settings.
   // data-motion="reduce" swaps the motion tokens in style.css for quick fades; set before the first paint.
@@ -173,8 +242,13 @@
     derive,
     contrast: (a, b) => contrast(parseHex(a), parseHex(b)),
     normalizeHex,
+    GLASS,
     glass: glassOn,
     setGlass,
+    glassStrength: () => strength,
+    setGlassStrength,
+    glassEffective: () => (transparencyReduced() ? "solid" : glassChoice),
+    transparencyReduced,
     reduceMotionSetting,
     setReduceMotion,
     motionReduced: () => document.documentElement.getAttribute("data-motion") === "reduce",

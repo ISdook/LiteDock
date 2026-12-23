@@ -1376,8 +1376,9 @@ ws.onmessage=m=>{const d=JSON.parse(m.data);
         let host = Host::new(mock.clone(), vec![(root.clone(), "litedock")], &root);
         assert_eq!(host.list().len(), 1);
         host.set_visible(vec![Instance { context: "p:k1".into(), action: pr.clone(), coords: (1, 0), controller: "Keypad" }]);
+        // up to 20 s: a fresh Windows runner can take several seconds to start Node the first time
         let wait = |f: &dyn Fn() -> bool| {
-            for _ in 0..100 {
+            for _ in 0..400 {
                 if f() {
                     return true;
                 }
@@ -1429,7 +1430,7 @@ ws.onmessage=m=>{if(JSON.parse(m.data).event==='willAppear'){console.error('Type
         let host = Host::new(mock.clone(), vec![(root.clone(), "litedock")], &root);
         host.set_visible(vec![Instance { context: "p:k1".into(), action: pr, coords: (0, 0), controller: "Keypad" }]);
         let mut found = None;
-        for _ in 0..100 {
+        for _ in 0..400 {
             found = mock.logs.lock().unwrap().iter().find(|l| l.contains("stopped unexpectedly")).cloned();
             if found.is_some() {
                 break;

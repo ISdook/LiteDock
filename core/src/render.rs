@@ -183,28 +183,60 @@ fn draw_text(img: &mut RgbaImage, font: &FontArc, text: &str, color: Rgba<u8>, p
     }
     lines.truncate(2);
     let line_h = sf.height() + sf.line_gap();
-    let block_h = line_h * lines.len() as f32;
-    let top = match pos {
-        TitlePos::Top => size * 0.03,
-        TitlePos::Middle => (size - block_h) / 2.0,
-        TitlePos::Bottom => size - block_h - size * 0.03,
-    };
-    let black = Rgba([0, 0, 0, 255]);
-    for (i, line) in lines.iter().enumerate() {
-        let w = width_of(line);
-        let x0 = ((size - w) / 2.0).max(0.0);
-        let baseline = top + sf.ascent() + i as f32 * line_h;
-        for (dx, dy, col) in [(-1.0, 0.0, black), (1.0, 0.0, black), (0.0, -1.0, black), (0.0, 1.0, black), (0.0, 0.0, color)] {
-            let mut x = x0 + dx;
+    // Lay each line out at baseline 0, and measure its ink (the drawn pixels, not the font's line box), so
+    // numbers and words sit truly centred: digits have no descenders, so centring the line box would put
+    // them about a tenth of the text size too high.
+    struct Line {
+        glyphs: Vec<(ab_glyph::GlyphId, f32)>, // glyph and its pen x
+        ink: Option<(f32, f32, f32, f32)>,     // min x, min y, max x, max y relative to (0, baseline)
+    }
+    let laid: Vec<Line> = lines
+        .iter()
+        .map(|line| {
+            let mut x = 0.0;
             let mut prev = None;
+            let mut glyphs = Vec::new();
+            let mut ink: Option<(f32, f32, f32, f32)> = None;
             for c in line.chars() {
                 let gid = sf.glyph_id(c);
                 if let Some(p) = prev {
                     x += sf.kern(p, gid);
                 }
-                let g = gid.with_scale_and_position(scale, ab_glyph::point(x, baseline + dy));
+                glyphs.push((gid, x));
+                if let Some(o) = font.outline_glyph(gid.with_scale_and_position(scale, ab_glyph::point(x, 0.0))) {
+                    let b = o.px_bounds();
+                    ink = Some(match ink {
+                        None => (b.min.x, b.min.y, b.max.x, b.max.y),
+                        Some((a, bb, c2, d)) => (a.min(b.min.x), bb.min(b.min.y), c2.max(b.max.x), d.max(b.max.y)),
+                    });
+                }
                 x += sf.h_advance(gid);
                 prev = Some(gid);
+            }
+            Line { glyphs, ink }
+        })
+        .collect();
+    // Vertical: the block's ink from the first line's top to the last line's bottom.
+    let first_top = laid.first().and_then(|l| l.ink).map(|i| i.1).unwrap_or(-sf.ascent());
+    let last_bottom = laid.last().and_then(|l| l.ink).map(|i| i.3).unwrap_or(sf.descent().abs());
+    let n = laid.len().max(1) as f32;
+    let ink_h = (n - 1.0) * line_h + last_bottom - first_top;
+    let first_baseline = match pos {
+        TitlePos::Top => size * 0.03 + sf.ascent(),
+        TitlePos::Middle => (size - ink_h) / 2.0 - first_top,
+        TitlePos::Bottom => size - size * 0.03 - (n - 1.0) * line_h - sf.descent().abs(),
+    };
+    let black = Rgba([0, 0, 0, 255]);
+    for (i, line) in laid.iter().enumerate() {
+        // Horizontal: centre the line's ink.
+        let x0 = match line.ink {
+            Some((min_x, _, max_x, _)) => (size - (max_x - min_x)) / 2.0 - min_x,
+            None => 0.0,
+        };
+        let baseline = first_baseline + i as f32 * line_h;
+        for (dx, dy, col) in [(-1.0, 0.0, black), (1.0, 0.0, black), (0.0, -1.0, black), (0.0, 1.0, black), (0.0, 0.0, color)] {
+            for &(gid, gx) in &line.glyphs {
+                let g = gid.with_scale_and_position(scale, ab_glyph::point(x0 + gx + dx, baseline + dy));
                 if let Some(o) = font.outline_glyph(g) {
                     let b = o.px_bounds();
                     o.draw(|gx, gy, cov| {
@@ -371,6 +403,31 @@ pub fn import_image(src: &Path, images_dir: &Path) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+    /// Ink box (min x, min y, max x, max y) of pixels that differ from the start colour.
+    fn ink_box(img: &RgbaImage, bg: Rgba<u8>) -> Option<(u32, u32, u32, u32)> {
+        let mut b: Option<(u32, u32, u32, u32)> = None;
+        for (x, y, p) in img.enumerate_pixels() {
+            if p.0[..3] != bg.0[..3] {
+                b = Some(match b { None => (x, y, x, y), Some((a, c, d, e)) => (a.min(x), c.min(y), d.max(x), e.max(y)) });
+            }
+        }
+        b
+    }
+
+    #[test]
+    fn numbers_on_keys_sit_centred() {
+        let Some(font) = load_system_font() else { return }; // no font on this machine
+        for text in ["1", "8", "42", "100", "7:30", "12\n34"] {
+            let bg = Rgba([40, 40, 40, 255]);
+            let mut img = RgbaImage::from_pixel(112, 112, bg);
+            draw_text(&mut img, &font, text, Rgba([255, 255, 255, 255]), TitlePos::Middle);
+            let (x0, y0, x1, y1) = ink_box(&img, bg).expect("text drawn");
+            let cx = (x0 + x1) as f32 / 2.0 - 55.5;
+            let cy = (y0 + y1) as f32 / 2.0 - 55.5;
+            assert!(cx.abs() <= 1.0 && cy.abs() <= 1.0, "{text:?} is off centre by ({cx}, {cy})");
+        }
+    }
+
     use super::*;
 
     #[test]

@@ -63,11 +63,8 @@
 
   /* header */
   .head { display: flex; align-items: center; gap: 10px; padding: 4px 4px 2px; }
-  .logo {
-    width: 34px; height: 34px; border-radius: 12px; flex: none; display: grid; place-items: center;
-    background: var(--accent); color: var(--on-accent);
-  }
-  .logo svg { width: 20px; height: 20px; }
+  /* LiteDock's app icon (ui/assets/icon-64.png, made by tools/icons/make-icons.py) */
+  .logo { width: 34px; height: 34px; flex: none; display: block; }
   .who { flex: 1; min-width: 0; }
   .name { font-weight: 750; font-size: 14.5px; color: var(--text-strong); display: flex; align-items: baseline; gap: 6px; }
   .ver { font-weight: 400; font-size: 11px; color: var(--muted); }
@@ -146,13 +143,50 @@
   .note { margin: 0; padding: 2px 6px; color: var(--muted); font-size: 12px; text-align: center; }
   .card.off { opacity: .45; pointer-events: none; }
 
+  /* Liquid Glass (Settings → Appearance → Material; theme.js sets data-glass). The tray window is opaque, so
+     there is nothing behind it to bend: it gets the glass rims, droplet controls and lit pills. */
+  :root, [data-theme="dark"] { --glass-top: rgba(255, 255, 255, .24); --glass-bottom: rgba(255, 255, 255, .09); --glass-tint: rgba(255, 255, 255, .11); --glass-pill: rgba(255, 255, 255, .075); }
+  [data-theme="oled"] { --glass-top: rgba(255, 255, 255, .2); --glass-bottom: rgba(255, 255, 255, .08); --glass-tint: color-mix(in srgb, var(--accent-border) 38%, transparent); --glass-pill: rgba(255, 255, 255, .07); }
+  /* OLED: the menu stays true black (no glow behind it); its card is black glass with lit edges */
+  [data-theme="oled"][data-glass="liquid"] { --card: #000000; --ambient: none; --glass-top: rgba(255, 255, 255, .17); }
+  [data-glass="liquid"] body { box-shadow: inset 0 1px 0 var(--glass-top); }
+  [data-glass="liquid"] .card {
+    position: relative; background: linear-gradient(180deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, 0) 40%), var(--card);
+    box-shadow: inset 0 1px 0 var(--glass-top), inset 0 -1px 0 var(--glass-bottom), 0 10px 24px -14px rgba(0, 0, 0, .7);
+  }
+  [data-glass="liquid"] .card::after {
+    content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(155deg, var(--glass-top), rgba(255, 255, 255, .04) 26%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, 0) 64%, var(--glass-tint));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  [data-glass="liquid"] .item:hover, [data-glass="liquid"] .item:focus-visible { background: var(--glass-pill); box-shadow: inset 0 1px 0 var(--glass-top), inset 0 -1px 0 var(--glass-bottom); }
+  [data-glass="liquid"] .step:hover { background: var(--glass-pill); box-shadow: inset 0 1px 0 var(--glass-top); }
+  [data-glass="liquid"] .badge {
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, var(--glass-pill-sheen, .26)), rgba(255, 255, 255, 0) 60%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 3px 10px -4px var(--accent-glow);
+  }
+  /* glowing fill, as bright as the Glass strength setting (--glass-k from theme.js) */
+  [data-glass="liquid"] input[type=range] { box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45), inset 0 -1px 0 rgba(255, 255, 255, .06); filter: drop-shadow(0 0 calc(1px + 8px * var(--glass-k, .5)) var(--accent-glow)); }
+  [data-glass="liquid"] input[type=range]::-webkit-slider-thumb {
+    width: 24px; height: 16px; border-radius: 999px;
+    background: radial-gradient(120% 90% at 40% 25%, #ffffff 0, rgba(246, 248, 251, .96) 40%, rgba(214, 220, 231, .92) 100%);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(0, 0, 0, .12);
+    transition: transform var(--dur-standard) cubic-bezier(.34, 1.45, .64, 1), background var(--dur-fast) var(--ease-standard);
+  }
+  [data-glass="liquid"] input[type=range]:active::-webkit-slider-thumb {
+    transform: scale(1.22); transition-duration: var(--dur-fast);
+    background: radial-gradient(120% 90% at 40% 25%, rgba(255, 255, 255, .8) 0, rgba(255, 255, 255, .26) 48%, rgba(255, 255, 255, .12) 100%);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .7);
+  }
+  [data-motion="reduce"][data-glass="liquid"] input[type=range]:active::-webkit-slider-thumb { transform: none; }
+  [data-glass="liquid"] .sw.on, [data-glass="liquid"] .rainbow.on { box-shadow: 0 0 0 2px var(--accent-border), 0 0 10px -2px var(--accent-glow); }
+
 </style>
 </head>
 <body>
   <div class="head">
-    <div class="logo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>
-    </div>
+    <img class="logo" src="assets/icon-64.png" alt="" width="34" height="34" />
     <div class="who">
       <div class="name">LiteDock <span class="ver" id="ver"></span></div>
       <div class="dev" id="dev"><span class="dot"></span><span id="dev-text">Keyboard not found</span></div>
@@ -188,6 +222,10 @@
     <button class="item" data-do="open">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 4v5"/></svg>
       <span>Open editor</span><kbd>Left click</kbd>
+    </button>
+    <button class="item" data-do="openSettings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.4 2.6h3.2l.5 2.5 1.6.9 2.4-.8 1.6 2.8-1.9 1.7v1.9l1.9 1.7-1.6 2.8-2.4-.8-1.6.9-.5 2.5h-3.2l-.5-2.5-1.6-.9-2.4.8-1.6-2.8 1.9-1.7V9.7L4.3 8l1.6-2.8 2.4.8 1.6-.9z"/><circle cx="12" cy="12" r="3"/></svg>
+      <span>Settings</span>
     </button>
     <button class="item" data-do="update">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>

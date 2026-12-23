@@ -17,6 +17,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p litedock-core
+      # UI scripts parse, and every theme / material / accent keeps WCAG AA contrast.
+      - run: for f in ui/*.js; do node --check "$f"; done
+      - run: node ui/check-contrast.mjs
 
   windows:
     needs: test
@@ -80,6 +83,19 @@ jobs:
             target/release/bundle/nsis/*-portable.zip
             target/release/bundle/nsis/SHA256SUMS.txt
 
+      # Run by hand only: the installer and portable zip also go into the job log (base64), for test copies
+      # where artifact downloads aren't reachable. Never part of a release.
+      - name: Test copies into the log
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          Get-ChildItem target/release/bundle/nsis -Include *-setup.exe,*-portable.zip -Recurse | ForEach-Object {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            $n = [math]::Ceiling($b.Length / 8000)
+            for ($i = 0; $i -lt $n; $i++) { "@@FILE $($_.Name) $($i + 1)/$n " + $b.Substring($i * 8000, [math]::Min(8000, $b.Length - $i * 8000)) }
+            "@@SHA $($_.Name) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash)"
+          }
+
       - name: Release notes from CHANGELOG.md
         if: steps.ver.outputs.release == 'true'
         shell: pwsh
@@ -109,3 +125,79 @@ jobs:
             target/release/bundle/nsis/SHA256SUMS.txt
           body_path: release-notes.md
           generate_release_notes: false
+
+  # Run by hand (workflow_dispatch) on any branch: renders the editor and tray menu in Chromium, the engine
+  # behind WebView2, with a stand-in backend, to check a branch's look before it is merged. Not part of
+  # releases.
+  ui-shots:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04  # Playwright installs its browser on 24.04 (not yet on 26.04)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save playwright@1.57.0
+      - run: npx playwright install --with-deps chromium
+      # Inter is the app's first-choice font (Windows falls back to Segoe UI); without it Linux draws a wider font.
+      - run: sudo apt-get install -y fonts-inter
+      - run: node tools/ui-shots/shots.mjs ui-shots
+        env:
+          UI_SHOTS_LOG: "1"
+      # Hammers views, Settings, themes, sliders, keys and window sizes; fails on stutter, stuck views, leaks or errors.
+      - run: node tools/ui-shots/stress.mjs ui-stress
+      # Every number centred in its pill, badge, circle or key (all screens, Dark/OLED, sizes, zoom steps).
+      - run: node tools/ui-shots/centering.mjs ui-centering --before
+        continue-on-error: true
+        env:
+          UI_SHOTS_LOG: "1"
+      - run: node tools/ui-shots/centering.mjs ui-centering
+        if: always()
+        # reports off-centre numbers in the log without marking the whole run as failed
+        continue-on-error: true
+        env:
+          UI_SHOTS_LOG: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-shots
+          path: |
+            ui-shots/
+            ui-stress/
+            ui-centering/
+
+  # Run by hand: starts the built portable app on Windows 11 (Server 2025) in each theme and material and
+  # pictures the real window, native title bar included.
+  win-shots:
+    if: github.event_name == 'workflow_dispatch'
+    needs: windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: LiteDock-windows
+          path: dl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save --ignore-scripts playwright-core@1.57.0
+      - shell: pwsh
+        env:
+          UI_SHOTS_LOG: "1"
+        run: ./tools/win-shots/shots.ps1 -Zip (Get-ChildItem dl -Filter *-portable.zip -Recurse | Select-Object -First 1).FullName -Out win-shots
+      # Number centring with Windows' own fonts, in Edge (the engine WebView2 uses): before and after the
+      # font-based nudge.
+      - run: node tools/ui-shots/centering.mjs win-shots --edge --before
+        continue-on-error: true
+        env:
+          UI_SHOTS_LOG: "1"
+      - run: node tools/ui-shots/centering.mjs win-shots --edge
+        continue-on-error: true
+        env:
+          UI_SHOTS_LOG: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: win-shots
+          path: win-shots/

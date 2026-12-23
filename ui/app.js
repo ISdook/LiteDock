@@ -49,6 +49,15 @@ const UI_ICON = {
   edit: '<path d="M10.4 2.9l2.7 2.7-7.6 7.6-3.2.5.5-3.2z"/>',
   copy: '<rect x="5.25" y="5.25" width="8" height="8" rx="1.6"/><path d="M10.75 5.25V3.9a1.15 1.15 0 0 0-1.15-1.15H3.9A1.15 1.15 0 0 0 2.75 3.9v5.7a1.15 1.15 0 0 0 1.15 1.15h1.35"/>',
   trash: '<path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4.1 4.25l.65 9h6.5l.65-9M6.6 6.75v4M9.4 6.75v4"/>',
+  x: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  up: '<path d="M8 13V3.5M4.25 7.25L8 3.5l3.75 3.75"/>',
+  dn: '<path d="M8 3v9.5M4.25 8.75L8 12.5l3.75-3.75"/>',
+  chev: '<path d="M6 3.5L10.5 8 6 12.5"/>',
+  check: '<path d="M3.2 8.4l3 2.9 6.6-6.6"/>',
+  alert: '<path d="M8 3.5v5.5"/><circle cx="8" cy="12.1" r=".9" fill="currentColor" stroke="none"/>',
+  down: '<path d="M8 2.75v9M4.25 8.25L8 12l3.75-3.75M3.5 14h9"/>',
+  sync: '<path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3"/><path d="M13.4 2.4v3.1h-3.1"/>',
+  star: '<path d="M8 2.2l1.75 3.6 3.95.55-2.85 2.8.7 3.95L8 11.25 4.45 13.1l.7-3.95-2.85-2.8 3.95-.55z"/>',
 };
 function uiIcon(name) {
   const t = document.createElement("template");
@@ -354,7 +363,7 @@ function actionEditor(action, onChange, label, nested, { test = true } = {}) {
             cb.onchange = () => { c[m] = cb.checked; rec.textContent = comboText(c); onChange(action, false); };
             return h("label", {}, cb, m[0].toUpperCase() + m.slice(1));
           }));
-        const del = h("button", { class: "icon small", title: "Remove step", onclick: () => { action.combos.splice(i, 1); onChange(action, true); } }, "✕");
+        const del = h("button", { class: "icon small", title: "Remove step", "aria-label": "Remove step", onclick: () => { action.combos.splice(i, 1); onChange(action, true); } }, uiIcon("x"));
         box.append(h("div", { class: "combo" }, rec, action.combos.length > 1 ? del : null), mods);
       });
       box.append(h("button", { class: "small", onclick: () => { action.combos.push({ ctrl: false, shift: false, alt: false, win: false, vk: 0 }); onChange(action, true); } }, "+ Add another shortcut after this one"));
@@ -444,9 +453,9 @@ function actionEditor(action, onChange, label, nested, { test = true } = {}) {
         const move = (d) => { const j = i + d; [action.steps[i], action.steps[j]] = [action.steps[j], action.steps[i]]; onChange(action, true); };
         const tools = h("div", { class: "step-tools" },
           h("span", { class: "muted small-text" }, `Step ${i + 1}`), h("div", { class: "spacer" }),
-          i > 0 ? h("button", { class: "icon small ghost", title: "Move up", onclick: () => move(-1) }, "↑") : null,
-          i < action.steps.length - 1 ? h("button", { class: "icon small ghost", title: "Move down", onclick: () => move(1) }, "↓") : null,
-          h("button", { class: "icon small ghost danger", title: "Remove step", onclick: () => { action.steps.splice(i, 1); onChange(action, true); } }, "✕"));
+          i > 0 ? h("button", { class: "icon small ghost", title: "Move up", "aria-label": "Move up", onclick: () => move(-1) }, uiIcon("up")) : null,
+          i < action.steps.length - 1 ? h("button", { class: "icon small ghost", title: "Move down", "aria-label": "Move down", onclick: () => move(1) }, uiIcon("dn")) : null,
+          h("button", { class: "icon small ghost danger", title: "Remove step", "aria-label": "Remove step", onclick: () => { action.steps.splice(i, 1); onChange(action, true); } }, uiIcon("x")));
         const ed = actionEditor(st, (na, rerender) => { action.steps[i] = na; onChange(action, rerender); }, null, true);
         ed.prepend(tools);
         list.append(ed);
@@ -571,7 +580,7 @@ function renderLibrary(anim = null) {
   for (const g of libraryItems()) {
     const open = q || !collapsed.has(g.id);
     const head = h("div", { class: "lib-head" + (open ? " open" : "") },
-      h("span", { class: "chev" }, "›"),
+      h("span", { class: "chev" }, uiIcon("chev")),
       g.iconUrl ? h("img", { src: g.iconUrl, class: "lib-gicon", loading: "lazy", decoding: "async", alt: "" })
         : g.badge ? h("span", { class: "lib-gicon badge-tile", style: `background:linear-gradient(135deg,${g.badge.from},${g.badge.to})` }, g.badge.badge[0])
         : h("span", { class: "lib-gicon svg", html: iconSvg(g.svg || "plugin", "currentColor", 18) }),
@@ -807,7 +816,8 @@ async function setupFileDrop() {
 function renderScenes() {
   const ul = $("#scene-list");
   ul.replaceChildren();
-  $("#nav-scenes").textContent = cfg.scenes.length;
+  // (the number sits in a .num-trim span so it is centred in the pill: see style.css)
+  $("#nav-scenes").replaceChildren(h("span", { class: "num-trim" }, String(cfg.scenes.length)));
   cfg.scenes.forEach((sc, i) => {
     const li = h("li", { class: sc.id === st.sceneId ? "active" : "", tabindex: "0", title: "Drag to reorder · double-click to rename" });
     li.dataset.id = sc.id;
@@ -983,8 +993,8 @@ function renderPages() {
         const cur = scene() === sc ? (at < st.page ? st.page - 1 : st.page) : st.page;
         go(st.sceneId, Math.max(0, Math.min(cur, scene().pages.length - 1)));
       });
-    } }, "✕");
-    const tab = h("div", { class: "tab" + (i === st.page ? " active" : ""), onclick: () => go(st.sceneId, i) }, "Page " + (i + 1), x);
+    } }, uiIcon("x"));
+    const tab = h("div", { class: "tab" + (i === st.page ? " active" : ""), onclick: () => go(st.sceneId, i) }, h("span", { class: "num-trim" }, "Page " + (i + 1)), x);
     tabs.append(tab);
   });
 }
@@ -1018,7 +1028,7 @@ function renderDeck() {
         h("span", { class: "turn l" }, "↺"),
         h("div", { class: "cap" }),
         h("span", { class: "turn r" }, "↻"),
-        h("span", { class: "edit" }, "✎")),
+        h("span", { class: "edit" }, uiIcon("edit"))),
       h("div", { class: "label" }, name),
       knobProblem(k) ? h("span", { class: "warnbadge", title: knobProblem(k) }, "⚠") : null);
     startDragOn(el, () => ({ type: "knob", index: i }), () => { markKnobHintSeen(); sel = { kind: "knob", index: i }; renderDeck(); renderInspector(); });
@@ -1190,11 +1200,48 @@ function mergePluginState(incoming) {
 }
 
 // ------------------------------------------------------------ device / updates
+let deviceName = null;
 function setDevice(name) {
+  deviceName = name || null;
   const text = name ? `${name} connected` : "Keyboard not found";
   $("#device-pill").className = "pill status " + (name ? "on" : "off");
   $("#device-pill").title = text;
   $("#device-text").textContent = text;
+  renderDevicePane();
+}
+
+// Settings > Keyboard: the connection box (icon, name, status pill), like a connected account.
+function renderDevicePane() {
+  const pill = $("#set-dev-pill");
+  if (!pill) return;
+  const on = !!deviceName;
+  $("#set-dev-name").textContent = deviceName || "K1 Pro";
+  $("#set-dev-detail").textContent = on
+    ? "Connected over USB. Your keys, knobs and lighting are live."
+    : "Plug the keyboard in. If it is plugged in, try another USB port or close the Stream Dock app.";
+  pill.className = "pill status " + (on ? "on" : "off");
+  pill.textContent = on ? "Connected" : "Not found";
+}
+
+// Settings > Plugins & Stream Dock: the plugin host and the Mirabox app, each as a status box.
+function renderPluginsPane() {
+  const pill = $("#set-pl-pill");
+  if (!pill) return;
+  const n = plugins.plugins.length;
+  const needNode = plugins.plugins.some((p) => p.needsNode);
+  const missingNode = needNode && !plugins.hasNode;
+  $("#set-pl-detail").textContent = (n ? `${n} installed` : "None installed yet") + (missingNode ? " · some need Node.js" : plugins.hasNode ? " · Node.js ready" : "");
+  pill.className = "pill status " + (missingNode ? "warn" : n ? "on" : "off");
+  pill.textContent = missingNode ? "Needs Node.js" : n ? "Ready" : "No plugins";
+  const found = !!bootInfo?.streamdockFound;
+  $("#set-sd-detail").textContent = found
+    ? "Found on this PC. You can bring its scenes and plugins over."
+    : "Not on this PC. You can still import a backup file or a copied folder.";
+  const sp = $("#set-sd-pill");
+  sp.className = "pill status " + (found ? "on" : "off");
+  sp.textContent = found ? "Found" : "Not found";
+  $("#set-sd-copy").disabled = !plugins.streamdockPlugins;
+  $("#set-sd-copy").title = plugins.streamdockPlugins ? "" : "No Stream Dock plugins found on this PC";
 }
 
 let upd = { state: "idle" };
@@ -1244,17 +1291,17 @@ function renderUpdPane() {
   const v = upd.info?.latest;
   const pct = upd.total ? Math.round((upd.downloaded / upd.total) * 100) : null;
   const card = $("#upd-card"), icon = $("#upd-icon"), main = $("#upd-main");
-  let title = "You're up to date", sub = `LiteDock ${version} · checked ${ago(upd.lastChecked)}`, ic = "✓", cls = "ok", btn = "Check now", notes = false;
+  let title = "You're up to date", sub = `LiteDock ${version} · checked ${ago(upd.lastChecked)}`, ic = "check", cls = "ok", btn = "Check now", notes = false;
   switch (upd.state) {
-    case "checking": title = "Checking for updates…"; ic = "⟳"; cls = "busy"; btn = "Checking…"; break;
-    case "available": title = `LiteDock ${v} is available`; sub = `You have ${version}.`; ic = "↓"; cls = "new"; btn = "Download & install"; notes = true; break;
-    case "downloading": title = `Downloading LiteDock ${v}`; sub = pct != null ? `${pct}% · ${mb(upd.downloaded)} of ${mb(upd.total)} MB` : `${mb(upd.downloaded)} MB`; ic = "↓"; cls = "busy"; btn = "Downloading…"; notes = true; break;
-    case "ready": title = `LiteDock ${v} is ready to install`; sub = upd.mode === "auto" ? "It installs by itself when you're not using LiteDock — or restart now." : "Restart LiteDock to finish."; ic = "★"; cls = "new"; btn = "Restart now"; notes = true; break;
-    case "installing": title = `Installing LiteDock ${v}…`; sub = "LiteDock restarts in a moment."; ic = "⟳"; cls = "busy"; btn = "Installing…"; break;
-    case "error": title = "Couldn't check for updates"; sub = (upd.error || "") + ` · last try ${ago(upd.lastChecked)}`; ic = "!"; cls = "err"; btn = "Try again"; break;
+    case "checking": title = "Checking for updates…"; ic = "sync"; cls = "busy"; btn = "Checking…"; break;
+    case "available": title = `LiteDock ${v} is available`; sub = `You have ${version}.`; ic = "down"; cls = "new"; btn = "Download & install"; notes = true; break;
+    case "downloading": title = `Downloading LiteDock ${v}`; sub = pct != null ? `${pct}% · ${mb(upd.downloaded)} of ${mb(upd.total)} MB` : `${mb(upd.downloaded)} MB`; ic = "down"; cls = "busy"; btn = "Downloading…"; notes = true; break;
+    case "ready": title = `LiteDock ${v} is ready to install`; sub = upd.mode === "auto" ? "It installs by itself when you're not using LiteDock — or restart now." : "Restart LiteDock to finish."; ic = "star"; cls = "new"; btn = "Restart now"; notes = true; break;
+    case "installing": title = `Installing LiteDock ${v}…`; sub = "LiteDock restarts in a moment."; ic = "sync"; cls = "busy"; btn = "Installing…"; break;
+    case "error": title = "Couldn't check for updates"; sub = (upd.error || "") + ` · last try ${ago(upd.lastChecked)}`; ic = "alert"; cls = "err"; btn = "Try again"; break;
   }
   card.className = "upd-card " + cls;
-  icon.textContent = ic;
+  icon.replaceChildren(uiIcon(ic));
   $("#upd-title").textContent = title;
   $("#upd-sub").textContent = sub;
   main.textContent = btn;
@@ -1392,7 +1439,12 @@ function setupDialogs(boot) {
   document.querySelectorAll("dialog [data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
   document.querySelectorAll("[data-url]").forEach((b) => (b.onclick = () => call("open_url", { url: b.dataset.url })));
 
-  const sd = $("#settings-dlg");
+  // Settings is a page inside the main window (a view, like the deck and the keyboard), not a dialog.
+  const sd = $("#settings-view");
+  const settingsShown = () => !sd.classList.contains("hidden");
+  window.settingsShown = settingsShown;
+  let showView = () => {}; // set below, with the view switching
+  let lastEditorView = store.get("view", "deck") === "keyboard" ? "keyboard" : "deck";
   const tabs = [...sd.querySelectorAll(".set-nav [data-pane]")];
   const search = $("#set-search");
   let current = "general";
@@ -1400,10 +1452,14 @@ function setupDialogs(boot) {
     current = name;
     if (search.value) clearSearch();
     tabs.forEach((x) => { const on = x.dataset.pane === name; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; });
+    // Narrow windows show the pages as one scrolling row: keep the chosen one in view.
+    if (settingsShown()) tabs.find((t) => t.dataset.pane === name)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     sd.querySelectorAll(".set-pane").forEach((x) => x.classList.toggle("on", x.dataset.pane === name));
     $("#set-main").scrollTop = 0;
     if (name === "updates") invoke("update_status").then(setUpdStatus).catch(() => {});
     if (name === "logs") loadLog();
+    if (name === "device") renderDevicePane();
+    if (name === "plugins") { renderPluginsPane(); refreshPlugins().then(renderPluginsPane).catch(() => {}); }
   };
   tabs.forEach((x) => (x.onclick = () => pane(x.dataset.pane)));
   // Arrow keys / Home / End move between sections, like any tab list.
@@ -1426,6 +1482,7 @@ function setupDialogs(boot) {
     runSearch.sig = null;
     sd.classList.remove("searching");
     sd.querySelectorAll(".s-miss").forEach((x) => x.classList.remove("s-miss"));
+    sd.querySelectorAll(".s-hit").forEach((x) => x.classList.remove("s-hit"));
     tabs.forEach((x) => x.classList.remove("hit"));
     $("#set-noresults").classList.add("hidden");
   }
@@ -1443,7 +1500,14 @@ function setupDialogs(boot) {
         let n = 0;
         if (units.length) {
           const all = hits(head, ws);
-          for (const u of units) { const ok = all || hits(`${head} ${u.dataset.k} ${u.textContent}`, ws); u.classList.toggle("s-miss", !ok); n += ok ? 1 : 0; }
+          for (const u of units) {
+            // s-hit marks rows that match by their own words (not only because the card's title did).
+            const own = hits(`${u.dataset.k} ${u.textContent}`, ws);
+            const ok = all || hits(`${head} ${u.dataset.k} ${u.textContent}`, ws);
+            u.classList.toggle("s-miss", !ok);
+            u.classList.toggle("s-hit", own);
+            n += ok ? 1 : 0;
+          }
         } else n = hits(`${head} ${g.textContent}`, ws) ? 1 : 0;
         g.classList.toggle("s-miss", !n);
         paneHits += n;
@@ -1464,12 +1528,21 @@ function setupDialogs(boot) {
     if (e.key === "Escape" && search.value) { e.preventDefault(); e.stopPropagation(); const keep = current; clearSearch(); pane(keep); }
     if (e.key === "Enter") { const first = sd.querySelector(".set-pane:not(.s-miss) [data-k]:not(.s-miss) input, .set-pane:not(.s-miss) [data-k]:not(.s-miss) button"); first?.focus(); }
   };
-  // Esc clears an active search before it closes the dialog.
-  sd.addEventListener("cancel", (e) => { if (search.value) { e.preventDefault(); const keep = current; clearSearch(); pane(keep); search.focus(); } });
-  sd.addEventListener("keydown", (e) => {
+  // Esc clears an active search first, then goes back to the editor. A dialog open on top (a confirm, the
+  // plugins window) handles its own Esc.
+  const dialogOnTop = () => !!document.querySelector("dialog[open]");
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !settingsShown() || dialogOnTop() || e.defaultPrevented) return;
+    e.preventDefault();
+    if (search.value) { const keep = current; clearSearch(); pane(keep); search.focus(); return; }
+    leaveSettings();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!settingsShown() || dialogOnTop()) return;
     if ((e.ctrlKey && e.key.toLowerCase() === "f") || (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName))) { e.preventDefault(); search.focus(); search.select(); }
   });
-  sd.addEventListener("close", () => { if (search.value) clearSearch(); onSaved = null; });
+  // Leaving the Settings page: drop the search, stop the "Saved" note.
+  const settingsLeft = () => { if (search.value) clearSearch(); onSaved = null; };
 
   // ---- "Saved" confirmation after a setting is written
   let savedT = 0;
@@ -1488,18 +1561,28 @@ function setupDialogs(boot) {
     $("#set-autostart").checked = s.startWithWindows;
     $("#set-startmin").checked = s.openEditorOnStart === false;
     $("#set-whatsnew").checked = s.showWhatsNew !== false;
-    $("#set-glass").checked = Theme.glass();
+    renderGlass();
     $("#set-motion").checked = Theme.reduceMotionSetting();
     syncUpdDeps();
     renderAdmin();
     renderAppearance();
-    $("#set-ver").textContent = `v${version}`;
+    renderZoom();
     $("#set-datadir").textContent = boot.dataDir;
     $("#about").textContent = `Version ${version} · ${boot.portable ? "portable copy" : "installed"} · data in ${boot.dataDir}`;
     pane(name);
-    onSaved = showSaved;
-    if (!sd.open || sd._closing) sd.showModal();
+    const wasShown = settingsShown();
+    // Always switch: Settings can still be on screen while it fades out after Esc, and a switch away that
+    // is still running would otherwise hide it right after this reopened it.
+    showView("settings");
+    if (!wasShown) {
+      // A hidden page keeps its old scroll, and pane() can't reset it while hidden: start at the top.
+      $("#set-main").scrollTop = 0;
+      tabs.find((t) => t.dataset.pane === name)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   };
+  // Done (or Esc) goes back to the view you came from.
+  const leaveSettings = () => showView(lastEditorView);
+  $("#set-done").onclick = leaveSettings;
   $("#btn-settings").onclick = () => window.openSettings();
   // "How often to check" only matters while LiteDock checks by itself.
   function syncUpdDeps() {
@@ -1509,10 +1592,25 @@ function setupDialogs(boot) {
     row.querySelectorAll("button").forEach((b) => (b.disabled = off));
     $("#upd-every-hint").textContent = off ? "Turned off: LiteDock won't check by itself. You can still check by hand above." : "Also checked shortly after LiteDock starts.";
   }
-  $("#set-glass").onchange = (e) => { Theme.setGlass(e.target.checked); showSaved(); };
+  document.querySelectorAll("#set-glass button").forEach((b) => (b.onclick = () => {
+    const m = Theme.setGlass(b.dataset.glass);
+    cfg.settings.glass = m; // config.json, so the tray menu and the next start use it too
+    save(false);
+    renderGlass();
+    showSaved();
+  }));
+  // Live while dragging; the write to config.json is debounced by save().
+  $("#set-strength").oninput = (e) => {
+    const v = Theme.setGlassStrength(e.target.value);
+    cfg.settings.glassStrength = v;
+    $("#set-strength-val").textContent = v + "%";
+    save(false);
+  };
+  $("#set-strength").onchange = () => showSaved();
   $("#set-motion").onchange = (e) => { Theme.setReduceMotion(e.target.checked); showSaved(); };
   const setSetting = (k, v) => { cfg.settings[k] = v; save(false); };
   setupAppearance();
+  setupZoom();
   $("#set-admin-btn").onclick = restartAsAdmin;
   $("#set-brightness").oninput = (e) => { $("#set-brightness-val").textContent = e.target.value + "%"; setSetting("brightness", Number(e.target.value)); };
   $("#set-animations").onchange = (e) => setSetting("animations", e.target.checked);
@@ -1538,7 +1636,20 @@ function setupDialogs(boot) {
   $("#upd-main").onclick = () => (upd.state === "available" || upd.state === "ready" ? installUpdate() : checkUpdate(true));
   $("#upd-notes").onclick = () => updateInfo && showReleaseNotes(updateInfo);
   $("#set-changelog").onclick = async () => showWhatsNew(await call("changelog"), { title: "Changelog", sub: `You have v${version}`, markSeen: false });
-  $("#set-go-kbd").onclick = () => { sd.close(); document.querySelector('#viewseg button[data-view="keyboard"]')?.click(); };
+  const goKeyboard = () => showView("keyboard");
+  $("#set-go-kbd").onclick = goKeyboard;
+  $("#set-go-kbd2").onclick = goKeyboard;
+  // Pick the keyboard log first, so the Troubleshooting page loads only that one.
+  $("#set-dev-log").onclick = () => { document.querySelector('#log-pick button[data-log="device.log"]')?.click(); pane("logs"); };
+  $("#set-pl-open").onclick = () => openPluginsDialog();
+  $("#set-pl-folder").onclick = () => call("open_plugins_folder");
+  $("#set-sd-import").onclick = () => $("#btn-import").click();
+  $("#set-sd-copy").onclick = async () => {
+    // call() already shows and logs a failure; don't let it surface again as an unhandled error
+    try { const n = await call("copy_streamdock_plugins"); toast(n ? `Copied ${n} plugin(s) into LiteDock.` : "Nothing new to copy."); } catch { return; }
+    await refreshPlugins().catch(() => {});
+    renderPluginsPane();
+  };
   $("#btn-export").onclick = async () => { await flushSave(); const p = await call("export_backup"); if (p) toast("Backup saved to " + p); };
   $("#btn-restore").onclick = async () => {
     if (!(await askConfirm({ title: "Restore a backup?", body: "Restoring replaces all your current scenes, pages and keys with the ones in the file. Consider saving a backup first.", ok: "Choose file and restore", danger: true }))) return;
@@ -1567,33 +1678,58 @@ function setupDialogs(boot) {
   // scripted animations (Motion.clear), so it always rests fully visible. A newer switch takes over cleanly:
   // `viewSeq` drops the older one, and clicking back during an exit simply restores the view that was leaving.
   let viewSeq = 0;
-  const showView = async (v) => {
-    const next = $(v === "keyboard" ? "#kb-view" : "#deck-view");
-    const prev = $(v === "keyboard" ? "#deck-view" : "#kb-view");
+  let viewMovingT = 0;
+  const VIEWS = { deck: "#deck-view", keyboard: "#kb-view", settings: "#settings-view" };
+  showView = async (v) => {
+    if (!VIEWS[v]) v = "deck";
+    const next = $(VIEWS[v]);
+    const others = Object.keys(VIEWS).filter((k) => k !== v).map((k) => $(VIEWS[k]));
     const n = ++viewSeq;
+    const wasSettings = settingsShown();
     document.querySelectorAll("#viewseg button").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
-    store.set("view", v);
+    const sb = $("#btn-settings");
+    sb.classList.toggle("on", v === "settings");
+    if (v === "settings") sb.setAttribute("aria-current", "page"); else sb.removeAttribute("aria-current");
+    if (v === "settings") onSaved = showSaved;
+    else {
+      store.set("view", v); // the editor reopens on the deck or the keyboard, never on Settings
+      lastEditorView = v;
+      if (wasSettings) settingsLeft();
+    }
     if (!next.classList.contains("hidden")) {
-      // Already the shown view, or the one still fading out after a quick click away and back.
+      // Already the shown view, or one still fading out after a quick click away and back.
       Motion.clear(next);
-      if (!prev.classList.contains("hidden")) { prev.classList.add("hidden"); Motion.clear(prev); }
+      for (const o of others) if (!o.classList.contains("hidden")) { o.classList.add("hidden"); Motion.clear(o); }
+      document.documentElement.classList.remove("view-moving");
       return;
     }
-    if (!prev.classList.contains("hidden")) {
-      await Motion.exit(prev, { kind: "fade", speed: "exit" });
+    const leaving = others.filter((o) => !o.classList.contains("hidden"));
+    // While views fade, glass panels skip their edge lens (an SVG filter redrawn every frame under a
+    // moving layer); found by the stress test as stutter in Dark Liquid Glass. Back on when the switch ends.
+    document.documentElement.classList.add("view-moving");
+    clearTimeout(viewMovingT);
+    if (leaving.length) {
+      await Promise.all(leaving.map((o) => Motion.exit(o, { kind: "fade", speed: "exit" })));
       if (n !== viewSeq) return;
     }
-    prev.classList.add("hidden");
-    Motion.clear(prev); // drop its held exit frame, so it is fully visible the next time it is shown
+    for (const o of leaving) { o.classList.add("hidden"); Motion.clear(o); } // drop held exit frames
     if (v !== "keyboard") window.LiteDockKeyboard?.hide();
     next.classList.remove("hidden");
     Motion.clear(next);
     if (v === "keyboard") window.LiteDockKeyboard?.show();
-    Motion.enter(next, { kind: "view", speed: "view" });
+    const a = Motion.enter(next, { kind: "view", speed: "view" });
+    const settle = () => { if (n === viewSeq) document.documentElement.classList.remove("view-moving"); };
+    if (a) a.finished.then(settle, settle); else settle();
+    viewMovingT = setTimeout(settle, 900); // backstop
   };
   document.querySelectorAll("#viewseg button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
   if (store.get("view", "deck") === "keyboard") setTimeout(() => showView("keyboard"), 0);
-  listen("show-view", (e) => showView(e.payload));
+  // The tray menu's Keyboard lighting and Settings items (also asked for before this window existed).
+  const openView = (v) => (v === "settings" ? window.openSettings() : showView(v));
+  listen("show-view", (e) => openView(e.payload));
+  // Windows' Transparency effects switched while LiteDock runs: solid surfaces (or glass) right away.
+  listen("os-transparency", (e) => { Theme.apply({ ...Theme.get(), transparency: !!e.payload }); if (window.settingsShown?.()) renderGlass(); });
+  if (boot.openView) setTimeout(() => openView(boot.openView), 0);
   $("#pl-url-go").onclick = installFromLink;
   $("#pl-url").onkeydown = (e) => { if (e.key === "Enter") installFromLink(); };
   $("#pl-store-sd").onclick = () => call("open_store", { store: "streamdock" });
@@ -1721,13 +1857,43 @@ const ACCENT_PRESETS = [
 ];
 const MODE_HINTS = {
   dark: "Deep navy glass with a soft warm glow behind the cards.",
-  oled: "True black everywhere, with thin outlines between parts. Easiest on OLED screens.",
+  oled: "True black, with thin outlines between parts. In Liquid Glass the panels stay black with lit glass edges and a faint glow in your accent colour around them. Easiest on OLED screens.",
 };
 const Theme = window.LiteDockTheme;
+const GLASS_HINTS = {
+  liquid: "Curved glass that bends the light along its edges, with lit rims and a soft shine under the pointer.",
+  frosted: "Plain frosted glass, the look from LiteDock 0.5.5.",
+  solid: "Solid surfaces with crisp outlines. Easiest to read, and the lightest on the graphics card.",
+};
+// Settings > Appearance > Material: Liquid Glass / Frosted / Solid.
+function renderGlass() {
+  const m = Theme.glass();
+  document.querySelectorAll("#set-glass button").forEach((b) => {
+    const on = b.dataset.glass === m;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", String(on));
+  });
+  // Glass strength only applies to Liquid Glass.
+  const liquid = Theme.glassEffective() === "liquid";
+  const sr = $("#set-strength"), sv = Theme.glassStrength();
+  if (document.activeElement !== sr) sr.value = sv;
+  sr.disabled = !liquid;
+  $("#set-strength-row").classList.toggle("dep-off", !liquid);
+  $("#set-strength-val").textContent = sv + "%";
+  $("#set-strength-hint").textContent = liquid
+    ? "How much Liquid Glass blurs, bends the light at its edges and glows. 50% is the standard look."
+    : "Used with the Liquid Glass material.";
+  $("#set-glass-hint").textContent = Theme.transparencyReduced()
+    ? "Transparency effects are off in Windows, so LiteDock shows solid surfaces for now."
+    : GLASS_HINTS[m] || "";
+}
 // Bring the page in line with the saved settings (after start-up, a backup restore…).
 function syncTheme() {
   const s = cfg.settings;
   Theme.apply({ mode: s.theme === "oled" ? "oled" : "dark", accent: s.accent || Theme.DEFAULT_ACCENT }); // old Light / System open as Dark
+  // Material: config.json wins once one has been chosen; before that the old Glass effects switch counts.
+  if (Theme.GLASS.includes(s.glass) && s.glass !== Theme.glass()) Theme.setGlass(s.glass);
+  if (s.glassStrength != null && s.glassStrength !== Theme.glassStrength()) Theme.setGlassStrength(s.glassStrength);
 }
 function setTheme(mode, accent) {
   const s = cfg.settings;
@@ -1748,6 +1914,55 @@ function renderAppearance() {
   if (document.activeElement !== hex) { hex.value = t.accent; hex.classList.remove("bad"); }
   $("#accent-reset").disabled = t.accent === Theme.DEFAULT_ACCENT;
 }
+// ---- zoom: the whole editor window bigger or smaller (WebView2's own zoom, saved in config.json)
+const ZOOM_STEPS = [67, 75, 80, 90, 100, 110, 125, 140, 150];
+const zoomNow = () => Math.min(150, Math.max(67, Number(cfg.settings.zoom) || 100));
+function renderZoom() {
+  const z = zoomNow();
+  $("#zoom-val").replaceChildren(h("span", { class: "num-trim" }, z + "%"));
+  $("#zoom-out").disabled = z <= ZOOM_STEPS[0];
+  $("#zoom-in").disabled = z >= ZOOM_STEPS[ZOOM_STEPS.length - 1];
+}
+function setZoom(z, fromShortcut = false) {
+  z = Math.min(150, Math.max(67, Math.round(z)));
+  if (z === zoomNow()) { renderZoom(); return; }
+  cfg.settings.zoom = z === 100 ? null : z;
+  invoke("set_zoom", { percent: z }).catch(() => {});
+  save(false);
+  renderZoom();
+  if (fromShortcut && !window.settingsShown?.()) toast(`Zoom ${z}%`);
+}
+function zoomStep(dir) {
+  const z = zoomNow();
+  const next = dir > 0 ? ZOOM_STEPS.find((s) => s > z) : [...ZOOM_STEPS].reverse().find((s) => s < z);
+  if (next) setZoom(next, true);
+}
+function setupZoom() {
+  $("#zoom-out").onclick = () => zoomStep(-1);
+  $("#zoom-in").onclick = () => zoomStep(1);
+  $("#zoom-val").onclick = () => setZoom(100);
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return;
+    if (document.activeElement?.classList.contains("recording")) return; // recording a hotkey for a key
+    const k = e.key, c = e.code;
+    const dir = k === "=" || k === "+" || c === "NumpadAdd" ? 1 : k === "-" || k === "_" || c === "NumpadSubtract" ? -1 : k === "0" || c === "Numpad0" ? 0 : null;
+    if (dir == null) return;
+    e.preventDefault();
+    if (dir === 0) setZoom(100, true); else zoomStep(dir);
+  });
+  // Ctrl + wheel: one step per notch, however fast the wheel spins
+  let wheelAt = 0;
+  window.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - wheelAt < 90 || !e.deltaY) return;
+    wheelAt = now;
+    zoomStep(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+  renderZoom();
+}
+
 function setupAppearance() {
   document.querySelectorAll("#theme-modes .theme-mode").forEach((b) => (b.onclick = () => setTheme(b.dataset.mode, Theme.get().accent)));
   fill($("#accent-presets"), ACCENT_PRESETS.map(([hex, name]) => h("button", { class: "accent-sw", "data-hex": hex, title: name, style: `background:${hex}`, onclick: () => setTheme(Theme.get().mode, hex) })));
@@ -1765,7 +1980,7 @@ function setupAppearance() {
   hex.onkeydown = (e) => { if (e.key === "Enter") hex.blur(); };
   $("#accent-reset").onclick = () => setTheme(Theme.get().mode, Theme.DEFAULT_ACCENT);
   // The Dark | OLED switch in the navigation can change the theme while Settings is open.
-  Theme.onChange(() => { if ($("#settings-dlg").open) renderAppearance(); });
+  Theme.onChange(() => { if (window.settingsShown?.()) renderAppearance(); });
 }
 
 // ------------------------------------------------------------ error log
@@ -1802,7 +2017,7 @@ async function loadLog() {
   const card = $("#log-card");
   const n = v.errors + v.crashes;
   card.className = "upd-card " + (v.crashes ? "err" : n ? "err" : "ok");
-  $("#log-icon").textContent = n ? "!" : "✓";
+  $("#log-icon").replaceChildren(uiIcon(n ? "alert" : "check"));
   $("#log-title").textContent = v.crashes
     ? `${v.crashes} crash${v.crashes > 1 ? "es" : ""}${v.errors ? ` and ${v.errors} error${v.errors > 1 ? "s" : ""}` : ""} logged`
     : v.errors ? `${v.errors} error${v.errors > 1 ? "s" : ""} logged` : "No problems logged";
@@ -1968,12 +2183,12 @@ async function boot() {
   await listen("update", (e) => setUpdate(e.payload));
   await listen("update-status", (e) => setUpdStatus(e.payload));
   invoke("update_status").then(setUpdStatus).catch(() => {});
-  setInterval(() => { if ($("#settings-dlg").open) renderUpdPane(); }, 30000);
+  setInterval(() => { if (window.settingsShown?.()) renderUpdPane(); }, 30000);
   await listen("check-update", () => checkUpdate(true));
   await listen("brightness", (e) => {
     cfg.settings.brightness = e.payload;
     // Keep the Settings slider in step when a knob changes it.
-    if ($("#settings-dlg").open && document.activeElement !== $("#set-brightness")) {
+    if (window.settingsShown?.() && document.activeElement !== $("#set-brightness")) {
       $("#set-brightness").value = e.payload;
       $("#set-brightness-val").textContent = e.payload + "%";
     }
