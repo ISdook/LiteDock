@@ -133,7 +133,7 @@
     let shown = false; // the pill is on screen at `pos`
     let pos = null; // where the pill rests (the end of a slide)
     let onEl = null; // the button it sits under
-    const selected = () => [...box.children].find((c) => c !== ind && (c.classList.contains("on") || c.getAttribute("aria-selected") === "true"));
+    const selected = () => [...box.children].find((c) => c !== ind && (c.classList.contains("on") || c.classList.contains("active") || c.getAttribute("aria-selected") === "true"));
     const setOff = (off) => { if (ind.classList.contains("m-off") !== off) ind.classList.toggle("m-off", off); };
     const drawn = () => {
       // Where the pill is on screen right now, mid-slide included.
@@ -144,6 +144,8 @@
     const differs = (a, b) => !a || !b || Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5 || Math.abs(a.w - b.w) > 0.5 || Math.abs(a.h - b.h) > 0.5;
     // reason: "select" (a different button was chosen) or "layout" (size changed, shown again, first draw).
     const place = (reason) => {
+      // A control whose children are replaced wholesale (page tabs) drops the pill too: put it back first.
+      if (ind.parentNode !== box) box.prepend(ind);
       const on = selected();
       if (!on) { setOff(true); shown = false; onEl = null; return; }
       // Hidden with its view or dialog: nothing to draw now. The pill is placed (without sliding) once it shows.
@@ -193,7 +195,7 @@
     box._ind = { place, disconnect: () => { mo.disconnect(); ro?.disconnect(); if (frame) cancelAnimationFrame(frame); frame = 0; } };
     place("layout");
   }
-  const IND = ".seg, .viewseg, .set-tabs, .kb-tabs, .theme-switch";
+  const IND = ".seg, .viewseg, .set-tabs, .kb-tabs, .theme-switch, .tabs";
   const attached = new Set();
   function attach(scope = document) {
     // Controls that were redrawn away stop being watched, so nothing keeps them alive.

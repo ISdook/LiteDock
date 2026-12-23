@@ -193,10 +193,44 @@ fn theme_settings(app: &AppHandle) -> (String, Option<String>) {
 /// The accent used when none is chosen (steel blue). Same as DEFAULT_ACCENT in ui/theme.js.
 const DEFAULT_ACCENT: &str = "#7389a9";
 
+/// The surface material from config.json ("liquid", "frosted", "solid"), or None when never chosen.
+fn glass_setting(app: &AppHandle) -> Option<String> {
+    let s = shared(app);
+    let e = s.engine.lock().unwrap();
+    e.cfg.settings.glass_mode().map(str::to_string)
+}
+
+/// Windows' own "Transparency effects" switch (Settings > Personalization > Colors). When it is off,
+/// LiteDock draws solid surfaces whatever its own glass setting says.
+#[cfg(windows)]
+fn os_transparency() -> bool {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .and_then(|k| k.get_value::<u32, _>("EnableTransparency"))
+        .map(|v| v != 0)
+        .unwrap_or(true)
+}
+#[cfg(not(windows))]
+fn os_transparency() -> bool {
+    true
+}
+
+/// Theme payload for theme.js (also sent to the tray menu when the theme changes).
+fn theme_payload(app: &AppHandle) -> serde_json::Value {
+    let (mode, accent) = theme_settings(app);
+    serde_json::json!({
+        "mode": mode,
+        "accent": accent.unwrap_or_else(|| DEFAULT_ACCENT.into()),
+        "glass": glass_setting(app),
+        "strength": shared(app).engine.lock().unwrap().cfg.settings.glass_strength(),
+        "transparency": os_transparency(),
+    })
+}
+
 /// Runs before a window's page loads: theme.js reads it and applies the theme before first paint.
 fn theme_script(app: &AppHandle) -> String {
-    let (mode, accent) = theme_settings(app);
-    format!("window.__LD_THEME = {};", serde_json::json!({ "mode": mode, "accent": accent.unwrap_or_else(|| DEFAULT_ACCENT.into()) }))
+    format!("window.__LD_THEME = {};", theme_payload(app))
 }
 
 /// Window background (shown for a moment before the page draws) matching the theme.
@@ -208,23 +242,25 @@ fn theme_bg(mode: &str) -> tauri::window::Color {
     }
 }
 
-/// Windows 11 title bar colour, so the frame runs seamlessly into the app: #11141D in Dark, pure black in
-/// OLED. Windows 10 ignores this and keeps its dark frame.
+/// Windows 11 title bar and window border colours, so the top of the window follows the theme and the
+/// glass material (see litedock_core::frame): pure black in OLED, matching each material in Dark.
+/// Windows 10 ignores these and keeps its dark frame.
 #[cfg(windows)]
-fn set_caption_color(w: &tauri::WebviewWindow, mode: &str) {
-    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR};
+fn set_caption_color(app: &AppHandle, w: &tauri::WebviewWindow) {
+    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR};
     let Ok(hwnd) = w.hwnd() else { return };
-    // COLORREF is 0x00BBGGRR.
-    let caption: u32 = if mode == "oled" { 0x0000_0000 } else { 0x001D_1411 };
-    let text: u32 = 0x00F8_F5F3;
+    let (mode, accent) = theme_settings(app);
+    let c = litedock_core::frame::frame_colors(&mode, glass_setting(app).as_deref(), accent.as_deref(), os_transparency());
+    let (caption, border, text) = (litedock_core::frame::colorref(c.caption), litedock_core::frame::colorref(c.border), litedock_core::frame::colorref(c.text));
     unsafe {
         let h = hwnd.0 as _;
         DwmSetWindowAttribute(h, DWMWA_CAPTION_COLOR as _, &caption as *const u32 as *const _, 4);
+        DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR as _, &border as *const u32 as *const _, 4);
         DwmSetWindowAttribute(h, DWMWA_TEXT_COLOR as _, &text as *const u32 as *const _, 4);
     }
 }
 #[cfg(not(windows))]
-fn set_caption_color(_w: &tauri::WebviewWindow, _mode: &str) {}
+fn set_caption_color(_app: &AppHandle, _w: &tauri::WebviewWindow) {}
 
 /// Title bar / native controls: always dark (LiteDock has only the Dark and OLED themes).
 fn theme_frame(_mode: &str) -> Option<tauri::Theme> {
@@ -233,18 +269,72 @@ fn theme_frame(_mode: &str) -> Option<tauri::Theme> {
 
 /// After the theme changed in Settings: update the open windows' frames, and the tray menu's page.
 fn apply_window_theme(app: &AppHandle) {
-    let (mode, accent) = theme_settings(app);
+    let (mode, _) = theme_settings(app);
     for label in ["main", TRAY_LABEL] {
         if let Some(w) = app.get_webview_window(label) {
             let _ = w.set_theme(theme_frame(&mode));
             let _ = w.set_background_color(Some(theme_bg(&mode)));
             if label == "main" {
-                set_caption_color(&w, &mode);
+                set_caption_color(app, &w);
             }
         }
     }
     // Not to the editor: it already shows the new theme (and may be mid-drag on the colour picker).
-    let _ = app.emit_to(TRAY_LABEL, "theme", serde_json::json!({ "mode": mode, "accent": accent.unwrap_or_else(|| DEFAULT_ACCENT.into()) }));
+    let _ = app.emit_to(TRAY_LABEL, "theme", theme_payload(app));
+}
+
+/// A view the editor should open on when it starts ("keyboard", "settings"): set when the tray asks for one
+/// before the editor window exists, and taken by `bootstrap`, because an event sent then would be lost.
+static PENDING_VIEW: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Brings the editor up on one of its views (from the tray menu).
+fn open_view(app: &AppHandle, view: &str) {
+    hide_tray_menu(app);
+    if app.get_webview_window("main").is_some() {
+        show_window(app);
+        let _ = app.emit("show-view", view);
+    } else {
+        *PENDING_VIEW.lock().unwrap() = Some(view.to_string());
+        show_window(app);
+    }
+}
+
+/// The editor's zoom (Settings > Appearance & style, Ctrl + / Ctrl - / Ctrl 0, Ctrl + wheel). WebView2's own
+/// zoom, so the page lays itself out for the smaller or larger space and stays sharp.
+fn apply_zoom(app: &AppHandle, w: &tauri::WebviewWindow) {
+    let z = shared(app).engine.lock().unwrap().cfg.settings.zoom_percent();
+    let _ = w.set_zoom(z as f64 / 100.0);
+}
+
+/// Re-applies the saved zoom to the open editor (after a backup restore or any other config change).
+fn apply_zoom_now(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        apply_zoom(app, &w);
+    }
+}
+
+/// Windows' Transparency effects switch as last seen (2 = not read yet).
+static LAST_TRANSPARENCY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
+
+/// Follows Windows' Transparency effects switch while LiteDock runs (checked when the editor gets focus,
+/// which is when someone comes back from Windows Settings): frames, tray menu and editor all switch.
+fn follow_os_transparency(app: &AppHandle) {
+    let now = os_transparency() as u8;
+    let prev = LAST_TRANSPARENCY.swap(now, Ordering::Relaxed);
+    if prev != 2 && prev != now {
+        apply_window_theme(app);
+        let _ = app.emit_to("main", "os-transparency", now == 1);
+    }
+}
+
+/// Zoom the editor now (the page saves the choice with the rest of the settings).
+#[tauri::command]
+fn set_zoom(app: AppHandle, percent: u16) {
+    use litedock_core::model::ZOOM_STEPS;
+    let p = percent.clamp(ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_zoom(p as f64 / 100.0);
+    }
 }
 
 fn show_window(app: &AppHandle) {
@@ -265,9 +355,15 @@ fn show_window(app: &AppHandle) {
         .on_new_window(popup_handler(app.clone()))
         .build();
     if let Ok(w) = built {
-        set_caption_color(&w, &mode);
+        set_caption_color(app, &w);
+        apply_zoom(app, &w);
+        follow_os_transparency(app);
+        let app2 = app.clone();
         // Closing the editor always ends a key test, so the LCD keys work again.
-        w.on_window_event(|ev| {
+        w.on_window_event(move |ev| {
+            if matches!(ev, tauri::WindowEvent::Focused(true)) {
+                follow_os_transparency(&app2);
+            }
             if matches!(ev, tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }) {
                 KEY_TEST.store(false, Ordering::Relaxed);
             }
@@ -625,11 +721,8 @@ fn tray_do(app: AppHandle, s: S, what: String, value: Option<i64>, scene: Option
             show_window(&app);
             let _ = app.emit("check-update", ());
         }
-        "openKeyboard" => {
-            hide_tray_menu(&app);
-            show_window(&app);
-            let _ = app.emit("show-view", "keyboard");
-        }
+        "openKeyboard" => open_view(&app, "keyboard"),
+        "openSettings" => open_view(&app, "settings"),
         "quit" => {
             hide_tray_menu(&app);
             quit(&app);
@@ -700,6 +793,8 @@ struct Boot {
     whats_new_since: Option<String>,
     /// LiteDock crashed last time and the user hasn't dismissed the notice yet.
     last_crash: Option<CrashInfo>,
+    /// The view the tray asked for before this window existed ("keyboard", "settings").
+    open_view: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -709,7 +804,12 @@ struct CrashInfo {
 }
 
 #[tauri::command]
-fn bootstrap(s: S) -> Boot {
+fn bootstrap(app: AppHandle, s: S) -> Boot {
+    // The page is up: apply the frame colours and zoom again (the first start of WebView2 can reset them).
+    if let Some(w) = app.get_webview_window("main") {
+        set_caption_color(&app, &w);
+        apply_zoom(&app, &w);
+    }
     let (config, state) = s.snapshot();
     Boot {
         config,
@@ -725,6 +825,7 @@ fn bootstrap(s: S) -> Boot {
             (seen != updater::CURRENT).then_some(seen)
         },
         last_crash: errlog::last_crash().map(|(when, what)| CrashInfo { when, what }),
+        open_view: PENDING_VIEW.lock().unwrap().take(),
     }
 }
 
@@ -800,8 +901,11 @@ fn save_config(app: AppHandle, s: S, config: Config) -> AppState {
     s.save_config();
     s.save_state();
     apply_settings(&s, &before, &after);
-    if before.theme != after.theme || before.accent != after.accent {
+    if before.theme != after.theme || before.accent != after.accent || before.glass != after.glass || before.glass_strength != after.glass_strength {
         apply_window_theme(&app);
+    }
+    if before.zoom_percent() != after.zoom_percent() {
+        apply_zoom_now(&app);
     }
     s.push_page();
     let used = s.used_plugin_actions();
@@ -1467,6 +1571,7 @@ fn import_backup(app: AppHandle, s: S) -> Result<Option<ImportResult>, String> {
     apply_settings(&s, &before, &after);
     s.save_config();
     apply_window_theme(&app);
+    apply_zoom_now(&app); // a restored backup can bring another zoom
     after_move(&app);
     Ok(Some(ImportResult { config: s.snapshot().0, state, report: ImportReport::default() }))
 }
@@ -1986,6 +2091,7 @@ fn main() {
             admin_status,
             restart_as_admin,
             bootstrap,
+            set_zoom,
             previews,
             preview_button,
             save_config,

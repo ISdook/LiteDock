@@ -272,7 +272,7 @@
           el("div", {}, el("span", { class: "muted" }, `Layer ${layer + 1} · `), el("b", {}, label), el("span", { class: "muted" }, " → "), el("b", {}, describe(cur))),
           el("div", { class: "spacer" }),
           el("button", { class: "ghost", disabled: !cur && !changed.get(layer)?.has(selected), onclick: () => bind(null) }, "Restore default"),
-          el("button", { class: "icon small", title: "Close", onclick: () => { selected = null; render(); } }, "✕")),
+          el("button", { class: "icon small", title: "Close", "aria-label": "Close", html: '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>', onclick: () => { selected = null; render(); } })),
         el("div", { class: "kb-row2" }, el("span", { class: "muted" }, "Make it"), kind), area);
     }
     return el("div", { class: "kb-panel kbp-keys" },

@@ -1,0 +1,117 @@
+// Contrast check for LiteDock's themes and Liquid Glass material (run: node ui/check-contrast.mjs).
+//
+// Reads the colour tokens from ui/style.css and the accent maths from ui/theme.js, works out the effective
+// colour of every glass surface over the brightest and the darkest spot of the canvas behind it (the warm glow
+// in Dark, the accent glow in OLED, with the backdrop's colour boost), and checks WCAG AA:
+//   text ≥ 4.5:1 (body, secondary and helper text, accent-coloured text, text on accent pills incl. their sheen)
+//   UI ≥ 3:1 (accent borders and focus rings).
+// It also checks that theme.js' PANEL (what accents are made readable against) is at least as bright as the
+// brightest glass panel, so the accent maths stays on the safe side. Exits 1 on any failure.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+
+const here = (f) => fileURLToPath(new URL(f, import.meta.url));
+const css = readFileSync(here("./style.css"), "utf8");
+const themeSrc = readFileSync(here("./theme.js"), "utf8");
+
+// ---------------------------------------------------------------- colours
+const hex = (h) => { h = h.replace("#", ""); if (h.length === 3) h = [...h].map((c) => c + c).join(""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+function parse(v) {
+  v = v.trim();
+  if (v.startsWith("#")) return { rgb: hex(v), a: 1 };
+  const m = v.match(/rgba?\(([^)]+)\)/);
+  if (!m) throw new Error("can't read colour " + v);
+  const p = m[1].split(",").map((x) => parseFloat(x));
+  return { rgb: p.slice(0, 3), a: p[3] ?? 1 };
+}
+const over = (top, bottom) => top.rgb.map((c, i) => c * top.a + bottom[i] * (1 - top.a));
+const lum = (rgb) => { const [r, g, b] = rgb.map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const toHex = (rgb) => "#" + rgb.map((c) => Math.round(Math.max(0, Math.min(255, c))).toString(16).padStart(2, "0")).join("");
+// CSS saturate() on a colour (the backdrop-filter's colour boost).
+function saturate(rgb, s) {
+  const [r, g, b] = rgb;
+  const m = [
+    [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
+    [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s],
+    [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s],
+  ];
+  return m.map((row) => Math.max(0, Math.min(255, row[0] * r + row[1] * g + row[2] * b)));
+}
+
+// ---------------------------------------------------------------- tokens from style.css
+function block(selector) {
+  const i = css.indexOf(selector + " {");
+  if (i < 0) throw new Error("no block " + selector);
+  const j = css.indexOf("\n}", i);
+  const out = {};
+  for (const m of css.slice(i, j).matchAll(/(--[\w-]+):\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+}
+const dark = block(':root, [data-theme="dark"]');
+const oled = { ...dark, ...block('[data-theme="oled"]') };
+const T = { dark, oled };
+
+// theme.js, run against a minimal page
+const sandbox = {
+  window: {}, localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  document: { documentElement: { setAttribute() {}, removeAttribute() {}, getAttribute: () => null, style: { setProperty() {} } } },
+  matchMedia: () => ({ matches: false }),
+};
+sandbox.window = sandbox;
+sandbox.window.addEventListener = () => {};
+vm.createContext(sandbox);
+vm.runInContext(themeSrc, sandbox);
+const Theme = sandbox.LiteDockTheme;
+const PANEL = (themeSrc.match(/const PANEL = \{ dark: "(#[0-9a-f]{6})", oled: "(#[0-9a-f]{6})" \}/i) || []).slice(1);
+const SHEEN_AT_TEXT = parseFloat((themeSrc.match(/SHEEN_AT_TEXT = ([\d.]+)/) || [])[1]);
+const PRESETS = [...readFileSync(here("./app.js"), "utf8").matchAll(/\["(#[0-9a-f]{6})", "[^"]+"\]/g)].map((m) => m[1]);
+
+let fails = 0;
+const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL " + msg); } };
+const sat = (t) => parseFloat(t["--glass-saturate"]) / 100;
+
+for (const theme of ["dark", "oled"]) {
+  const t = T[theme];
+  const bg = hex(t["--bg"]);
+  for (const accent of PRESETS) {
+    // Backdrops: plain canvas, and the brightest spot of the glow behind the glass.
+    let glow;
+    if (theme === "dark") glow = over({ rgb: [165, 92, 38], a: 0.22 }, bg);
+    else glow = over({ rgb: hex(accent), a: 0.04 }, over({ rgb: hex(accent), a: 0.08 }, bg));
+    const backdrops = [bg, saturate(glow, sat(t))];
+    const surfaces = {
+      "liquid chrome": t["--glass-bg"], "liquid content": t["--glass-bg-content"], "liquid dialog": t["--glass-bg-elevated"], "liquid nav": t["--glass-bg-nav"],
+      frosted: t["--panel"], solid: t["--solid"],
+    };
+    const d = Theme.derive(accent, theme);
+    for (const [name, fill] of Object.entries(surfaces)) {
+      for (const b of backdrops) {
+        const panel = over(parse(fill), b);
+        for (const tok of ["--text", "--text-strong", "--muted", "--faint"]) {
+          const r = ratio(hex(t[tok]), panel);
+          check(r >= 4.5, `${theme} ${name}: ${tok} ${t[tok]} on ${toHex(panel)} is ${r.toFixed(2)}:1`);
+        }
+        const at = ratio(hex(d["--accent-text"]), panel);
+        check(at >= 4.5, `${theme} ${name} accent ${accent}: accent text ${d["--accent-text"]} on ${toHex(panel)} is ${at.toFixed(2)}:1`);
+        const ab = ratio(hex(d["--accent-border"]), panel);
+        check(ab >= 3, `${theme} ${name} accent ${accent}: accent border ${d["--accent-border"]} on ${toHex(panel)} is ${ab.toFixed(2)}:1`);
+        if (name.startsWith("liquid")) {
+          const p = hex(PANEL[theme === "dark" ? 0 : 1]);
+          check(lum(p) + 1e-9 >= lum(panel), `${theme} ${name}: theme.js PANEL ${toHex(p)} is darker than the glass panel ${toHex(panel)}`);
+        }
+      }
+    }
+    // Text on an accent pill / primary button, plain and under its specular cap.
+    const on = hex(d["--on-accent"]), a = hex(d["--accent"]);
+    const sheen = parseFloat(d["--glass-pill-sheen"]);
+    const capped = over({ rgb: [255, 255, 255], a: sheen * SHEEN_AT_TEXT }, a);
+    const base = ratio(on, a), withCap = ratio(on, capped);
+    check(withCap >= Math.min(4.5, base) - 1e-6, `${theme} accent ${accent}: pill text ${d["--on-accent"]} drops to ${withCap.toFixed(2)}:1 under the sheen (plain ${base.toFixed(2)}:1)`);
+    check(base >= 4.5, `${theme} accent ${accent}: text ${d["--on-accent"]} on the accent fill ${d["--accent"]} is ${base.toFixed(2)}:1`);
+  }
+}
+
+console.log(fails ? `${fails} contrast check(s) failed` : "All contrast checks passed (Dark, OLED; Liquid Glass, Frosted, Solid; " + PRESETS.length + " accents).");
+process.exit(fails ? 1 : 0);
