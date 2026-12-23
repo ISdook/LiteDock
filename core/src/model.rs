@@ -517,6 +517,47 @@ impl Config {
         write_atomic(path, &serde_json::to_vec_pretty(self).unwrap())
     }
 
+    /// Add imported scenes. Scene and page ids already in use get new ones (plugins find their key by page
+    /// id), and "switch to scene" actions inside the imported scenes follow.
+    pub fn append_scenes(&mut self, mut scenes: Vec<Scene>) {
+        let mut pages: std::collections::HashSet<String> = self.scenes.iter().flat_map(|s| s.pages.iter().map(|p| p.id.clone())).collect();
+        let mut renamed = std::collections::HashMap::new();
+        for sc in &mut scenes {
+            if self.scene_index(&sc.id).is_some() {
+                let id = new_id();
+                renamed.insert(std::mem::replace(&mut sc.id, id.clone()), id);
+            }
+            for p in &mut sc.pages {
+                if !pages.insert(p.id.clone()) {
+                    p.id = new_id();
+                    pages.insert(p.id.clone());
+                }
+            }
+        }
+        fn follow(a: &mut Action, renamed: &std::collections::HashMap<String, String>) {
+            match a {
+                Action::GoToScene { scene_id } => {
+                    if let Some(n) = renamed.get(scene_id) {
+                        *scene_id = n.clone();
+                    }
+                }
+                Action::Multi { steps, .. } => steps.iter_mut().for_each(|s| follow(s, renamed)),
+                _ => {}
+            }
+        }
+        for p in scenes.iter_mut().flat_map(|s| s.pages.iter_mut()) {
+            for b in p.keys.iter_mut().flatten() {
+                follow(&mut b.action, &renamed);
+            }
+            for k in p.knobs.iter_mut().flatten() {
+                for a in [&mut k.left, &mut k.right, &mut k.press] {
+                    follow(a, &renamed);
+                }
+            }
+        }
+        self.scenes.extend(scenes);
+    }
+
     pub fn scene_index(&self, id: &str) -> Option<usize> {
         self.scenes.iter().position(|s| s.id == id)
     }
@@ -585,6 +626,18 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn appended_scenes_get_unique_ids() {
+        let mut cfg = Config::default();
+        let mut copy = cfg.scenes[0].clone();
+        copy.pages[0].keys[0] = Some(Button { action: Action::GoToScene { scene_id: copy.id.clone() }, ..Default::default() });
+        cfg.append_scenes(vec![copy]);
+        let (a, b) = (&cfg.scenes[0], &cfg.scenes[1]);
+        assert_ne!(a.id, b.id);
+        assert_ne!(a.pages[0].id, b.pages[0].id);
+        assert_eq!(b.pages[0].keys[0].as_ref().unwrap().action, Action::GoToScene { scene_id: b.id.clone() });
+    }
 
     #[test]
     fn glass_setting_default_and_validate() {

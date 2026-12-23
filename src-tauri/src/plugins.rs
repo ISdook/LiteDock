@@ -159,7 +159,8 @@ fn url_unescape(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+            // `get` instead of slicing: the two bytes after '%' may be part of a longer character.
+            if let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) {
                 out.push(v);
                 i += 3;
                 continue;
@@ -539,8 +540,27 @@ impl Host {
 
     /// Start a plugin if it isn't running. Returns an error message for the editor.
     pub fn ensure_started(&self, plugin: &Arc<Plugin>) -> Result<(), String> {
+        self.start(plugin).map(|_| ())
+    }
+
+    /// Start a plugin again after it stopped, and tell it which of its keys are showing.
+    fn wake(&self, plugin: &Arc<Plugin>) {
+        if self.start(plugin) != Ok(true) {
+            return;
+        }
+        let showing: Vec<Instance> = self.visible.lock().unwrap().values().filter(|i| plugin.actions.iter().any(|a| a.uuid == i.action.uuid)).cloned().collect();
+        for mut inst in showing {
+            if let Some(pr) = self.app.settings_of(&inst.context) {
+                inst.action = pr;
+            }
+            self.send_plugin(&plugin.uuid, self.event("willAppear", &inst, None));
+        }
+    }
+
+    /// Ok(true) when this call started the plugin, Ok(false) when it was already running.
+    fn start(&self, plugin: &Arc<Plugin>) -> Result<bool, String> {
         if matches!(plugin.kind, Kind::Hotkeys) {
-            return Ok(());
+            return Ok(false);
         }
         {
             let mut started = self.started.lock().unwrap();
@@ -552,7 +572,7 @@ impl Host {
                         procs.remove(&plugin.uuid);
                         started.remove(&plugin.uuid);
                     }
-                    _ => return Ok(()),
+                    _ => return Ok(false),
                 }
             }
             started.insert(plugin.uuid.clone());
@@ -596,7 +616,7 @@ impl Host {
                     self.procs.lock().unwrap().insert(plugin.uuid.clone(), child);
                 }
                 self.app.log(&format!("started plugin {}", plugin.uuid));
-                Ok(())
+                Ok(true)
             }
             Err(e) => {
                 self.started.lock().unwrap().remove(&plugin.uuid);
@@ -648,13 +668,22 @@ impl Host {
         }
     }
 
+    /// Stop every plugin and forget what they were showing, so the next [`Host::set_visible`] starts the
+    /// ones on screen again.
     pub fn stop_all(&self) {
         for (_, mut c) in self.procs.lock().unwrap().drain() {
             let _ = c.kill();
+            let _ = c.wait();
         }
-        for p in self.started.lock().unwrap().drain() {
+        let started: Vec<String> = self.started.lock().unwrap().drain().collect();
+        for p in started {
             self.app.stop_html(&p);
         }
+        self.conns.lock().unwrap().clear();
+        self.pending.lock().unwrap().clear();
+        self.stderr.lock().unwrap().clear();
+        self.visible.lock().unwrap().clear();
+        self.overlays.lock().unwrap().clear();
     }
 
     /// Stop plugins none of whose actions are used anywhere any more.
@@ -721,7 +750,7 @@ impl Host {
             }
             return true;
         }
-        let _ = self.ensure_started(&p);
+        self.wake(&p);
         let msg = match ev.kind {
             K::KeyDown => self.event("keyDown", &inst, None),
             K::KeyUp => self.event("keyUp", &inst, None),
@@ -814,13 +843,17 @@ impl Host {
                 }
             } else {
                 let mut conns = self.conns.lock().unwrap();
-                if conns.get(&id).map(|c| c.id == conn_id).unwrap_or(false) {
+                // A connection LiteDock already stopped or replaced says nothing about the running one.
+                let current = conns.get(&id).map(|c| c.id == conn_id).unwrap_or(false);
+                if current {
                     conns.remove(&id);
                 }
                 drop(conns);
-                self.started.lock().unwrap().remove(&id);
-                self.app.log(&format!("plugin disconnected: {id}"));
-                self.check_exit(&id);
+                if current {
+                    self.started.lock().unwrap().remove(&id);
+                    self.app.log(&format!("plugin disconnected: {id}"));
+                    self.check_exit(&id);
+                }
             }
         }
     }
@@ -1021,7 +1054,7 @@ impl Host {
         let pr = self.app.settings_of(context)?;
         let (p, a) = self.find_action(&pr.uuid)?;
         let pi = a.property_inspector.clone()?;
-        let _ = self.ensure_started(&p);
+        self.wake(&p);
         let coords = self.visible.lock().unwrap().get(context).map(|i| i.coords).unwrap_or((0, 0));
         let action_info = json!({
             "action": pr.uuid, "context": context, "device": DEVICE_ID,
@@ -1109,7 +1142,7 @@ pub fn serve_file(path: &Path) -> (Vec<u8>, &'static str) {
     };
     if mime.starts_with("text/html") {
         let html = String::from_utf8_lossy(strip_bom(&data)).into_owned();
-        let out = if let Some(i) = html.to_lowercase().find("<head>") {
+        let out = if let Some(i) = html.to_ascii_lowercase().find("<head>") {
             format!("{}{CONNECT_SCRIPT}{}", &html[..i + 6], &html[i + 6..])
         } else {
             format!("{CONNECT_SCRIPT}{html}")
