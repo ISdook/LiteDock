@@ -54,6 +54,17 @@ pub fn set_autostart(enabled: bool) {
     imp::set_autostart(enabled)
 }
 
+/// The startup entry `value` (`"C:\…\LiteDock.exe" --hidden`) starts the program `exe`.
+/// A portable copy must not remove the entry of the installed LiteDock.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn autostart_is_for(value: &str, exe: &str) -> bool {
+    let program = match value.trim().strip_prefix('"') {
+        Some(rest) => rest.split('"').next().unwrap_or(""),
+        None => value.trim(),
+    };
+    program.to_lowercase() == exe.to_lowercase()
+}
+
 /// LiteDock runs as administrator.
 pub fn is_elevated() -> bool {
     imp::is_elevated()
@@ -526,8 +537,10 @@ mod imp {
             if let Ok(exe) = std::env::current_exe() {
                 let _ = run.set_value("LiteDock", &format!("\"{}\" --hidden", exe.display()));
             }
-        } else {
-            let _ = run.delete_value("LiteDock");
+        } else if let (Ok(value), Ok(exe)) = (run.get_value::<String, _>("LiteDock"), std::env::current_exe()) {
+            if super::autostart_is_for(&value, &exe.to_string_lossy()) {
+                let _ = run.delete_value("LiteDock");
+            }
         }
     }
 }
@@ -566,5 +579,20 @@ mod imp {
     }
     pub fn associated_icon(_: &str) -> Option<image::RgbaImage> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::autostart_is_for;
+
+    #[test]
+    fn autostart_entry_belongs_to_one_copy() {
+        let installed = r"C:\Users\me\AppData\Local\LiteDock\LiteDock.exe";
+        let entry = format!("\"{installed}\" --hidden");
+        assert!(autostart_is_for(&entry, installed));
+        assert!(autostart_is_for(&entry, &installed.to_uppercase()));
+        assert!(!autostart_is_for(&entry, r"C:\Users\me\Desktop\LiteDock test\LiteDock.exe"));
+        assert!(!autostart_is_for("", installed));
     }
 }
