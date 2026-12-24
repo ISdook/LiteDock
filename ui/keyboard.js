@@ -601,7 +601,35 @@
     resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; layoutKeys(); });
   });
 
+  // Right-click menu of this view: its sections and the lighting, or the key under the pointer.
+  function menu(target) {
+    const section = (id) => { tab = id; if (id === "keys") loadLayer(); render(); };
+    const sections = [["light", "Lighting"], ["keys", "Key mapping"], ["test", "Key test"], ["sys", "System"]].map(([id, n]) => ({ label: n, radio: true, check: tab === id, run: () => section(id) }));
+    if (!view.connected) return null;
+    const key = target?.closest?.(".kb-key[data-usage]");
+    const usage = key ? +key.dataset.usage : null;
+    const setNow = (k, v, send) => { view.info[k] = v; send(v); };
+    return [
+      usage != null && { head: key.querySelector(".kb-label").textContent },
+      usage != null && { label: "Change this key…", run: () => { selected = usage; section("keys"); } },
+      usage != null && { label: "Restore default", disabled: !changed.get(layer)?.has(usage), run: () => { selected = usage; bind(null); } },
+      usage != null && { sep: true },
+      ...sections,
+      { sep: true },
+      { label: "Effect", sub: () => view.effects.map(([, name], i) => ({ label: name, radio: true, keep: true, check: () => (view.info.effect ?? 0) === i, run: () => { view.info.effect = i; set({ type: "effect", index: i }); render(); } })) },
+      { label: "Colour", sub: () => [
+        { label: "Rainbow", radio: true, keep: true, check: () => !color.custom, run: () => { color.custom = false; sendColor(); render(); } },
+        { sep: true },
+        ...[["Red", 0], ["Orange", 1], ["Yellow", 2], ["Green", 3], ["Teal", 4], ["Blue", 5], ["Indigo", 6], ["Purple", 7], ["Pink", 8], ["White", 9]].map(([n, i]) => ({ label: n, swatch: PRESETS[i], radio: true, keep: true, check: () => color.custom && color.hex.toLowerCase() === PRESETS[i], run: () => applyColor(PRESETS[i], true) })),
+      ] },
+      { range: { label: "Brightness", value: () => view.info.brightness ?? 80, on: (v) => { setNow("brightness", v, sendBright); renderSoon(); } } },
+      { range: { label: "Speed", max: 5, unit: "", value: () => view.info.speed ?? 3, on: (v) => { setNow("speed", v, sendSpeed); renderSoon(); } } },
+    ];
+  }
+  const renderSoon = debounce(() => render(), 120);
+
   window.LiteDockKeyboard = {
+    menu,
     show() { refresh(); },
     hide() { stopAnim(); setTestMode(false); },
   };

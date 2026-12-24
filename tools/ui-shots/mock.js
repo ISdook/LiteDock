@@ -7,7 +7,7 @@
   window.addEventListener("unhandledrejection", (e) => window.__errs.push("rejection: " + (e.reason && (e.reason.stack || e.reason))));
   const effects = [["static","Static"],["gradual","Gradient"],["breathing","Breathing"],["wave","Wave"],["freely","Ripple"],["windmill","Windmill"],["fountain","Fountain"],["fireworks","Fireworks"]];
   const answers = {
-    bootstrap: () => ({ config: D.cfg, state: { ...D.state, sceneId: D.cfg.scenes[0].id }, version: "1.0.0", device: "K1 Pro", update: { state: "latest", lastChecked: 0 }, dataDir: "C:\\Users\\me\\AppData\\Roaming\\LiteDock", portable: false, streamdockFound: false, whatsNewSince: null, lastCrash: null }),
+    bootstrap: () => ({ config: D.cfg, state: { ...D.state, sceneId: D.cfg.scenes[0].id }, version: "1.0.1", device: "K1 Pro", update: { state: "latest", lastChecked: 0 }, dataDir: "C:\\Users\\me\\AppData\\Roaming\\LiteDock", portable: false, streamdockFound: false, whatsNewSince: null, lastCrash: null }),
     list_plugins: () => window.__LD_PLUGINS || ({ plugins: [], hasNode: true }),
     previews: () => window.__LD_PREVIEWS || Array(6).fill(null).map(()=>""),
     kbd_state: () => ({ connected: true, info: { effect: 3, speed: 3, brightness: 80, mac: false, firmware: "V3.K1_PRO.03.006", customColor: false, hsv: null, sleep: 300, sleepKnown: true }, effects, sleepChoices: [60,300,600,900,1800] }),
@@ -19,7 +19,7 @@
     read_log: () => ({ text: "", errors: 0, crashes: 0 }),
     save_config: (a) => { window.__saved = a.config; return { ...D.state, sceneId: a.config.scenes[0].id }; },
     set_location: (a) => ({ ...D.state, ...a }),
-    tray_info: () => ({ version: "1.0.0", device: "K1 Pro", scenes: D.cfg.scenes.map((s) => ({ id: s.id, name: s.name, pages: s.pages.length })), sceneId: D.cfg.scenes[0].id, page: 0, brightness: 80, update: null }),
+    tray_info: () => ({ version: "1.0.1", device: "K1 Pro", scenes: D.cfg.scenes.map((s) => ({ id: s.id, name: s.name, pages: s.pages.length })), sceneId: D.cfg.scenes[0].id, page: 0, brightness: 80, update: null }),
   };
   window.__calls = [];
   // Backend events the screenshots can fake, e.g. window.__setDevice(null) for an unplugged keyboard.

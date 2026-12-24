@@ -5,6 +5,10 @@
 // starting a new animation on an element cancels the one already running, and nothing is left behind
 // (no timers or listeners) once it finishes. With reduced motion on (data-motion="reduce", set by theme.js),
 // movement is dropped and only a short fade remains.
+//
+// Things the hand steers (the pill under a tab, the drop under the pointer, menus growing out of a button) are
+// moved by springs instead of fixed timings: they keep their speed when the target changes half-way, so nothing
+// ever restarts or snaps. One shared frame loop runs them and stops by itself when everything has settled.
 (() => {
   const root = document.documentElement;
   const canAnimate = typeof Element !== "undefined" && typeof Element.prototype.animate === "function";
@@ -20,7 +24,7 @@
       instant: ms("--dur-instant", 80), fast: ms("--dur-fast", 140), standard: ms("--dur-standard", 220),
       emphasis: ms("--dur-emphasis", 300), exit: ms("--dur-exit", 160), exitEmphasis: ms("--dur-exit-emphasis", 200),
       out: str("--ease-out", "ease-out"), in: str("--ease-in", "ease-in"), std: str("--ease-standard", "ease"),
-      rise: ms("--rise", 8), riseSm: ms("--rise-sm", 4), riseView: ms("--rise-view", 6), view: ms("--dur-view", 240), scaleIn: ms("--scale-in", 0.97), stagger: ms("--stagger", 18),
+      rise: ms("--rise", 8), riseSm: ms("--rise-sm", 4), riseView: ms("--rise-view", 6), view: ms("--dur-view", 240), scaleIn: ms("--scale-in", 0.97), stagger: ms("--stagger", 18), settle: str("--ease-settle", "ease-out"),
     };
     return cache;
   }
@@ -30,6 +34,52 @@
   const booting = () => root.hasAttribute("data-booting");
   const live = (el) => canAnimate && el && el.isConnected && !booting();
 
+  // ---- springs
+  // springs({x: 0, …}, draw) holds a set of values, each pulled to its target: to({x: 40}, f, z) with f the
+  // stiffness (rad/s: 10 slow … 30 quick) and z the damping (1 = no overshoot, .6 = lively).
+  // draw(values, speeds) runs once per frame while anything moves.
+  const moving = new Set();
+  let loop = 0, lastT = 0;
+  function tick(now) {
+    const dt = Math.min(0.048, Math.max(0.001, (now - lastT) / 1000));
+    lastT = now;
+    for (const m of [...moving]) if (m.step(dt)) moving.delete(m);
+    loop = moving.size ? requestAnimationFrame(tick) : 0;
+  }
+  function springs(init, draw, eps = 0.04) {
+    const c = {}, out = {}, vel = {};
+    for (const k in init) c[k] = { x: init[k], v: 0, to: init[k], f: 20, z: 0.7 };
+    const show = () => { for (const k in c) { out[k] = c[k].x; vel[k] = c[k].v; } draw(out, vel); };
+    const m = {
+      step(dt) {
+        let rest = true;
+        const n = Math.ceil(dt / 0.004), h = dt / n;
+        for (const k in c) {
+          const s = c[k], e = Math.abs(s.to) <= 1 && Math.abs(s.x) <= 1.5 ? eps / 10 : eps;
+          for (let i = 0; i < n; i++) { s.v += (s.f * s.f * (s.to - s.x) - 2 * s.z * s.f * s.v) * h; s.x += s.v * h; }
+          if (Math.abs(s.to - s.x) < e && Math.abs(s.v) < e * 12) { s.x = s.to; s.v = 0; } else rest = false;
+        }
+        show();
+        if (rest) { const f = m.onrest; m.onrest = null; f?.(); }
+        return rest && !m.busy();
+      },
+      to(vals, f = 20, z = 0.7) {
+        for (const k in vals) Object.assign(c[k], { to: vals[k], f, z });
+        if (reduced() || booting()) return m.jump(vals);
+        if (!moving.has(m)) moving.add(m);
+        if (!loop) { lastT = performance.now(); loop = requestAnimationFrame(tick); }
+        return m;
+      },
+      jump(vals) { for (const k in vals) Object.assign(c[k], { x: vals[k], to: vals[k], v: 0 }); show(); if (!m.busy()) { const f = m.onrest; m.onrest = null; f?.(); } return m; },
+      get: (k) => c[k].x,
+      target: (k) => c[k].to,
+      busy: () => Object.values(c).some((s) => s.x !== s.to || s.v !== 0),
+      stop() { moving.delete(m); m.onrest = null; },
+      onrest: null,
+    };
+    return m;
+  }
+
   // ---- enter / exit
   const KINDS = {
     rise: (t) => [{ opacity: 0, transform: `translateY(${t.rise}px)` }, { opacity: 1, transform: "none" }],
@@ -37,6 +87,9 @@
     pop: (t) => [{ opacity: 0, transform: `scale(${t.scaleIn})` }, { opacity: 1, transform: "none" }],
     view: (t) => [{ opacity: 0, transform: `translateY(${t.riseView}px)` }, { opacity: 1, transform: "none" }],
     fade: () => [{ opacity: 0 }, { opacity: 1 }],
+    // sideways: the next view or page comes in from the right, the previous one from the left
+    next: (t) => [{ opacity: 0, transform: `translateX(${t.riseView * 1.6}px)` }, { opacity: 1, transform: "none" }],
+    prev: (t) => [{ opacity: 0, transform: `translateX(${t.riseView * -1.6}px)` }, { opacity: 1, transform: "none" }],
   };
   const opacityOnly = (frames) => frames.map((f) => ({ opacity: f.opacity ?? 1 }));
 
@@ -73,7 +126,7 @@
   // Bring an element in. kind: rise | riseSm | pop | view | fade. speed: fast | standard | view | emphasis.
   function enter(el, { kind = "rise", speed = "standard", delay = 0 } = {}) {
     const t = tokens();
-    return play(el, KINDS[kind](t), { duration: t[speed] ?? t.standard, easing: t.out, delay });
+    return play(el, KINDS[kind](t), { duration: t[speed] ?? t.standard, easing: speed === "view" ? t.settle : t.out, delay });
   }
 
   // Take an element out. Resolves true when the exit finished, false if something interrupted it
@@ -112,7 +165,8 @@
   }
 
   // ---- sliding indicator for segmented controls and tab lists
-  // One pill per container sits under the selected button and slides (FLIP: transform only) to the new one.
+  // One pill per container sits under the selected button. A spring carries it to the new one: it stretches
+  // with its speed and turns clear while it moves (--m, 0…1, read by glass.css), then settles.
   // `data-ind` names a control that is redrawn from scratch (keyboard view) so the pill slides from where
   // the old one was.
   //
@@ -133,14 +187,16 @@
     let shown = false; // the pill is on screen at `pos`
     let pos = null; // where the pill rests (the end of a slide)
     let onEl = null; // the button it sits under
+    const pill = springs({ x: 0, y: 0, w: 0, h: 0 }, (p, v) => {
+      const sx = Math.min(26, Math.abs(v.x) * 0.022), sy = Math.min(16, Math.abs(v.y) * 0.02);
+      const w = Math.max(0, p.w + sx - sy * 0.35), h = Math.max(0, p.h + sy - sx * 0.12);
+      ind.style.width = w + "px";
+      ind.style.height = h + "px";
+      ind.style.transform = `translate(${p.x - (w - p.w) / 2}px, ${p.y - (h - p.h) / 2}px)`;
+      ind.style.setProperty("--m", Math.min(1, (Math.abs(v.x) + Math.abs(v.y)) / 700).toFixed(2));
+    });
     const selected = () => [...box.children].find((c) => c !== ind && (c.classList.contains("on") || c.classList.contains("active") || c.getAttribute("aria-selected") === "true"));
     const setOff = (off) => { if (ind.classList.contains("m-off") !== off) ind.classList.toggle("m-off", off); };
-    const drawn = () => {
-      // Where the pill is on screen right now, mid-slide included.
-      const cs = getComputedStyle(ind).transform;
-      const m = new DOMMatrixReadOnly(cs === "none" ? undefined : cs);
-      return { x: m.e, y: m.f, w: ind.offsetWidth * m.a, h: ind.offsetHeight * m.d };
-    };
     const differs = (a, b) => !a || !b || Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5 || Math.abs(a.w - b.w) > 0.5 || Math.abs(a.h - b.h) > 0.5;
     // reason: "select" (a different button was chosen) or "layout" (size changed, shown again, first draw).
     const place = (reason) => {
@@ -152,27 +208,13 @@
       if (!box.offsetWidth) { shown = false; return; }
       const to = { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight };
       const changed = on !== onEl;
-      const sliding = !!ind._a;
       // Same button, same spot: nothing to do (a slide in progress keeps going).
       if (!changed && shown && !differs(pos, to)) return;
-      let from = null;
-      if (changed && reason === "select") from = shown ? (sliding ? drawn() : pos) : !onEl && box.dataset.ind ? lastBox.get(key) : null;
-      else if (!onEl && box.dataset.ind) from = lastBox.get(key); // a redrawn control: slide on from the old pill
-      ind._a?.cancel();
-      ind._a = null;
-      ind.style.width = to.w + "px";
-      ind.style.height = to.h + "px";
-      ind.style.transform = `translate(${to.x}px, ${to.y}px)`;
       setOff(false);
-      if (from && differs(from, to) && canAnimate && !reduced() && !booting()) {
-        const t = tokens();
-        const a = ind.animate(
-          [{ transform: `translate(${from.x}px, ${from.y}px) scale(${from.w / to.w}, ${from.h / to.h})` }, { transform: `translate(${to.x}px, ${to.y}px)` }],
-          { duration: t.standard, easing: t.std },
-        );
-        ind._a = a;
-        a.onfinish = a.oncancel = () => { if (ind._a === a) ind._a = null; };
-      }
+      let slide = changed && reason === "select" && shown;
+      if (!onEl && box.dataset.ind && lastBox.has(key)) { pill.jump(lastBox.get(key)); slide = true; } // a redrawn control: go on from the old pill
+      if (slide) { pill.to({ x: to.x, w: to.w }, 19, 0.66); pill.to({ y: to.y, h: to.h }, 22, 0.68); }
+      else pill.jump(to);
       pos = to;
       onEl = on;
       shown = true;
@@ -192,10 +234,85 @@
     mo.observe(box, { attributes: true, subtree: true, attributeFilter: ["class", "aria-selected"], childList: true });
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule("layout")) : null;
     ro?.observe(box);
-    box._ind = { place, disconnect: () => { mo.disconnect(); ro?.disconnect(); if (frame) cancelAnimationFrame(frame); frame = 0; } };
+    box._ind = { place, disconnect: () => { pill.stop(); mo.disconnect(); ro?.disconnect(); if (frame) cancelAnimationFrame(frame); frame = 0; } };
     place("layout");
   }
-  const IND = ".seg, .viewseg, .set-tabs, .kb-tabs, .theme-switch, .tabs";
+
+  // ---- the drop under the pointer
+  // Each list with data-lens="<rows>" has one clear glass drop that flows from row to row with the pointer,
+  // stretches with its speed and squashes a little when pressed. It fades out when the pointer leaves.
+  const lenses = new WeakMap();
+  let lensOn = null;
+  function lensOf(group) {
+    let l = lenses.get(group);
+    if (!l) {
+      const el = document.createElement("span");
+      el.className = "m-lens";
+      el.setAttribute("aria-hidden", "true");
+      l = { el, item: null };
+      l.m = springs({ x: 0, y: 0, w: 0, h: 0, o: 0, p: 0 }, (s, v) => {
+        const sx = Math.min(26, Math.abs(v.x) * 0.02), sy = Math.min(16, Math.abs(v.y) * 0.018);
+        const w = Math.max(0, (s.w + sx - sy * 0.5) * (1 - 0.045 * s.p)), h = Math.max(0, (s.h + sy - sx * 0.15) * (1 - 0.11 * s.p));
+        el.style.width = w + "px";
+        el.style.height = h + "px";
+        el.style.transform = `translate(${s.x + (s.w - w) / 2}px, ${s.y + (s.h - h) / 2}px)`;
+        el.style.opacity = Math.max(0, Math.min(1, s.o)).toFixed(3);
+      });
+      lenses.set(group, l);
+    }
+    if (l.el.parentNode !== group) group.prepend(l.el);
+    return l;
+  }
+  function lens(group, item) {
+    if (lensOn && lensOn !== group) { const o = lenses.get(lensOn); o.item = null; o.m.to({ o: 0, p: 0 }, 16, 1); }
+    lensOn = group;
+    if (!group) return;
+    const l = lensOf(group);
+    if (!item) { l.item = null; l.m.to({ o: 0, p: 0 }, 16, 1); return; }
+    if (l.item === item) return;
+    const g = group.getBoundingClientRect(), r = item.getBoundingClientRect();
+    if (!g.width || !r.width) return;
+    const z = g.width / group.offsetWidth || 1; // a group drawn scaled (a dialog swelling in)
+    const to = { x: (r.left - g.left) / z + group.scrollLeft - group.clientLeft, y: (r.top - g.top) / z + group.scrollTop - group.clientTop, w: r.width / z, h: r.height / z };
+    if (l.m.get("o") < 0.08) { l.m.jump({ ...to, o: l.m.get("o") }); l.m.to({ o: 1 }, 22, 1); }
+    else { l.m.to({ x: to.x, y: to.y }, 24, 0.74); l.m.to({ w: to.w, h: to.h }, 22, 0.62); l.m.to({ o: 1 }, 22, 1); }
+    l.item = item;
+  }
+  const lensAt = (t) => {
+    const group = t instanceof Element && !document.body.classList.contains("dragging") ? t.closest("[data-lens]") : null;
+    const item = group ? t.closest(group.dataset.lens) : null;
+    return [group, item && group.contains(item) && !item.disabled && item.getAttribute("aria-disabled") !== "true" ? item : null];
+  };
+  document.addEventListener("pointerover", (e) => { if (e.pointerType !== "touch") { const [g, i] = lensAt(e.target); if (g || lensOn) lens(g, i); } }, { passive: true });
+  root.addEventListener("pointerleave", () => lens(null), { passive: true });
+  document.addEventListener("pointerdown", (e) => { const [g, i] = lensAt(e.target); if (i && lenses.get(g)?.item === i) lenses.get(g).m.to({ p: 1 }, 30, 0.6); }, { passive: true });
+  for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, () => { if (lensOn) lenses.get(lensOn).m.to({ p: 0 }, 17, 0.42); }, { passive: true });
+
+  // ---- switches can be dragged as well as clicked
+  document.addEventListener("pointerdown", (e) => {
+    const sw = e.target instanceof Element && e.target.closest("input.switch");
+    if (!sw || sw.disabled || e.button !== 0) return;
+    const x0 = e.clientX;
+    let dragged = false;
+    const move = (ev) => {
+      if (Math.abs(ev.clientX - x0) > 6) dragged = true;
+      if (!dragged) return;
+      const r = sw.getBoundingClientRect(), on = ev.clientX > r.left + r.width / 2;
+      if (on !== sw.checked) { sw.checked = on; sw.dispatchEvent(new Event("change", { bubbles: true })); }
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      // the click that ends a drag must not flip the switch once more
+      if (dragged) { const eat = (ev) => { ev.preventDefault(); ev.stopPropagation(); }; window.addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => window.removeEventListener("click", eat, true), 0); }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }, { passive: true });
+
+  const IND = ".seg, .viewseg, .set-tabs, .kb-tabs, .tabs";
   const attached = new Set();
   function attach(scope = document) {
     // Controls that were redrawn away stop being watched, so nothing keeps them alive.
@@ -232,10 +349,15 @@
         nativeClose.call(this, value);
       }, tokens().exitEmphasis);
     };
+    // A dialog swells out of the button that opened it (the last press), or out of its own middle.
+    let pressX = 0, pressY = 0, pressT = -1e9;
+    document.addEventListener("pointerdown", (e) => { pressX = e.clientX; pressY = e.clientY; pressT = performance.now(); }, { capture: true, passive: true });
     P.showModal = function () {
       if (stopClosing(this) && this.open) return;
       if (this.open) return;
-      return nativeModal.call(this);
+      nativeModal.call(this);
+      const near = performance.now() - pressT < 1500;
+      this.style.transformOrigin = near ? `${pressX - this.offsetLeft}px ${pressY - this.offsetTop}px` : "";
     };
     P.show = function () {
       if (stopClosing(this) && this.open) return;
@@ -264,5 +386,5 @@
     requestAnimationFrame(() => requestAnimationFrame(() => root.removeAttribute("data-booting")));
   }
 
-  window.LiteDockMotion = { tokens, reduced, enter, exit, stagger, swap, attach, ready, play, clear };
+  window.LiteDockMotion = { tokens, reduced, enter, exit, stagger, swap, attach, ready, play, clear, springs, lens };
 })();

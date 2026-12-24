@@ -36,7 +36,7 @@ const collapsed = new Set(store.get("collapsed", ["word", "excel", "powerpoint",
 
 // ------------------------------------------------------------ helpers
 // Animation helpers from motion.js. The stub keeps the editor working if that file ever fails to load.
-const Motion = window.LiteDockMotion || { clear() {}, enter() {}, exit: () => Promise.resolve(true), stagger() {}, swap: (f) => f(), attach() {}, ready() {}, reduced: () => true, tokens: () => ({ exit: 0 }) };
+const Motion = window.LiteDockMotion || { clear() {}, enter() {}, exit: () => Promise.resolve(true), stagger() {}, swap: (f) => f(), attach() {}, ready() {}, reduced: () => true, lens() {}, tokens: () => ({ exit: 0 }) };
 // Small 16×16 interface icons, drawn as inline SVG so they sit dead-centre at every DPI (text glyphs such
 // as ＋ or ● carry font metrics that push them off-centre, and some fonts draw them as a bare dot).
 const UI_ICON = {
@@ -57,6 +57,7 @@ const UI_ICON = {
   alert: '<path d="M8 3.5v5.5"/><circle cx="8" cy="12.1" r=".9" fill="currentColor" stroke="none"/>',
   down: '<path d="M8 2.75v9M4.25 8.25L8 12l3.75-3.75M3.5 14h9"/>',
   sync: '<path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3"/><path d="M13.4 2.4v3.1h-3.1"/>',
+  dots: '<circle cx="3.6" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="12.4" cy="8" r="1.1" fill="currentColor" stroke="none"/>',
   star: '<path d="M8 2.2l1.75 3.6 3.95.55-2.85 2.8.7 3.95L8 11.25 4.45 13.1l.7-3.95-2.85-2.8 3.95-.55z"/>',
 };
 function uiIcon(name) {
@@ -77,7 +78,7 @@ function toast(msg, err = false, action = null) {
   t.style.animation = "none";
   void t.offsetWidth;
   t.style.animation = "";
-  toast.t = setTimeout(hideToast, action ? 15000 : err ? 6000 : 2600);
+  toast.t = setTimeout(hideToast, action ? action.ms || 15000 : err ? 6000 : 2600);
 }
 // Plays the exit, then hides. A new toast during the exit cancels the pending hide.
 function hideToast() {
@@ -579,7 +580,7 @@ function renderLibrary(anim = null) {
   const q = libSearch.trim();
   for (const g of libraryItems()) {
     const open = q || !collapsed.has(g.id);
-    const head = h("div", { class: "lib-head" + (open ? " open" : "") },
+    const head = h("div", { class: "lib-head" + (open ? " open" : ""), "data-g": g.id },
       h("span", { class: "chev" }, uiIcon("chev")),
       g.iconUrl ? h("img", { src: g.iconUrl, class: "lib-gicon", loading: "lazy", decoding: "async", alt: "" })
         : g.badge ? h("span", { class: "lib-gicon badge-tile", style: `background:linear-gradient(135deg,${g.badge.from},${g.badge.to})` }, g.badge.badge[0])
@@ -599,6 +600,7 @@ function renderLibrary(anim = null) {
         : it.badgeText ? h("span", { class: "lib-icon text", style: `background:linear-gradient(135deg,${g.badge.from},${g.badge.to})` }, it.badgeText.slice(0, 6))
         : h("span", { class: "lib-icon svg", html: iconSvg(it.svg || "plugin", "currentColor", 18) });
       const row = h("div", { class: "lib-item", title: (it.tooltip || it.name) + " — drag onto a key, or click to put it on the selected one" }, icon, h("span", {}, it.name));
+      row._item = it; // for its right-click menu
       startDragOn(row, () => ({ type: "lib", item: it }), () => applyItem(it, sel));
       list.append(row);
     }
@@ -812,52 +814,112 @@ async function setupFileDrop() {
   });
 }
 
+// ------------------------------------------------------------ scene and page actions (row buttons and menus)
+function duplicateScene(sc) {
+  const i = cfg.scenes.indexOf(sc);
+  const copy = clone(sc);
+  copy.id = newId();
+  copy.name += " copy";
+  copy.pages.forEach((p) => (p.id = newId()));
+  cfg.scenes.splice(i + 1, 0, copy);
+  save(false);
+  renderScenes();
+  Motion.enter($("#scene-list").children[i + 1], { kind: "riseSm" });
+}
+async function deleteScene(sc) {
+  if (cfg.scenes.length === 1) return toast("You need at least one scene.");
+  const yes = await askConfirm({ title: `Delete scene “${sc.name}”?`, body: "Its pages and keys are removed. This can't be undone.", ok: "Delete scene", danger: true });
+  if (!yes || cfg.scenes.indexOf(sc) < 0 || cfg.scenes.length === 1) return;
+  const li = $(`#scene-list li[data-id="${sc.id}"]`);
+  if (li) await Motion.exit(li);
+  // Checked again: the list can change while the row fades out. If it can't go now, show the row again.
+  const at = cfg.scenes.indexOf(sc);
+  if (at < 0 || cfg.scenes.length === 1) { Motion.clear(li); return; }
+  cfg.scenes.splice(at, 1);
+  // Deleting another scene keeps you on the page you were on.
+  if (sc.id === st.sceneId) { st.sceneId = cfg.scenes[0].id; save(); go(st.sceneId, 0); }
+  else { save(); go(st.sceneId, st.page); }
+}
+function renameScene(sc) {
+  const name = $(`#scene-list li[data-id="${sc.id}"] .name`);
+  if (!name) return;
+  // Clicks inside the box mustn't reach the row (which would switch scene and redraw it away).
+  const stop = (e) => e.stopPropagation();
+  const inp = h("input", { value: sc.name, "aria-label": "Scene name", onclick: stop, ondblclick: stop, onpointerdown: stop, onkeydown: stop });
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") inp.blur(); if (e.key === "Escape") { inp.value = sc.name; inp.blur(); } });
+  inp.onblur = () => { sc.name = inp.value.trim() || sc.name; save(false); renderScenes(); };
+  name.replaceWith(inp);
+  inp.focus();
+  inp.select();
+}
+function addScene() {
+  const pageObj = { id: newId(), keys: Array(6).fill(null), knobs: [1, 0, 2].map(defaultKnob) };
+  const sc = { id: newId(), name: "Scene " + (cfg.scenes.length + 1), pages: [pageObj] };
+  cfg.scenes.push(sc);
+  save(false);
+  go(sc.id, 0).then(() => Motion.enter($("#scene-list").lastElementChild, { kind: "riseSm" }));
+}
+// Adds a page after page `from` (a copy of it), or an empty one at the end.
+function addPage(from = -1) {
+  const ps = scene().pages;
+  const pg = from >= 0 ? { ...clone(ps[from]), id: newId() } : { id: newId(), keys: Array(6).fill(null), knobs: clone(page().knobs) };
+  const at = from >= 0 ? from + 1 : ps.length;
+  ps.splice(at, 0, pg);
+  save(false);
+  go(st.sceneId, at).then(() => Motion.enter($("#page-tabs").querySelectorAll(".tab")[at], { kind: "pop", speed: "fast" }));
+}
+function movePage(i, dir) {
+  const ps = scene().pages, to = i + dir;
+  if (to < 0 || to >= ps.length) return;
+  const cur = ps[st.page];
+  [ps[i], ps[to]] = [ps[to], ps[i]];
+  save(false);
+  go(st.sceneId, ps.indexOf(cur));
+}
+async function deletePage(i) {
+  if (scene().pages.length === 1) return toast("A scene needs at least one page.");
+  // A knob can switch scene or page while the question is open: delete the page that was asked about.
+  const sc = scene(), pgObj = sc.pages[i];
+  const yes = await askConfirm({ title: `Delete page ${i + 1}?`, body: "Its keys and knob setup are removed. This can't be undone.", ok: "Delete page", danger: true });
+  if (!yes || sc.pages.indexOf(pgObj) < 0 || sc.pages.length === 1) return;
+  const tab = scene() === sc ? $("#page-tabs").querySelectorAll(".tab")[sc.pages.indexOf(pgObj)] : null;
+  if (tab) await Motion.exit(tab, { kind: "pop" });
+  const at = sc.pages.indexOf(pgObj);
+  if (at < 0 || sc.pages.length === 1) { Motion.clear(tab); return; }
+  sc.pages.splice(at, 1);
+  save();
+  // Pages after the deleted one move up by one; stay on the page you were looking at.
+  const cur = scene() === sc ? (at < st.page ? st.page - 1 : st.page) : st.page;
+  go(st.sceneId, Math.max(0, Math.min(cur, scene().pages.length - 1)));
+}
+function stepPage(dir) {
+  const n = scene().pages.length;
+  if (n > 1) go(st.sceneId, (st.page + dir + n) % n);
+}
+
 // ------------------------------------------------------------ rendering
 function renderScenes() {
   const ul = $("#scene-list");
   ul.replaceChildren();
   // (the number sits in a .num-trim span so it is centred in the pill: see style.css)
   $("#nav-scenes").replaceChildren(h("span", { class: "num-trim" }, String(cfg.scenes.length)));
+  $("#db-scene-name").textContent = scene().name;
   cfg.scenes.forEach((sc, i) => {
-    const li = h("li", { class: sc.id === st.sceneId ? "active" : "", tabindex: "0", title: "Drag to reorder · double-click to rename" });
+    const li = h("li", { class: sc.id === st.sceneId ? "active" : "", tabindex: "0", title: "Drag to reorder · double-click to rename · right-click for more" });
     li.dataset.id = sc.id;
-    const name = h("span", { class: "name" }, sc.name);
-    const rename = () => {
-      // Clicks inside the box mustn't reach the row (which would switch scene and redraw it away).
-      const inp = h("input", { value: sc.name, "aria-label": "Scene name", onclick: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation(), onpointerdown: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() });
-      const done = () => { sc.name = inp.value.trim() || sc.name; save(false); renderScenes(); };
-      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") inp.blur(); if (e.key === "Escape") { inp.value = sc.name; inp.blur(); } });
-      inp.onblur = done;
-      name.replaceWith(inp);
-      inp.focus();
-      inp.select();
-    };
     const tool = (title, icon, run, cls) => h("button", { title, "aria-label": title, class: cls || "", onclick: (e) => { e.stopPropagation(); run(); } }, uiIcon(icon));
     const tools = h("span", { class: "tools" },
-      tool("Rename", "edit", rename),
-      tool("Duplicate", "copy", () => { const copy = clone(sc); copy.id = newId(); copy.name += " copy"; copy.pages.forEach((p) => (p.id = newId())); cfg.scenes.splice(i + 1, 0, copy); save(false); renderScenes(); Motion.enter($("#scene-list").children[i + 1], { kind: "riseSm" }); }),
-      tool("Delete", "trash", () => {
-        if (cfg.scenes.length === 1) return toast("You need at least one scene.");
-        askConfirm({ title: `Delete scene “${sc.name}”?`, body: "Its pages and keys are removed. This can't be undone.", ok: "Delete scene", danger: true }).then(async (yes) => {
-          if (!yes || cfg.scenes.indexOf(sc) < 0 || cfg.scenes.length === 1) return;
-          await Motion.exit(li);
-          // Checked again: the list can change while the row fades out. If it can't go now, show the row again.
-          const at = cfg.scenes.indexOf(sc);
-          if (at < 0 || cfg.scenes.length === 1) { Motion.clear(li); return; }
-          cfg.scenes.splice(at, 1);
-          // Deleting another scene keeps you on the page you were on.
-          if (sc.id === st.sceneId) { st.sceneId = cfg.scenes[0].id; save(); go(st.sceneId, 0); }
-          else { save(); go(st.sceneId, st.page); }
-        });
-      }, "danger"));
-    li.append(h("span", { class: "grip", "aria-hidden": "true" }, uiIcon("grip")), name, tools);
+      tool("Rename", "edit", () => renameScene(sc)),
+      tool("Duplicate", "copy", () => duplicateScene(sc)),
+      tool("Delete", "trash", () => deleteScene(sc), "danger"));
+    li.append(h("span", { class: "grip", "aria-hidden": "true" }, uiIcon("grip")), h("span", { class: "name" }, sc.name), tools);
     li.onclick = () => { if (!sceneDrag.justDropped) go(sc.id, 0); };
-    li.ondblclick = rename;
+    li.ondblclick = () => renameScene(sc);
     // Keyboard: Enter opens the scene, F2 renames, Alt+↑ / Alt+↓ move it.
     li.onkeydown = (e) => {
       if (e.target !== li) return;
       if (e.key === "Enter") go(sc.id, 0);
-      else if (e.key === "F2") { e.preventDefault(); rename(); }
+      else if (e.key === "F2") { e.preventDefault(); renameScene(sc); }
       else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
         const to = i + (e.key === "ArrowUp" ? -1 : 1);
@@ -975,28 +1037,12 @@ function sceneDrag(li, ul) {
 
 function renderPages() {
   const tabs = $("#page-tabs");
-  tabs.replaceChildren();
-  scene().pages.forEach((p, i) => {
-    const x = h("span", { class: "x", title: "Delete page", onclick: (e) => {
-      e.stopPropagation();
-      if (scene().pages.length === 1) return toast("A scene needs at least one page.");
-      // A knob can switch scene or page while the question is open: delete the page that was asked about.
-      const sc = scene(), pgObj = sc.pages[i];
-      askConfirm({ title: `Delete page ${i + 1}?`, body: "Its keys and knob setup are removed. This can't be undone.", ok: "Delete page", danger: true }).then(async (yes) => {
-        if (!yes || sc.pages.indexOf(pgObj) < 0 || sc.pages.length === 1) return;
-        if (tab.isConnected) await Motion.exit(tab, { kind: "pop" });
-        const at = sc.pages.indexOf(pgObj);
-        if (at < 0 || sc.pages.length === 1) { Motion.clear(tab); return; }
-        sc.pages.splice(at, 1);
-        save();
-        // Pages after the deleted one move up by one; stay on the page you were looking at.
-        const cur = scene() === sc ? (at < st.page ? st.page - 1 : st.page) : st.page;
-        go(st.sceneId, Math.max(0, Math.min(cur, scene().pages.length - 1)));
-      });
-    } }, uiIcon("x"));
-    const tab = h("div", { class: "tab" + (i === st.page ? " active" : ""), onclick: () => go(st.sceneId, i) }, h("span", { class: "num-trim" }, "Page " + (i + 1)), x);
-    tabs.append(tab);
-  });
+  const n = scene().pages.length;
+  tabs.replaceChildren(...scene().pages.map((p, i) => h("div", { class: "tab" + (i === st.page ? " active" : ""), title: `Page ${i + 1}`, onclick: () => go(st.sceneId, i) },
+    h("span", { class: "num-trim" }, n > 4 ? String(i + 1) : "Page " + (i + 1)))));
+  $("#db-prev").disabled = $("#db-next").disabled = n < 2;
+  const on = tabs.children[st.page];
+  if (on && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
 }
 
 // The knob rings pulse until the user has clicked a knob once, so it's clear they can be set up.
@@ -1036,6 +1082,14 @@ function renderDeck() {
   });
 }
 
+// ⋯ in the settings pane: the same menu as a right-click on the key or knob.
+function moreButton(items) {
+  const b = h("button", { class: "icon small insp-more", title: "More", "aria-label": "More", "aria-haspopup": "menu" }, uiIcon("dots"));
+  // The menu redraws this pane, so it opens from the button that is on screen afterwards.
+  b.onclick = () => { const list = items(); window.LiteDockMenu?.open(list, { anchor: document.querySelector("#inspector .insp-more") || b, place: "below" }); };
+  return b;
+}
+
 function renderInspector() {
   const box = $("#inspector");
   box.replaceChildren();
@@ -1053,7 +1107,8 @@ function renderInspector() {
     const head = h("div", { class: "insp-head" },
       h("h3", {}, `Key ${i + 1}`), h("span", { class: "muted ellipsis" }, actionName(k.action)), h("div", { class: "spacer" }),
       k.action.type !== "none" ? h("button", { class: "small", onclick: async () => { await flushSave(); call("test_action", { action: k.action, context }); } }, "▶ Test") : null,
-      h("button", { class: "small ghost danger", onclick: () => { pg.keys[i] = null; save(); renderAll(); } }, "Clear key"));
+      h("button", { class: "small ghost danger", onclick: () => clearSlot("key", i) }, "Clear key"),
+      moreButton(() => keyMenu(i)));
 
     const prev = h("img", { class: "preview", src: previews[i] || "" });
     let previewSeq = 0;
@@ -1104,9 +1159,9 @@ function renderInspector() {
     }
     const head = h("div", { class: "insp-head" },
       h("h3", {}, `Knob ${i + 1}`), h("span", { class: "muted ellipsis" }, k.title || ""), h("div", { class: "spacer" }),
-      ...[0, 1, 2].filter((j) => j !== i).map((j) => h("button", { class: "small ghost", title: `Swap this knob's actions with knob ${j + 1}`, onclick: () => swapKnobs(i, j) }, `⇄ Knob ${j + 1}`)),
       h("button", { class: "small ghost", onclick: () => { for (const s of cfg.scenes) for (const p of s.pages) p.knobs[i] = clone(k); save(false); toast(`Knob ${i + 1} copied to every page.`); } }, "Use on every page"),
-      h("button", { class: "small ghost danger", onclick: () => { pg.knobs[i] = null; save(); renderAll(); } }, "Disable on this page"));
+      h("button", { class: "small ghost danger", onclick: () => clearSlot("knob", i) }, "Disable on this page"),
+      moreButton(() => knobMenu(i)));
     const title = h("input", { value: k.title, placeholder: "Name" });
     title.oninput = () => { k.title = title.value; save(false); renderDeck(); };
     let body;
@@ -1169,15 +1224,40 @@ async function loadPreviews() {
   // A newer request (or a page switch) has started since: this reply is out of date.
   if (n !== previewsSeq || loc.sceneId !== st.sceneId || loc.page !== st.page) return;
   previews = list;
-  renderDeck();
+  // Only the pictures change: swap them in place, so a page that is still sliding in isn't redrawn under it.
+  document.querySelectorAll("#keys .key").forEach((el, i) => {
+    const img = el.querySelector(":scope > img");
+    if (!previews[i]) img?.remove();
+    else if (img) { if (img.src !== previews[i]) img.src = previews[i]; }
+    else el.prepend(h("img", { src: previews[i], draggable: "false" }));
+  });
   const prev = $("#inspector .preview");
   if (prev && sel.kind === "key" && previews[sel.index]) prev.src = previews[sel.index];
 }
 
 async function go(sceneId, pageIdx) {
   await flushSave();
+  const was = st;
   st = await call("set_location", { sceneId, page: pageIdx });
+  await showLocation(was);
+}
+// Draws the current scene and page. A page change slides the new keys and knobs in, column by column, from
+// the side it lies on.
+async function showLocation(was) {
+  const moved = was.sceneId !== st.sceneId || was.page !== st.page;
+  if (moved) previews = [];
   renderAll();
+  if (moved && !$("#deck-view").classList.contains("hidden")) {
+    const n = scene().pages.length;
+    const wrap = was.sceneId === st.sceneId && n > 2 && Math.abs(st.page - was.page) === n - 1;
+    const at = (id) => cfg.scenes.findIndex((s) => s.id === id);
+    const fwd = (was.sceneId === st.sceneId ? st.page > was.page : at(st.sceneId) > at(was.sceneId)) !== wrap;
+    const t = Motion.tokens();
+    for (const sel of [".knob", ".key"]) document.querySelectorAll(sel).forEach((el, i) => {
+      if (!el.closest("#knobs, #keys")) return;
+      Motion.enter(el, { kind: fwd ? "next" : "prev", speed: "view", delay: (fwd ? i % 3 : 2 - (i % 3)) * t.stagger * 1.6 });
+    });
+  }
   await loadPreviews();
 }
 
@@ -1204,7 +1284,7 @@ let deviceName = null;
 function setDevice(name) {
   deviceName = name || null;
   const text = name ? `${name} connected` : "Keyboard not found";
-  $("#device-pill").className = "pill status " + (name ? "on" : "off");
+  $("#device-pill").className = "status " + (name ? "on" : "off");
   $("#device-pill").title = text;
   $("#device-text").textContent = text;
   renderDevicePane();
@@ -1316,11 +1396,9 @@ function renderUpdPane() {
 async function checkUpdate(manual) {
   const btn = $("#btn-check-update");
   if (btn.disabled) return; // a check is already running
-  const b = btn.querySelector(".nav-label");
   btn.disabled = true;
   btn.classList.add("busy");
   btn.setAttribute("aria-busy", "true");
-  b.textContent = "Checking…";
   try {
     const st = await invoke("check_update");
     setUpdStatus(st);
@@ -1328,7 +1406,6 @@ async function checkUpdate(manual) {
   } catch (e) {
     if (manual) toast(String(e), true);
   } finally {
-    b.textContent = "Check for updates";
     btn.disabled = false;
     btn.classList.remove("busy");
     btn.removeAttribute("aria-busy");
@@ -1352,7 +1429,7 @@ async function installUpdate() {
 function syncPluginCount() {
   const n = plugins.plugins?.length || 0;
   const c = $("#nav-plugins");
-  c.textContent = n || "";
+  c.replaceChildren(...(n ? [h("span", { class: "num-trim" }, String(n))] : []));
   c.classList.toggle("hidden", !n);
 }
 async function refreshPlugins() {
@@ -1555,14 +1632,14 @@ function setupDialogs(boot) {
 
   window.openSettings = (name = current) => {
     const s = cfg.settings;
-    $("#set-brightness").value = s.brightness;
-    $("#set-brightness-val").textContent = s.brightness + "%";
+    renderBrightness();
     $("#set-animations").checked = s.animations;
     $("#set-autostart").checked = s.startWithWindows;
     $("#set-startmin").checked = s.openEditorOnStart === false;
     $("#set-whatsnew").checked = s.showWhatsNew !== false;
     renderGlass();
     $("#set-motion").checked = Theme.reduceMotionSetting();
+    $("#set-mono").checked = Theme.mono();
     syncUpdDeps();
     renderAdmin();
     renderAppearance();
@@ -1582,8 +1659,8 @@ function setupDialogs(boot) {
   };
   // Done (or Esc) goes back to the view you came from.
   const leaveSettings = () => showView(lastEditorView);
+  window.openEditorView = (v) => showView(v);
   $("#set-done").onclick = leaveSettings;
-  $("#btn-settings").onclick = () => window.openSettings();
   // "How often to check" only matters while LiteDock checks by itself.
   function syncUpdDeps() {
     const off = (cfg.settings.updateMode || (cfg.settings.autoUpdate === false ? "notify" : "auto")) === "off";
@@ -1608,11 +1685,12 @@ function setupDialogs(boot) {
   };
   $("#set-strength").onchange = () => showSaved();
   $("#set-motion").onchange = (e) => { Theme.setReduceMotion(e.target.checked); showSaved(); };
+  $("#set-mono").onchange = (e) => { Theme.setMono(e.target.checked); showSaved(); };
   const setSetting = (k, v) => { cfg.settings[k] = v; save(false); };
   setupAppearance();
   setupZoom();
   $("#set-admin-btn").onclick = restartAsAdmin;
-  $("#set-brightness").oninput = (e) => { $("#set-brightness-val").textContent = e.target.value + "%"; setSetting("brightness", Number(e.target.value)); };
+  $("#set-brightness").oninput = (e) => setBrightness(Number(e.target.value));
   $("#set-animations").onchange = (e) => setSetting("animations", e.target.checked);
   $("#set-autostart").onchange = (e) => setSetting("startWithWindows", e.target.checked);
   // "Start minimized" is the opposite of the stored openEditorOnStart, so existing choices carry over.
@@ -1660,18 +1738,6 @@ function setupDialogs(boot) {
   $("#btn-github").onclick = () => call("open_url", { url: "https://github.com/ISdook/LiteDock" });
   setupLogPane(boot);
 
-  // Dark | OLED switch at the bottom of the navigation. The whole window crossfades to the new theme.
-  const syncThemeSwitch = () => {
-    const m = Theme.get().mode;
-    document.querySelectorAll("#theme-switch button").forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
-  };
-  document.querySelectorAll("#theme-switch button").forEach((b) => (b.onclick = () => {
-    if (Theme.get().mode === b.dataset.mode) return;
-    Motion.swap(() => setTheme(b.dataset.mode, Theme.get().accent));
-  }));
-  Theme.onChange(syncThemeSwitch);
-  syncThemeSwitch();
-
   $("#btn-plugins").onclick = () => openPluginsDialog();
   // Switching views: the old view fades out (transform + opacity only), then the new one fades up into place.
   // The old view is hidden only after its exit has played, and every path ends with the shown view cleared of
@@ -1686,10 +1752,7 @@ function setupDialogs(boot) {
     const others = Object.keys(VIEWS).filter((k) => k !== v).map((k) => $(VIEWS[k]));
     const n = ++viewSeq;
     const wasSettings = settingsShown();
-    document.querySelectorAll("#viewseg button").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
-    const sb = $("#btn-settings");
-    sb.classList.toggle("on", v === "settings");
-    if (v === "settings") sb.setAttribute("aria-current", "page"); else sb.removeAttribute("aria-current");
+    document.querySelectorAll("#viewseg button").forEach((b) => { const on = b.dataset.view === v; if (b.classList.contains("on") !== on) b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
     if (v === "settings") onSaved = showSaved;
     else {
       store.set("view", v); // the editor reopens on the deck or the keyboard, never on Settings
@@ -1703,6 +1766,9 @@ function setupDialogs(boot) {
       document.documentElement.classList.remove("view-moving");
       return;
     }
+    const order = Object.keys(VIEWS);
+    const from = others.findIndex((o) => !o.classList.contains("hidden"));
+    const fwd = from < 0 || order.indexOf(v) > order.filter((k) => k !== v).map((k) => order.indexOf(k))[from];
     const leaving = others.filter((o) => !o.classList.contains("hidden"));
     // While views fade, glass panels skip their edge lens (an SVG filter redrawn every frame under a
     // moving layer); found by the stress test as stutter in Dark Liquid Glass. Back on when the switch ends.
@@ -1717,12 +1783,12 @@ function setupDialogs(boot) {
     next.classList.remove("hidden");
     Motion.clear(next);
     if (v === "keyboard") window.LiteDockKeyboard?.show();
-    const a = Motion.enter(next, { kind: "view", speed: "view" });
+    const a = Motion.enter(next, { kind: fwd ? "next" : "prev", speed: "view" }); // from the side its tab is on
     const settle = () => { if (n === viewSeq) document.documentElement.classList.remove("view-moving"); };
     if (a) a.finished.then(settle, settle); else settle();
     viewMovingT = setTimeout(settle, 900); // backstop
   };
-  document.querySelectorAll("#viewseg button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
+  document.querySelectorAll("#viewseg button").forEach((b) => (b.onclick = () => (b.dataset.view === "settings" ? window.openSettings() : showView(b.dataset.view))));
   if (store.get("view", "deck") === "keyboard") setTimeout(() => showView("keyboard"), 0);
   // The tray menu's Keyboard lighting and Settings items (also asked for before this window existed).
   const openView = (v) => (v === "settings" ? window.openSettings() : showView(v));
@@ -1857,7 +1923,7 @@ const ACCENT_PRESETS = [
 ];
 const MODE_HINTS = {
   dark: "Deep navy glass with a soft warm glow behind the cards.",
-  oled: "True black, with thin outlines between parts. In Liquid Glass the panels stay black with lit glass edges and a faint glow in your accent colour around them. Easiest on OLED screens.",
+  oled: "True black, with thin outlines between parts. In Liquid Glass the panels stay black with thin lit glass edges. Easiest on OLED screens.",
 };
 const Theme = window.LiteDockTheme;
 const GLASS_HINTS = {
@@ -1904,11 +1970,16 @@ function setTheme(mode, accent) {
   save(false); // debounced write to config.json; the app also updates the window frame
   renderAppearance();
 }
+// Choosing a colour means wanting to see it: Mono glass (white controls) goes off.
+function pickAccent(hex) {
+  if (Theme.mono()) { Theme.setMono(false); $("#set-mono").checked = false; }
+  setTheme(Theme.get().mode, hex);
+}
 function renderAppearance() {
   const t = Theme.get();
   document.querySelectorAll("#theme-modes .theme-mode").forEach((b) => b.classList.toggle("on", b.dataset.mode === t.mode));
   $("#theme-mode-hint").textContent = MODE_HINTS[t.mode] || "";
-  document.querySelectorAll("#accent-presets .accent-sw").forEach((b) => b.classList.toggle("on", b.dataset.hex === t.accent));
+  document.querySelectorAll("#accent-presets .accent-sw").forEach((b) => b.classList.toggle("on", !Theme.mono() && b.dataset.hex === t.accent));
   $("#accent-picker").value = t.accent;
   const hex = $("#accent-hex");
   if (document.activeElement !== hex) { hex.value = t.accent; hex.classList.remove("bad"); }
@@ -1965,21 +2036,21 @@ function setupZoom() {
 
 function setupAppearance() {
   document.querySelectorAll("#theme-modes .theme-mode").forEach((b) => (b.onclick = () => setTheme(b.dataset.mode, Theme.get().accent)));
-  fill($("#accent-presets"), ACCENT_PRESETS.map(([hex, name]) => h("button", { class: "accent-sw", "data-hex": hex, title: name, style: `background:${hex}`, onclick: () => setTheme(Theme.get().mode, hex) })));
+  fill($("#accent-presets"), ACCENT_PRESETS.map(([hex, name]) => h("button", { class: "accent-sw", "data-hex": hex, title: name, style: `background:${hex}`, onclick: () => pickAccent(hex) })));
   // The picker previews live while dragging; saving is debounced.
-  $("#accent-picker").oninput = (e) => setTheme(Theme.get().mode, e.target.value.toLowerCase());
+  $("#accent-picker").oninput = (e) => pickAccent(e.target.value.toLowerCase());
   const hex = $("#accent-hex");
   hex.oninput = () => {
     let v = hex.value.trim();
     if (v && !v.startsWith("#")) v = "#" + v;
     const ok = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? Theme.normalizeHex(v) : null;
     hex.classList.toggle("bad", !!hex.value.trim() && !ok);
-    if (ok) setTheme(Theme.get().mode, ok);
+    if (ok) pickAccent(ok);
   };
   hex.onblur = () => renderAppearance();
   hex.onkeydown = (e) => { if (e.key === "Enter") hex.blur(); };
   $("#accent-reset").onclick = () => setTheme(Theme.get().mode, Theme.DEFAULT_ACCENT);
-  // The Dark | OLED switch in the navigation can change the theme while Settings is open.
+  // The More menu can change the theme while Settings is open.
   Theme.onChange(() => { if (window.settingsShown?.()) renderAppearance(); });
 }
 
@@ -2148,18 +2219,10 @@ async function boot() {
   };
   $("#lib-search").onkeydown = (e) => { if (e.key === "Escape" && e.target.value) { clearTimeout(libT); e.target.value = ""; libSearch = ""; renderLibrary("fade"); } };
 
-  $("#add-scene").onclick = () => {
-    const pageObj = { id: newId(), keys: Array(6).fill(null), knobs: [1, 0, 2].map(defaultKnob) };
-    const sc = { id: newId(), name: "Scene " + (cfg.scenes.length + 1), pages: [pageObj] };
-    cfg.scenes.push(sc);
-    save(false);
-    go(sc.id, 0).then(() => Motion.enter($("#scene-list").lastElementChild, { kind: "riseSm" }));
-  };
-  $("#add-page").onclick = () => {
-    scene().pages.push({ id: newId(), keys: Array(6).fill(null), knobs: clone(page().knobs) });
-    save(false);
-    go(st.sceneId, scene().pages.length - 1).then(() => Motion.enter($("#page-tabs").lastElementChild, { kind: "pop", speed: "fast" }));
-  };
+  $("#add-scene").onclick = addScene;
+  $("#add-page").onclick = () => addPage();
+  setupDeckBar();
+  setupMenus();
   $("#btn-check-update").onclick = () => checkUpdate(true);
   $("#update-install").onclick = installUpdate;
   $("#update-notes").onclick = () => updateInfo && showReleaseNotes(updateInfo);
@@ -2174,9 +2237,9 @@ async function boot() {
 
   await listen("location", async (e) => {
     if (e.payload.sceneId !== st.sceneId || e.payload.page !== st.page) {
+      const was = st;
       st = e.payload;
-      renderAll();
-      await loadPreviews();
+      await showLocation(was);
     }
   });
   await listen("device", (e) => setDevice(e.payload));
@@ -2187,11 +2250,7 @@ async function boot() {
   await listen("check-update", () => checkUpdate(true));
   await listen("brightness", (e) => {
     cfg.settings.brightness = e.payload;
-    // Keep the Settings slider in step when a knob changes it.
-    if (window.settingsShown?.() && document.activeElement !== $("#set-brightness")) {
-      $("#set-brightness").value = e.payload;
-      $("#set-brightness-val").textContent = e.payload + "%";
-    }
+    renderBrightness(); // keep the sliders in step when a knob changes it
   });
   await listen("config", (e) => mergePluginState(e.payload));
   let refreshT = null;

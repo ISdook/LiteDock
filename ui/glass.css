@@ -1,0 +1,385 @@
+/* ================================================================ LiteDock · floating layout, menus and Liquid Glass
+   Everything floats on the canvas: a top bar (status, the three views, round tool buttons), panes with room
+   between them, the bar under the deck, and menus that grow out of the pointer or a button.
+
+   Order: 1 font   2 layout   3 controls   4 pills and drops   5 menus   6 Liquid Glass material   7 OLED
+   Parts 2 to 5 hold for every material; part 6 is used with data-glass="liquid" (theme.js), part 7 on top of
+   it in OLED. ui/motion.js moves the pills, drops and menus; nothing here animates while the app is idle. */
+
+/* ---------------------------------------------------------------- 1. font (Source Serif 4, SIL Open Font License) */
+@font-face { font-family: "Source Serif 4 LD"; font-weight: 400 500; src: url("assets/fonts/SourceSerif4-500.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Source Serif 4 LD"; font-weight: 600; src: url("assets/fonts/SourceSerif4-600.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Source Serif 4 LD"; font-weight: 700 900; src: url("assets/fonts/SourceSerif4-700.woff2") format("woff2"); font-display: block; }
+
+:root {
+  --gap: 16px;
+  --top-h: 44px;            /* top bar pieces */
+  --r-card: 22px;           /* panes */
+  --r-row: 12px;            /* rows and the drop that flows over them */
+  --pane-hover: rgba(255, 255, 255, .055);
+  --pill: rgba(255, 255, 255, .15);        /* selected tab, page, segment */
+  --fill: rgba(255, 255, 255, .11);        /* buttons */
+  --fill-hover: rgba(255, 255, 255, .18);
+  --groove: rgba(255, 255, 255, .08);      /* tracks: segments, inputs */
+}
+
+/* ---------------------------------------------------------------- 2. layout */
+.glass { position: relative; }
+
+/* -- top bar */
+.topbar { position: absolute; inset: 14px var(--gap) auto; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; pointer-events: none; }
+.topbar > *, .tb-side > * { pointer-events: auto; }
+.tb-side { display: flex; align-items: center; gap: 8px; min-width: 0; pointer-events: none; }
+.tb-end { justify-content: flex-end; }
+.tb-id { display: flex; align-items: center; gap: 12px; height: var(--top-h); padding: 0 18px; border-radius: var(--r-pill); min-width: 0; }
+.nav-brand { font: 700 16px/1 var(--font-display); color: var(--text-strong); letter-spacing: -.01em; }
+.tb-id .status { background: none; border: 0; padding: 0; min-width: 0; font-size: 12.5px; }
+.tb-id .status > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.viewseg { flex: none; display: flex; align-items: center; height: var(--top-h); padding: 4px; border-radius: var(--r-pill); }
+.viewseg > button { height: calc(var(--top-h) - 8px); padding: 0 18px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+button.round { width: var(--top-h); height: var(--top-h); padding: 0; border-radius: 50%; display: inline-grid; place-items: center; flex: none; color: var(--text); }
+button.round .ico { width: 17px; height: 17px; }
+button.round.busy { cursor: progress; }
+button.round.busy .ico { animation: spin 1s linear infinite; }
+[data-motion="reduce"] button.round.busy .ico { animation: none; opacity: .5; }
+.nav-count {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--count-bg); color: var(--muted);
+  font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; display: inline-grid; place-items: center; flex: none;
+}
+.nav-count:empty { display: none; }
+button.round .nav-count { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; font-size: 10.5px; background: var(--accent); color: var(--on-accent); }
+
+/* -- views */
+.main-col { padding-top: calc(14px + var(--top-h)); }
+.banner { margin: 12px auto 0; padding: 8px 10px 8px 20px; border-radius: 24px; max-width: calc(100% - 2 * var(--gap)); }
+.layout {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: 224px minmax(0, 1fr) 292px; gap: var(--gap); padding: 14px var(--gap) var(--gap);
+}
+.scene-wrap { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.scene-list li { border-radius: var(--r-row); }
+.workspace { display: grid; grid-template-rows: minmax(0, 1fr) auto minmax(220px, 40%); gap: var(--gap); min-height: 0; min-width: 0; }
+.stage { display: grid; place-items: center; min-height: 0; }
+.insp-pane { min-height: 0; overflow: hidden; }
+/* K1 Pro layout: 3 knobs across the top, 6 LCD keys below. --ks (key size) shrinks on short windows. */
+.deck {
+  --ks: clamp(50px, calc(23.4vh - 108px), 104px); display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 18px; border-radius: 44px;
+  background: linear-gradient(180deg, var(--deck-from), var(--deck-to)); border: 1px solid var(--deck-border);
+}
+
+/* -- the bar under the deck: brightness along the top edge, then scene, pages and menus */
+.deckbar { height: 74px; padding: 9px 12px 10px; display: flex; flex-direction: column; justify-content: space-between; }
+.deckbar .db-level { width: calc(100% - 16px); margin: 0 8px; height: 16px; }
+.db-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.db-left, .db-mid, .db-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.db-right { justify-content: flex-end; gap: 8px; }
+.db-btn { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 13px; background: transparent; border-color: transparent; font-size: 13.5px; font-weight: 700; min-width: 0; font-variant-numeric: tabular-nums; }
+.db-btn .ico { opacity: .8; }
+button.bare { background: transparent; border-color: transparent; color: var(--muted); }
+.db-btn:hover, button.bare:hover, .db-btn.menu-open { background: var(--fill); border-color: transparent; color: var(--text-strong); }
+.live { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.tabs { display: flex; gap: 2px; min-width: 0; max-width: 340px; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; display: flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; padding: 0 14px; border-radius: var(--r-pill); font-size: 13.5px; font-weight: 700; color: var(--muted); cursor: pointer; transition: color var(--dur-fast) var(--ease-out); }
+.tab:hover, .tab.active { color: var(--text-strong); }
+
+.key.selected { border-color: var(--accent-border); box-shadow: 0 0 0 1px var(--accent-border), 0 0 14px -4px var(--accent-glow); }
+
+/* -- library */
+.library { overflow: hidden; }
+.library .search { margin: 14px 14px 10px; height: 36px; }
+.lib-groups { padding: 0 8px 8px; }
+.lib-head { border-top: 0; border-radius: var(--r-row); padding: 8px 8px; }
+.lib-items { padding: 0 0 6px; }
+.lib-item { padding: 5px 8px 5px 22px; border-radius: var(--r-row); }
+.lib-foot { border-top: 0; padding: 8px 12px 14px; }
+.lib-foot button { padding: 5px 8px; }
+
+/* -- Settings: a floating list of sections, and a column of separate panes */
+.settings.setview { grid-template-columns: calc(224px + var(--gap)) minmax(0, 1fr); }
+.set-nav { margin: 14px 0 var(--gap) var(--gap); padding: 18px 10px 12px; gap: 0; border-radius: var(--r-card); }
+.set-brand { padding: 0 10px 12px; }
+.set-brand b { font-size: 18px; font-weight: 700; }
+.set-tabs { gap: 2px; flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-width: none; }
+.set-tabs::-webkit-scrollbar { display: none; }
+.set-tabs > button[data-pane] { min-height: 36px; padding: 6px 12px; border-radius: 15px; flex: none; }
+.set-group-head { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; padding: 12px 12px 3px; }
+.set-main { padding: 14px var(--gap) 28px; }
+.set-col { max-width: 860px; margin: 0 auto; }
+.set-pane { gap: var(--gap); }
+.set-pane.on { animation: setIn var(--dur-view) var(--ease-settle); }
+@keyframes setIn { from { opacity: 0; transform: translateY(calc(var(--rise-view) * 1.2)); } 45% { opacity: 1; } to { opacity: 1; transform: none; } }
+.set-pane h2 { padding: 6px 6px 0; }
+.set-lead { padding: 0 6px; margin-top: -10px !important; }
+.set-group { padding: 18px 22px; gap: 10px; border-radius: var(--r-card); }
+.set-group > h3 + .set-desc { margin-top: -7px; }
+.set-card, .set-acct, .upd-card, .accent-box, .theme-preview { background: none; border: 0; border-radius: 0; padding: 0; overflow: visible; }
+.set-row, .set-tile { white-space: normal; }
+.set-card > .set-row, .set-row { background: none; border: 0; border-radius: 0; padding: 9px 0; }
+.set-card > .set-row + .set-row { border-top: 0; }
+.set-card > label.set-row:hover, .set-card > .link-row:hover, button.set-row:hover { background: none; }
+.set-acct-foot { border-top: 0; padding-top: 0; }
+.link-row:hover > i { transform: translateX(3px); color: var(--text-strong); }
+.settings.searching .s-hit { box-shadow: none; background: none; }
+.settings.searching .s-hit b { color: var(--accent-text); }
+
+/* -- keyboard view */
+.kb-top { padding: 14px var(--gap) 14px; }
+.kb-tabs { margin-bottom: 14px; height: var(--top-h); align-items: center; position: relative; }
+.kb-tabs button { height: calc(var(--top-h) - 8px); padding: 0 18px; font-size: 14px; font-weight: 700; }
+.kb-bottom { padding: 0 var(--gap) var(--gap); }
+.kb-panel, .kb-col { gap: var(--gap); }
+.kb-board, .kb-card, .kb-edit, .kb-off, .kb-empty { position: relative; }
+.kb-card, .kb-edit { border-radius: var(--r-card); }
+
+/* smaller windows: slimmer side panes, so the deck and its settings keep their room */
+@media (max-width: 1279px) {
+  :root { --gap: 12px; }
+  .layout { grid-template-columns: 188px minmax(0, 1fr) 256px; }
+  .viewseg > button { padding: 0 14px; }
+  .db-row { gap: 6px; }
+  .lib-foot { flex-direction: column; }
+}
+@media (max-height: 800px) {
+  .workspace { grid-template-rows: minmax(0, 1fr) auto minmax(200px, 37%); }
+  .deck { --ks: clamp(50px, calc(25vh - 106px), 104px); padding: 10px 14px 14px; gap: 6px; border-radius: 38px; }
+  .deckbar { height: 66px; padding: 7px 10px 8px; }
+  .sidebar > .hint { display: none; }
+  .set-nav { padding: 12px 10px 10px; }
+  .set-brand { padding-bottom: 8px; }
+  .set-tabs > button[data-pane] { min-height: 32px; padding: 4px 12px; }
+  .set-group-head { padding-top: 8px; }
+}
+
+/* ---------------------------------------------------------------- 3. controls */
+button { font-weight: 700; font-size: 13px; white-space: nowrap; }
+button.small { font-size: 12.5px; }
+input, select, textarea { font-size: 13.5px; font-weight: 500; }
+/* switches: a track and a capsule knob that swells while it is held */
+input.switch { width: 40px; height: 23px; border: 0; background: rgba(255, 255, 255, .17); overflow: visible; }
+input.switch::after { top: 3px; left: 3px; width: 21px; height: 17px; border-radius: 9px; transform-origin: 50% 50%; background: #ffffff; transition: transform var(--dur-spring) var(--ease-spring), background-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
+input.switch:checked { background: var(--accent); }
+input.switch:checked::after { transform: translateX(13px); background: #ffffff; }
+[data-mono="on"] input.switch:checked::after { background: #14151a; }
+input.switch:active::after { transform: scale(1.28, 1.36); }
+input.switch:checked:active::after { transform: translateX(13px) scale(1.28, 1.36); }
+
+/* ---------------------------------------------------------------- 4. pills and drops
+   .m-ind: the pill under the selected tab, page or segment. .m-lens: the drop that flows from row to row under
+   the pointer. Both are moved by springs in ui/motion.js; --m (0…1) is how fast the pill is moving: it turns
+   clear on the way and fills again as it lands. */
+.has-ind > .m-ind { background: var(--pill); }
+.seg.has-ind > button, .viewseg.has-ind > button, .kb-tabs.has-ind > button, .set-tabs.has-ind > button[data-pane] { background: transparent; border-color: transparent; color: var(--muted); }
+.has-ind > button.on, .has-ind > button:hover, .seg.has-ind > button.on, .viewseg.has-ind > button.on, .kb-tabs.has-ind > button.on, .set-tabs.has-ind > button[data-pane].on { color: var(--text-strong); }
+.seg { background: var(--groove); border: 0; }
+[data-lens] { position: relative; isolation: isolate; }
+.m-lens { position: absolute; left: 0; top: 0; z-index: -1; pointer-events: none; opacity: 0; border-radius: var(--r-row); background: var(--pane-hover); }
+.set-tabs > .m-lens { border-radius: 15px; }
+.set-tabs.has-ind > .m-ind { border-radius: 15px; }
+[data-lens] li:hover, [data-lens] .lib-head:hover, [data-lens] .lib-item:hover, [data-lens] > button[data-pane]:hover { background: transparent; }
+.scene-list li.active, .scene-list li.active:hover { background: var(--pill); }
+.menu-for:not(.key, .knob, .kbview, .settings, body) { color: var(--text-strong); }
+
+/* ---------------------------------------------------------------- 5. menus (ui/menu.js) */
+.gm-layer { --muted: #c8ccd4; --bad: #ff9298; position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none; z-index: 80; color: var(--text); }
+.gm-layer::backdrop { display: none; }
+.gmenu { position: absolute; min-width: 168px; max-width: 340px; width: max-content; display: flex; border-radius: 18px; pointer-events: auto; outline: none; font-size: 13.5px; font-weight: 600; }
+.gmenu:focus-visible { outline: none; }
+.gmenu.closing { pointer-events: none; }
+.gm-glass {
+  position: absolute; pointer-events: none;
+  background: var(--float); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: 1px solid var(--line-strong); box-shadow: var(--shadow-lg);
+}
+.gm-rows { position: relative; isolation: isolate; flex: 1; min-width: 0; padding: 7px; overflow: auto; border-radius: inherit; scrollbar-width: none; transition: opacity 70ms linear; }
+.gm-rows::-webkit-scrollbar { display: none; }
+.gm-rows > .m-lens { border-radius: 11px; }
+.gm-row { display: flex; align-items: center; gap: 9px; min-height: 28px; padding: 3px 11px; border-radius: 11px; cursor: default; color: var(--text); white-space: nowrap; }
+.gm-row.on { color: var(--text-strong); }
+.gm-row[aria-disabled="true"] { opacity: .38; }
+.gm-row.danger { color: var(--bad); }
+.gm-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gm-key { margin-left: 18px; color: var(--muted); font-weight: 500; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.gm-key:empty { display: none; }
+.gm-chev { display: inline-flex; margin: 0 -4px 0 12px; color: var(--muted); transition: transform var(--dur-spring) var(--ease-spring); }
+.gm-chev .ico { width: 11px; height: 11px; }
+.gm-row.on > .gm-chev, .gm-row[aria-expanded="true"] > .gm-chev { transform: translateX(3px); color: var(--text-strong); }
+.gm-mark { width: 13px; margin-left: -2px; flex: none; color: var(--accent-text); opacity: 0; transform: scale(.2); transition: transform var(--dur-spring) var(--ease-spring), opacity var(--dur-fast) linear; }
+.gm-mark .ico { width: 13px; height: 13px; stroke-width: 2.2; }
+.gm-row[aria-checked="true"] > .gm-mark { opacity: 1; transform: none; }
+.gm-swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+.gm-sep { height: 1px; margin: 5px 11px; background: rgba(255, 255, 255, .14); }
+.gm-head { padding: 5px 11px 4px; color: var(--muted); font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-head.marks { padding-left: 11px; }
+.gm-row.range { flex-direction: column; align-items: stretch; gap: 0; padding: 5px 11px 3px; min-width: 200px; }
+.gm-line { display: flex; }
+.gm-row.range input { width: 100%; }
+select.menu-open { border-color: var(--line-strong); }
+
+/* ================================================================ 6. Liquid Glass (Settings → Appearance → Material)
+   Clear, dark glass: what is behind a pane shows through darkened, its rim catches the light from the top left
+   (and a softer reflection bottom right), and there is a faint glow just inside the edge. ui/liquid-glass.js
+   adds the edge bending (Chromium / WebView2) through --lg-filter, and the shine under the pointer (.lg-hot).
+   Solid (data-glass="off"), Windows' Transparency effects off and reduced transparency fall back to the opaque
+   surfaces in style.css; Frosted keeps plain frosted panes. */
+/* Strength (Settings → Appearance → Glass strength, 0–100): theme.js sets --glass-k (0–1) on <html>.
+   --glass-f = 0…2 (1 = the designed look at 50) scales blur, colour boost, rims, sheen, glows and, in
+   liquid-glass.js, the edge bending. Fills don't change, so text stays as readable at every setting. */
+:root { --glass-k: .5; }
+[data-glass="liquid"] {
+  --glass-f: calc(var(--glass-k) * 2);
+  --glass-rim-f: calc(.35 + .65 * var(--glass-f));
+  --glass-blur-now: calc(var(--glass-blur) * (.35 + .65 * var(--glass-f)));
+  --glass-sat-now: calc(1 + .75 * var(--glass-f));
+  --glass-sheen: rgba(255, 255, 255, calc(var(--glass-sheen-a) * var(--glass-rim-f)));
+  --glass-glow: calc(3px + 7px * var(--glass-f));
+  --panel: var(--glass-bg-content);
+  --float: var(--glass-bg-elevated);
+  --blur: blur(var(--glass-blur-now)) saturate(var(--glass-sat-now));
+  --blur-panel: blur(calc(var(--glass-blur-now) * .75)) saturate(var(--glass-sat-now));
+  --glass-filter: blur(var(--glass-blur-now)) saturate(var(--glass-sat-now));
+  --rim-a: calc(.07 * var(--glass-rim-f));
+  /* an even hairline and the faint glow inside the edge; the brighter lit rim is .glass::after below */
+  --rim: inset 0 0 0 1px rgba(255, 255, 255, var(--rim-a)), inset 0 0 26px -10px rgba(255, 255, 255, calc(.16 * var(--glass-rim-f)));
+  /* the same light as a plain shadow, for surfaces that scroll and small pills */
+  --rim-lit: inset 1px 1px 0 -.4px rgba(255, 255, 255, calc(.42 * var(--glass-rim-f))), inset -1px -1px 0 -.4px rgba(255, 255, 255, calc(.24 * var(--glass-rim-f))), inset 0 0 0 1px rgba(255, 255, 255, var(--rim-a));
+  --drop: 0 14px 34px -14px rgba(0, 0, 0, .7), 0 3px 9px -4px rgba(0, 0, 0, .45);
+}
+/* the glow behind the glass (Dark only; two copies: the first fades in up to strength 50, the second above) */
+[data-glass="liquid"] .main-col { background: var(--bg); isolation: isolate; }
+[data-glass="liquid"] .main-col::before, [data-glass="liquid"] .main-col::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--glass-ambient); }
+[data-glass="liquid"] .main-col::before { opacity: min(1, calc(.25 + .75 * var(--glass-f))); }
+[data-glass="liquid"] .main-col::after { opacity: clamp(0, calc(var(--glass-f) - 1), 1); }
+
+/* -- panes */
+[data-glass="liquid"] :is(.glass, .kb-card, .kb-edit, .kb-off, .kb-empty, .kb-tabs, .kb-board, .deck, .toast) { border: 0; box-shadow: var(--rim), var(--drop); }
+[data-glass="liquid"] :is(.topbar .glass, .kb-tabs, .banner, .sidebar, .set-nav, .deckbar) {
+  background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+}
+[data-glass="liquid"] .set-group { -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-glass="liquid"] .keys { background: none; box-shadow: none; padding: 6px 14px 8px; }
+/* the lit rim: light from the top left, a softer reflection bottom right */
+[data-glass="liquid"] :is(.glass, .kb-card, .kb-edit, .kb-tabs, .kb-board, .deck, .toast, .gm-glass, .m-lens, dialog.confirm, dialog.whatsnew)::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 1; opacity: min(1, var(--glass-rim-f));
+  background: linear-gradient(146deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, .2) 16%, rgba(255, 255, 255, .03) 38%, rgba(255, 255, 255, .03) 66%, rgba(255, 255, 255, .16) 86%, rgba(255, 255, 255, .42));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+[data-glass="liquid"] dialog::after { z-index: auto; }
+[data-glass="liquid"] .kb-empty { box-shadow: inset 0 0 0 1px var(--line); }
+
+/* -- floating things: dialogs, toasts, menus */
+[data-glass="liquid"] dialog { border: 0; box-shadow: var(--rim-lit), var(--shadow-lg); }
+[data-glass="liquid"] dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-glass="liquid"] .gm-glass {
+  border: 0; background: var(--glass-bg-menu); box-shadow: var(--rim), 0 6px 13px rgba(0, 0, 0, .3), 0 22px 50px -18px rgba(0, 0, 0, .8);
+  -webkit-backdrop-filter: blur(var(--menu-blur)) saturate(var(--glass-sat-now)) brightness(var(--glass-menu-dim));
+  backdrop-filter: blur(var(--menu-blur)) saturate(var(--glass-sat-now)) brightness(var(--glass-menu-dim));
+  --menu-blur: calc(2px + 4px * var(--glass-f));
+}
+[data-glass="liquid"] .toast { background: var(--glass-bg-elevated); }
+[data-glass="liquid"] .toast.err { box-shadow: inset 0 0 0 1px var(--bad-border), var(--drop); }
+[data-glass="liquid"] .drag-ghost, [data-glass="liquid"] .scene-list li.lifted { border-color: transparent; box-shadow: var(--rim-lit), var(--shadow-lg); }
+
+/* -- edge refraction (Chromium engines; liquid-glass.js sets --lg-filter per element and data-refract) */
+:root[data-glass="liquid"][data-refract="on"] .lg-refract { -webkit-backdrop-filter: var(--lg-filter,) var(--glass-filter); backdrop-filter: var(--lg-filter,) var(--glass-filter); }
+:root[data-glass="liquid"][data-refract="on"] .gm-glass.lg-refract {
+  -webkit-backdrop-filter: var(--lg-filter,) blur(var(--menu-blur)) saturate(var(--glass-sat-now)) brightness(var(--glass-menu-dim));
+  backdrop-filter: var(--lg-filter,) blur(var(--menu-blur)) saturate(var(--glass-sat-now)) brightness(var(--glass-menu-dim));
+}
+/* While views switch, panes drop their backdrop blur and lens for the length of the slide: blurring under a
+   layer that moves and fades is redrawn every frame, and the stress test showed it as dropped frames in Dark
+   with Liquid Glass and Frosted. What's behind them is the soft background glow, so it looks the same. */
+:root.view-moving :is(.layout, .kbview, .settings) :is(.glass, .kb-card, .kb-edit, .kb-tabs, .kb-board, .kb-off, .kb-empty) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* -- pills: a filled drop that turns clear while it moves, with a lit rim */
+[data-glass="liquid"] .has-ind > .m-ind {
+  background: rgba(255, 255, 255, calc(.15 - .1 * var(--m, 0)));
+  box-shadow: var(--rim-lit), 0 4px 12px -6px rgba(0, 0, 0, .6);
+}
+[data-glass="liquid"] .m-lens { background: rgba(255, 255, 255, .035); }
+[data-glass="liquid"] .scene-list li.active { background: var(--glass-bg-pill); box-shadow: var(--rim-lit); border-color: transparent; }
+
+/* -- buttons: soft pills without outlines; the main one is filled */
+[data-glass="liquid"] button:not(.link, .sw, .accent-sw, .kb-key, .theme-mode, .round) { border-color: transparent; }
+:where([data-glass="liquid"] button:not(.link, .ghost, .bare, .round)) { background: var(--fill); }
+:where([data-glass="liquid"] button:not(.link, .ghost, .bare, .round):hover) { background: var(--fill-hover); }
+[data-glass="liquid"] button.primary { background: var(--accent); }
+[data-glass="liquid"] button.primary:hover { background: var(--accent-hover); }
+[data-glass="liquid"] button.primary.danger-fill { background: var(--bad); }
+[data-glass="liquid"] button.ghost { background: transparent; }
+[data-glass="liquid"] button.ghost:hover { background: var(--fill); }
+[data-glass="liquid"] :is(.seg, .viewseg, .kb-tabs, .set-tabs) > button, [data-glass="liquid"] :is(.db-btn, .set-row):not(:hover) { background: transparent; }
+[data-glass="liquid"] .set-row:hover { background: transparent; }
+[data-glass="liquid"] .db-btn:hover, [data-glass="liquid"] .db-btn.menu-open { background: var(--fill); }
+[data-glass="liquid"] .scene-list li .tools button { background: transparent; }
+[data-glass="liquid"] button.link { background: none; }
+/* press: a squeeze that springs back */
+button, .chip, .fx, .set-tile { transition: transform var(--dur-spring) var(--ease-spring), opacity var(--fast) var(--ease), var(--t-colors), box-shadow var(--dur-fast) var(--ease-standard); }
+button:active:not(:disabled), .chip:active, .fx:active, .set-tile:active { transition: transform var(--dur-instant) var(--ease-out), var(--t-colors); }
+:is(.seg, .viewseg, .kb-tabs, .set-tabs) > button:active:not(:disabled), .set-row:active:not(:disabled) { transform: none; }
+button.round:hover { transform: scale(1.06); }
+button.round:active:not(:disabled) { transform: scale(.92); }
+
+/* -- inputs, tiles, chips: grooves in the glass */
+[data-glass="liquid"] :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea, .swatch, .combo .rec) { background-color: var(--groove); border-color: transparent; }
+[data-glass="liquid"] :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea, .swatch):hover { background-color: var(--fill); }
+[data-glass="liquid"] :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea):focus { box-shadow: inset 0 0 0 1px var(--accent-border); }
+[data-glass="liquid"] select.menu-open { background-color: var(--fill); box-shadow: none; }
+[data-glass="liquid"] .combo .rec { box-shadow: inset 0 0 0 1px var(--line); }
+[data-glass="liquid"] :is(.box, .pl-get, .pl-list, .fx, .upd-modes label, .theme-mode, .log-view) { border-color: transparent; background: rgba(255, 255, 255, .045); }
+[data-glass="liquid"] :is(.fx, .theme-mode, .upd-modes label):hover { background: rgba(255, 255, 255, .085); }
+[data-glass="liquid"] :is(.fx.on, .theme-mode.on, .upd-modes label:has(input:checked)), [data-glass="liquid"] :is(.fx.on, .theme-mode.on):hover { background: rgba(255, 255, 255, .12); box-shadow: var(--rim-lit); }
+[data-glass="liquid"] .chip.on, [data-glass="liquid"] .chip.on:hover { background: var(--accent); }
+[data-glass="liquid"] :is(.lib-icon.svg) { box-shadow: none; }
+[data-glass="liquid"] .pl-list li { border-bottom-color: rgba(255, 255, 255, .06); }
+
+/* -- pointer shine: a soft bloom that follows the pointer over a control */
+:root[data-glass="liquid"] .lg-hot.lg-hot { background-image: radial-gradient(90px circle at var(--px, 50%) var(--py, 50%), var(--glass-sheen), rgba(255, 255, 255, 0) 70%); }
+:root[data-glass="liquid"] button.primary.lg-hot.lg-hot { background-image: radial-gradient(90px circle at var(--px, 50%) var(--py, 50%), rgba(255, 255, 255, calc(var(--glass-pill-sheen, .26) * .7)), rgba(255, 255, 255, 0) 70%); }
+
+/* -- switches and sliders: the knob turns into a clear lens while it is held */
+[data-glass="liquid"] input.switch::after { box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+[data-glass="liquid"] input.switch:active::after, [data-glass="liquid"] input.switch:checked:active::after { background: rgba(255, 255, 255, .22); box-shadow: inset 1px 1px 0 -.3px rgba(255, 255, 255, .85), inset -1px -1px 0 -.3px rgba(255, 255, 255, .5), 0 3px 9px rgba(0, 0, 0, .4); }
+[data-glass="liquid"][data-mono="on"] input.switch:checked:active::after { background: rgba(20, 21, 26, .3); }
+[data-glass="liquid"] input[type=range] { -webkit-appearance: none; appearance: none; height: 22px; background: transparent; cursor: pointer; }
+[data-glass="liquid"] input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--accent) var(--val, 50%), rgba(255, 255, 255, .2) var(--val, 50%)); }
+[data-glass="liquid"] input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 24px; height: 15px; margin-top: -5px; border-radius: 8px;
+  background: #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+  transition: transform var(--dur-spring) var(--ease-spring), background-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+}
+[data-glass="liquid"] input[type=range]:active::-webkit-slider-thumb {
+  transform: scale(1.5, 1.66); background: rgba(255, 255, 255, .16);
+  box-shadow: inset .7px .7px 0 -.2px rgba(255, 255, 255, .9), inset -.7px -.7px 0 -.2px rgba(255, 255, 255, .5), 0 3px 9px rgba(0, 0, 0, .4);
+}
+[data-glass="liquid"] input[type=range]:focus-visible { outline: none; }
+[data-glass="liquid"] input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-border); }
+[data-glass="liquid"] input[type=range]:disabled { cursor: default; opacity: .5; }
+.glow-range { width: 100%; }
+[data-glass="liquid"] input.glow-range:not(:disabled) { filter: drop-shadow(0 0 var(--glass-glow) var(--accent-glow)); }
+.theme-preview .demo-range { width: 140px; }
+
+/* -- reduced motion: no squeezing knobs, no shine */
+[data-motion="reduce"] :is(input[type=range]:active::-webkit-slider-thumb) { transform: none; }
+[data-motion="reduce"] button.round:hover, [data-motion="reduce"] .gm-chev { transform: none !important; }
+:root[data-motion="reduce"][data-glass="liquid"] .lg-hot.lg-hot { background-image: none; }
+
+/* glyph icons drawn as SVG (centred at every size) */
+.knob .edit .ico { width: 11px; height: 11px; }
+.upd-icon .ico { width: 22px; height: 22px; }
+.knob .edit { transform: scale(0); }
+.knob:hover .edit, .knob.selected .edit, .knobs.first .edit { transform: none; }
+
+/* ================================================================ 7. OLED: burn-in friendly
+   True black stays true black at every Glass strength: no glow on the canvas and black fills on everything that
+   stays on screen, so there is nothing to blur or bend behind them (and no backdrop work). The glass shows as
+   thin lit rims and a faint glow just inside the edges. Only what comes and goes (menus, dialogs, toasts) is
+   clear glass that bends what is behind it. */
+[data-theme="oled"][data-glass="liquid"] { --glass-rim-f: calc(.6 + .4 * var(--glass-f)); --drop: 0 0 0 0 transparent; }
+:root[data-theme="oled"][data-glass="liquid"] :is(.glass, .topbar .glass, .kb-card, .kb-edit, .kb-off, .kb-empty, .kb-tabs, .kb-board, .banner, .deck) {
+  background: #000000; -webkit-backdrop-filter: none; backdrop-filter: none;
+  --glass-refract-scale: 0; /* liquid-glass.js: no lens on a black pane over black */
+}
+:root[data-theme="oled"][data-glass="liquid"] :is(.glass, .kb-card, .kb-edit, .kb-tabs, .kb-board, .deck)::after { opacity: calc(.72 * var(--glass-rim-f)); }
+:root[data-theme="oled"][data-glass="liquid"] :is(.main-col::before, .main-col::after) { display: none; }

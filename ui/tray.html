@@ -6,6 +6,9 @@
 <!-- Same theme as the editor, applied before the menu is drawn. -->
 <script src="theme.js"></script>
 <style>
+  @font-face { font-family: "Source Serif 4 LD"; font-weight: 400 500; src: url("assets/fonts/SourceSerif4-500.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "Source Serif 4 LD"; font-weight: 600; src: url("assets/fonts/SourceSerif4-600.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "Source Serif 4 LD"; font-weight: 700 900; src: url("assets/fonts/SourceSerif4-700.woff2") format("woff2"); font-display: block; }
   /* Colour tokens: the same palette as the editor (style.css). */
   :root, [data-theme="dark"] {
     --bg: #0a0c12;
@@ -44,19 +47,22 @@
   :root {
     --dur-instant: 80ms; --dur-fast: 140ms; --dur-standard: 220ms;
     --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-standard: cubic-bezier(.2, 0, 0, 1);
-    --rise: 6px; --slide: 12px; --press: .94; --stagger: 20ms;
+    --rise: 12px; --slide: 34px; --press: .88; --stagger: 26ms;
+    --ease-spring: linear(0, .049, .163, .311, .47, .623, .759, .872, .962, 1.024, 1.064, 1.086, 1.094, 1.091, 1.081, 1.067, 1.053, 1.038, 1.025, 1.014, 1.005, .999, .995, .992, .991, .991, .992, .993, 1);
+    --ease-settle: linear(0, .025, .085, .167, .257, .353, .446, .531, .611, .682, .744, .796, .841, .878, .908, .933, .953, .968, .979, .988, .995, .999, 1.002, 1.004, 1.005, 1.006, 1.006, 1.006, 1);
+    --dur-spring: 450ms; --dur-view: 460ms;
   }
-  [data-motion="reduce"] { --rise: 0px; --slide: 0px; --press: 1; --stagger: 0ms; --dur-instant: 1ms; --dur-fast: 1ms; --dur-standard: 120ms; }
+  [data-motion="reduce"] { --rise: 0px; --slide: 0px; --press: 1; --stagger: 0ms; --dur-instant: 1ms; --dur-fast: 1ms; --dur-standard: 120ms; --dur-spring: 1ms; --dur-view: 120ms; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; overflow: hidden; user-select: none; cursor: default;
     background: var(--ambient), var(--bg); color: var(--text);
-    font: 13px/1.35 Inter, "Plus Jakarta Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+    font: 500 13.5px/1.35 "Source Serif 4 LD", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
   }
   html { height: 100%; }
   body { min-height: 100%; padding: 10px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); }
   @keyframes rise { from { opacity: 0; transform: translateY(var(--rise)); } to { opacity: 1; transform: none; } }
-  body.anim > * { animation: rise var(--dur-standard) var(--ease-out) both; }
+  body.anim > * { animation: rise var(--dur-view) var(--ease-settle) both; }
   body.anim > *:nth-child(2) { animation-delay: var(--stagger); }
   body.anim > *:nth-child(3) { animation-delay: calc(var(--stagger) * 2); }
   body.anim > *:nth-child(4) { animation-delay: calc(var(--stagger) * 3); }
@@ -66,7 +72,7 @@
   /* LiteDock's app icon (ui/assets/icon-64.png, made by tools/icons/make-icons.py) */
   .logo { width: 34px; height: 34px; flex: none; display: block; }
   .who { flex: 1; min-width: 0; }
-  .name { font-weight: 750; font-size: 14.5px; color: var(--text-strong); display: flex; align-items: baseline; gap: 6px; }
+  .name { font-weight: 700; font-size: 14.5px; color: var(--text-strong); display: flex; align-items: baseline; gap: 6px; }
   .ver { font-weight: 400; font-size: 11px; color: var(--muted); }
   .dev { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); flex: none; }
@@ -74,9 +80,8 @@
   .dev.on { color: var(--ok); }
 
   /* now-showing card */
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 6px; }
-  .row { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 2px; }
-  .row + .row { border-top: 1px solid var(--line); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 6px; }
+  .row { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 2px; }
   .row .lbl { width: 62px; padding-left: 6px; color: var(--muted); font-size: 12px; font-weight: 500; }
   .row .val { flex: 1; min-width: 0; text-align: center; font-weight: 650; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row .val small { font-weight: 400; color: var(--muted); }
@@ -85,14 +90,14 @@
     background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer;
   }
   .step:hover { background: var(--card2); color: var(--text); }
-  .step { transition: transform var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+  .step { transition: transform var(--dur-spring) var(--ease-spring), background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
   .step:active { transform: scale(var(--press)); transition-duration: var(--dur-instant); }
   .step svg { width: 16px; height: 16px; }
-  .bright { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; }
+  .bright { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 8px; }
   .bright svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
   .bright .pct { width: 38px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
   input[type=range] {
-    -webkit-appearance: none; appearance: none; flex: 1; height: 6px; border-radius: 6px; outline: none; margin: 0;
+    -webkit-appearance: none; appearance: none; flex: 1; height: 5px; border-radius: 6px; outline: none; margin: 0;
     background: linear-gradient(90deg, var(--accent) var(--p, 80%), var(--track) var(--p, 80%));
   }
   input[type=range]::-webkit-slider-thumb {
@@ -100,34 +105,31 @@
     box-shadow: 0 0 0 4px var(--accent-ring), 0 1px 4px rgba(0, 0, 0, .5);
   }
 
-  /* menu items */
-  .menu { display: flex; flex-direction: column; gap: 2px; }
+  /* menu items: text rows; one clear drop flows from row to row under the pointer (ui/motion.js, data-lens) */
+  .menu { display: flex; flex-direction: column; position: relative; isolation: isolate; }
+  .m-lens { position: absolute; left: 0; top: 0; z-index: -1; pointer-events: none; opacity: 0; border-radius: 12px; background: var(--card2); }
   .item {
-    display: flex; align-items: center; gap: 11px; height: 38px; padding: 0 12px; border-radius: 999px;
-    border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; width: 100%;
+    display: flex; align-items: center; gap: 11px; height: 32px; padding: 0 12px; border-radius: 12px;
+    border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; width: 100%;
   }
-  .item:hover, .item:focus-visible { background: var(--card2); outline: none; }
-  .item { transition: background-color var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard); }
-  .item:active { background: var(--card3); transform: scale(.985); transition-duration: var(--dur-instant); }
-  [data-motion="reduce"] .item:active { transform: none; }
-  .item svg { width: 17px; height: 17px; color: var(--muted); flex: none; }
-  .item:hover svg { color: var(--accent2); }
+  .item:hover, .item:focus-visible { color: var(--text-strong); outline: none; }
+  .item:focus-visible { background: var(--card2); }
   .item span { flex: 1; }
-  .item kbd { font: 11px Inter, "Segoe UI", sans-serif; color: var(--muted); }
+  .item kbd { font: inherit; font-weight: 500; font-size: 12.5px; color: var(--muted); }
   .badge { font-size: 11px; font-weight: 650; color: var(--on-accent); background: var(--accent); border-radius: 999px; padding: 1px 8px; }
-  .item.quit:hover { background: var(--bad-subtle); }
-  .item.quit:hover svg, .item.quit:hover span { color: var(--bad); }
-  hr { border: 0; border-top: 1px solid var(--line); margin: 0 4px; }
+  .item.quit:hover span { color: var(--bad); }
+  hr { border: 0; height: 1px; background: rgba(255, 255, 255, .14); margin: 0 12px; }
   .hidden { display: none !important; }
   /* pages */
   .pg { display: none; flex-direction: column; gap: 8px; }
-  .pg.on { display: flex; animation: slide var(--dur-standard) var(--ease-out) both; }
+  .pg.on { display: flex; animation: slide var(--dur-view) var(--ease-settle) both; }
   #pg-kbd.on { animation-name: slideIn; }
   @keyframes slide { from { opacity: 0; transform: translateX(calc(var(--slide) * -1)); } to { opacity: 1; transform: none; } }
   @keyframes slideIn { from { opacity: 0; transform: translateX(var(--slide)); } to { opacity: 1; transform: none; } }
   .subhead { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 2px; font-size: 13px; }
   .subhead .spacer { flex: 1; }
-  .chev { margin-left: auto; display: grid; place-items: center; color: var(--muted); }
+  .chev { margin-left: auto; display: grid; place-items: center; color: var(--muted); transition: transform var(--dur-spring) var(--ease-spring); }
+  .item:hover .chev { transform: translateX(3px); color: var(--text-strong); }
   .chev svg { width: 15px !important; height: 15px !important; }
   .lbl.sm { width: 48px !important; padding-left: 0 !important; }
   .row.colors { gap: 8px; padding: 0 8px; }
@@ -135,7 +137,7 @@
     background: conic-gradient(#ff3b30, #ffd60a, #34c759, #00c7be, #0a84ff, #bf5af2, #ff2d92, #ff3b30); }
   .swatches { display: flex; gap: 4px; flex: 1; justify-content: space-between; min-width: 0; }
   .sw { width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .3); }
-  .sw, .rainbow { transition: transform var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
+  .sw, .rainbow { transition: transform var(--dur-spring) var(--ease-spring), box-shadow var(--dur-fast) var(--ease-standard); }
   .sw:hover, .rainbow:hover { transform: scale(1.12); }
   .sw:active, .rainbow:active { transform: scale(var(--press)); transition-duration: var(--dur-instant); }
   [data-motion="reduce"] .sw:hover, [data-motion="reduce"] .rainbow:hover { transform: none; }
@@ -144,44 +146,30 @@
   .card.off { opacity: .45; pointer-events: none; }
 
   /* Liquid Glass (Settings → Appearance → Material; theme.js sets data-glass). The tray window is opaque, so
-     there is nothing behind it to bend: it gets the glass rims, droplet controls and lit pills. */
-  :root, [data-theme="dark"] { --glass-top: rgba(255, 255, 255, .24); --glass-bottom: rgba(255, 255, 255, .09); --glass-tint: rgba(255, 255, 255, .11); --glass-pill: rgba(255, 255, 255, .075); }
-  [data-theme="oled"] { --glass-top: rgba(255, 255, 255, .2); --glass-bottom: rgba(255, 255, 255, .08); --glass-tint: color-mix(in srgb, var(--accent-border) 38%, transparent); --glass-pill: rgba(255, 255, 255, .07); }
-  /* OLED: the menu stays true black (no glow behind it); its card is black glass with lit edges */
-  [data-theme="oled"][data-glass="liquid"] { --card: #000000; --ambient: none; --glass-top: rgba(255, 255, 255, .17); }
-  [data-glass="liquid"] body { box-shadow: inset 0 1px 0 var(--glass-top); }
-  [data-glass="liquid"] .card {
-    position: relative; background: linear-gradient(180deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, 0) 40%), var(--card);
-    box-shadow: inset 0 1px 0 var(--glass-top), inset 0 -1px 0 var(--glass-bottom), 0 10px 24px -14px rgba(0, 0, 0, .7);
-  }
-  [data-glass="liquid"] .card::after {
-    content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
-    background: linear-gradient(155deg, var(--glass-top), rgba(255, 255, 255, .04) 26%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, 0) 64%, var(--glass-tint));
+     there is nothing behind it to bend: it gets the lit rims, the clear drop and the capsule sliders.
+     --glass-k is the Glass strength setting (0–1). */
+  [data-glass="liquid"] { --rim: calc(.35 + 1.3 * var(--glass-k, .5)); }
+  [data-glass="liquid"] body { border-color: transparent; }
+  [data-glass="liquid"] .card, [data-glass="liquid"] .m-lens { border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, calc(.07 * var(--rim))), inset 0 0 22px -10px rgba(255, 255, 255, calc(.16 * var(--rim))); }
+  [data-glass="liquid"] .card { position: relative; padding: 7px; }
+  [data-glass="liquid"] .m-lens { background: rgba(255, 255, 255, .035); }
+  [data-glass="liquid"] body::after, [data-glass="liquid"] .card::after, [data-glass="liquid"] .m-lens::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; opacity: min(1, var(--rim));
+    background: linear-gradient(146deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, .2) 16%, rgba(255, 255, 255, .03) 38%, rgba(255, 255, 255, .03) 66%, rgba(255, 255, 255, .16) 86%, rgba(255, 255, 255, .42));
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   }
-  [data-glass="liquid"] .item:hover, [data-glass="liquid"] .item:focus-visible { background: var(--glass-pill); box-shadow: inset 0 1px 0 var(--glass-top), inset 0 -1px 0 var(--glass-bottom); }
-  [data-glass="liquid"] .step:hover { background: var(--glass-pill); box-shadow: inset 0 1px 0 var(--glass-top); }
-  [data-glass="liquid"] .badge {
-    background-image: linear-gradient(180deg, rgba(255, 255, 255, var(--glass-pill-sheen, .26)), rgba(255, 255, 255, 0) 60%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 3px 10px -4px var(--accent-glow);
-  }
-  /* glowing fill, as bright as the Glass strength setting (--glass-k from theme.js) */
-  [data-glass="liquid"] input[type=range] { box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45), inset 0 -1px 0 rgba(255, 255, 255, .06); filter: drop-shadow(0 0 calc(1px + 8px * var(--glass-k, .5)) var(--accent-glow)); }
+  [data-glass="liquid"] body::after { position: fixed; border-radius: 8px; animation: none !important; } /* Windows 11 rounds the window by 8 px */
+  [data-glass="liquid"][data-theme="oled"] :is(body, .card)::after { opacity: calc(.72 * var(--rim)); }
   [data-glass="liquid"] input[type=range]::-webkit-slider-thumb {
-    width: 24px; height: 16px; border-radius: 999px;
-    background: radial-gradient(120% 90% at 40% 25%, #ffffff 0, rgba(246, 248, 251, .96) 40%, rgba(214, 220, 231, .92) 100%);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(0, 0, 0, .12);
-    transition: transform var(--dur-standard) cubic-bezier(.34, 1.45, .64, 1), background var(--dur-fast) var(--ease-standard);
+    width: 24px; height: 15px; border-radius: 8px; background: #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+    transition: transform var(--dur-spring) var(--ease-spring), background-color var(--dur-fast) var(--ease-standard);
   }
   [data-glass="liquid"] input[type=range]:active::-webkit-slider-thumb {
-    transform: scale(1.22); transition-duration: var(--dur-fast);
-    background: radial-gradient(120% 90% at 40% 25%, rgba(255, 255, 255, .8) 0, rgba(255, 255, 255, .26) 48%, rgba(255, 255, 255, .12) 100%);
-    box-shadow: 0 3px 10px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .7);
+    transform: scale(1.5, 1.66); background: rgba(255, 255, 255, .16);
+    box-shadow: inset .7px .7px 0 -.2px rgba(255, 255, 255, .9), inset -.7px -.7px 0 -.2px rgba(255, 255, 255, .5), 0 3px 9px rgba(0, 0, 0, .4);
   }
   [data-motion="reduce"][data-glass="liquid"] input[type=range]:active::-webkit-slider-thumb { transform: none; }
-  [data-glass="liquid"] .sw.on, [data-glass="liquid"] .rainbow.on { box-shadow: 0 0 0 2px var(--accent-border), 0 0 10px -2px var(--accent-glow); }
-
 </style>
 </head>
 <body>
@@ -214,29 +202,19 @@
     </div>
   </div>
 
-  <div class="menu">
-    <button class="item" id="go-kbd">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
-      <span>Keyboard lighting</span><i class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></i>
+  <div class="menu" data-lens=".item">
+    <button class="item" id="go-kbd"><span>Keyboard lighting</span><i class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></i>
     </button>
-    <button class="item" data-do="open">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 4v5"/></svg>
-      <span>Open editor</span><kbd>Left click</kbd>
+    <button class="item" data-do="open"><span>Open editor</span><kbd>Left click</kbd>
     </button>
-    <button class="item" data-do="openSettings">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.4 2.6h3.2l.5 2.5 1.6.9 2.4-.8 1.6 2.8-1.9 1.7v1.9l1.9 1.7-1.6 2.8-2.4-.8-1.6.9-.5 2.5h-3.2l-.5-2.5-1.6-.9-2.4.8-1.6-2.8 1.9-1.7V9.7L4.3 8l1.6-2.8 2.4.8 1.6-.9z"/><circle cx="12" cy="12" r="3"/></svg>
-      <span>Settings</span>
+    <button class="item" data-do="openSettings"><span>Settings</span>
     </button>
-    <button class="item" data-do="update">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
-      <span>Check for updates</span><b class="badge hidden" id="upd"></b>
+    <button class="item" data-do="update"><span>Check for updates</span><b class="badge hidden" id="upd"></b>
     </button>
   </div>
   <hr />
-  <div class="menu">
-    <button class="item quit" data-do="quit">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/></svg>
-      <span>Quit LiteDock</span>
+  <div class="menu" data-lens=".item">
+    <button class="item quit" data-do="quit"><span>Quit LiteDock</span>
     </button>
   </div>
   </div>
@@ -269,16 +247,15 @@
         <span class="swatches" id="swatches"></span>
       </div>
     </div>
-    <div class="menu">
-      <button class="item" id="all-kbd">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-        <span>More keyboard settings</span><i class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></i>
+    <div class="menu" data-lens=".item">
+      <button class="item" id="all-kbd"><span>More keyboard settings</span><i class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></i>
       </button>
     </div>
     <p class="note hidden" id="kbd-off">Connect the K1 Pro to change its lighting.</p>
   </div>
 
 <script src="errors.js"></script>
+<script src="motion.js"></script>
 <script>
   const { invoke } = window.__TAURI__.core;
   const { listen } = window.__TAURI__.event;

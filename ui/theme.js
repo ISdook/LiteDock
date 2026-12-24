@@ -118,6 +118,13 @@
     return { mode: "dark", accent: DEFAULT_ACCENT };
   }
 
+  // Mono glass (Settings > Appearance > Mono glass, on by default): controls are lit in white instead of the
+  // accent colour. The chosen accent is kept for when it is switched off.
+  const MONO_KEY = "ld-mono";
+  const MONO = "#f4f4f6";
+  const readMono = () => { try { return localStorage.getItem(MONO_KEY) !== "off"; } catch { return true; } };
+  let mono = readMono();
+
   let state = { mode: "dark", accent: DEFAULT_ACCENT };
   let resolved = "dark";
   const listeners = [];
@@ -135,7 +142,8 @@
     root.setAttribute("data-theme", resolved);
     root.setAttribute("data-theme-mode", mode);
     root.style.colorScheme = "dark";
-    const vars = derive(accent, resolved);
+    root.setAttribute("data-mono", mono ? "on" : "off");
+    const vars = derive(mono ? MONO : accent, resolved);
     for (const k in vars) root.style.setProperty(k, vars[k]);
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
@@ -210,6 +218,14 @@
   syncGlass();
   apply(initial());
 
+  function setMono(on) {
+    mono = !!on;
+    try { localStorage.setItem(MONO_KEY, mono ? "on" : "off"); } catch {}
+    apply(state);
+    return mono;
+  }
+  window.addEventListener("storage", (e) => { if (e.key === MONO_KEY) { mono = e.newValue !== "off"; apply(state); } });
+
   // Reduced motion: on when Windows' animation effects are off, or when "Reduce motion" is on in Settings.
   // data-motion="reduce" swaps the motion tokens in style.css for quick fades; set before the first paint.
   const MOTION_KEY = "ld-motion";
@@ -242,6 +258,9 @@
     derive,
     contrast: (a, b) => contrast(parseHex(a), parseHex(b)),
     normalizeHex,
+    MONO,
+    mono: () => mono,
+    setMono,
     GLASS,
     glass: glassOn,
     setGlass,

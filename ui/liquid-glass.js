@@ -17,8 +17,8 @@
 (() => {
   const root = document.documentElement;
   const SVGNS = "http://www.w3.org/2000/svg";
-  const REFRACT = ".banner, .kb-tabs, .toast, dialog, .sidebar";
-  const SHEEN = "button, .tab, input.switch, .theme-mode, .fx, .set-tile";
+  const REFRACT = ".banner, .kb-tabs, .viewseg, .toast, dialog, .sidebar"; // menus join once they have opened (menu.js)
+  const SHEEN = "button:not(.viewseg > button, .set-tabs > button, .seg > button, .kb-tabs > button), .theme-mode, .fx, .set-tile";
 
   const liquid = () => root.getAttribute("data-glass") === "liquid";
   const reducedMotion = () => root.getAttribute("data-motion") === "reduce";
@@ -286,5 +286,5 @@
   if (document.body) start();
   else document.addEventListener("DOMContentLoaded", start, { once: true });
 
-  window.LiteDockGlass = { canRefract, refresh: refreshAll, syncRange, drawMap, filters: () => filters.size, inUse: () => [...filters.values()].filter((f) => f.refs > 0).length };
+  window.LiteDockGlass = { canRefract, track, untrack, refresh: refreshAll, syncRange, drawMap, filters: () => filters.size, inUse: () => [...filters.values()].filter((f) => f.refs > 0).length };
 })();

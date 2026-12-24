@@ -1,4 +1,6 @@
-/* ================================================================ LiteDock · Cinematic Frosted Dark + Pure OLED Black
+/* ================================================================ LiteDock · tokens, controls and the Frosted / Solid looks
+   ui/glass.css (loaded after this file) holds the floating layout (top bar, deck bar, panes), the menus and the
+   Liquid Glass material.
    <html data-theme="dark|oled" data-glass="liquid|frosted|off" data-motion="full|reduce"> is set by theme.js before the
    first paint. Every colour, radius, border, shadow, font and motion speed in the app comes from the tokens
    below (the tray menu, ui/tray.html, carries a copy of the colour tokens).
@@ -8,7 +10,7 @@
    chosen accent by theme.js; the steel blue values here are only fallbacks.
 
    Surfaces
-     --bg            app canvas                    --bg-side   left navigation
+     --bg            app canvas                    --bg-side   the native window behind the page
      --ambient       warm ambient light behind the content (Dark only; none in OLED, so its pixels stay off)
      --panel         glass cards and docked panels (frosted, 1px hairline, 16–18px corners)
      --panel2        recessed rows, inputs and nested boxes inside a card (10–12px corners)
@@ -22,8 +24,8 @@
 
    Liquid Glass material (--glass-*; used when data-glass="liquid", see the Liquid Glass section at the end)
      --glass-bg / --glass-bg-content / --glass-bg-elevated / --glass-bg-nav   smoked crystal fills: floating
-                     chrome, content cards (more opaque, for dense text), dialogs and toasts, the navigation
-     --glass-bg-pill  neutral glass pill (selected navigation item, Settings category)
+                     chrome, content cards (more opaque, for dense text), dialogs and toasts, menus
+     --glass-bg-pill  neutral glass pill (the selected tab, page or row)
      --glass-blur / --glass-saturate   backdrop blur and colour boost
      --glass-specular-top / -bottom / -side   the bright upper bevel, the softer opposite (Fresnel) rim
      --glass-rim-tint  colour of the lower rim reflection (accent-infused in OLED)
@@ -126,6 +128,8 @@
   --glass-bg-content: rgba(22, 25, 35, .66);
   --glass-bg-elevated: rgba(24, 27, 38, .84);
   --glass-bg-nav: rgba(11, 13, 19, .74);
+  --glass-bg-menu: rgba(13, 15, 21, .46);   /* menus: over a backdrop darkened to --glass-menu-dim */
+  --glass-menu-dim: .55;
   --glass-bg-pill: rgba(255, 255, 255, .085);
   --glass-blur: 22px;
   --glass-saturate: 175%;
@@ -205,6 +209,7 @@
   --glass-bg-content: #000000;
   --glass-bg-elevated: rgba(14, 16, 22, .86);
   --glass-bg-nav: #000000;
+  --glass-bg-menu: rgba(9, 10, 13, .45);
   --glass-bg-pill: rgba(255, 255, 255, .08);
   --glass-specular-top: rgba(255, 255, 255, .18);
   --glass-specular-bottom: rgba(255, 255, 255, .07);
@@ -223,8 +228,8 @@
 
 /* shape, type, motion and blur: the same in both themes */
 :root {
-  --font: Inter, "Plus Jakarta Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: Inter, "Plus Jakarta Sans", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font: "Source Serif 4 LD", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; /* bundled: ui/assets/fonts */
+  --font-display: var(--font);
   --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
   --r-sm: 8px;
   --radius: 11px;      /* inputs, rows, nested boxes */
@@ -236,7 +241,6 @@
      parallel (Settings dialog around its category card, the deck around its key well, …). */
   --radius-inner: var(--r-card);
   --radius-outer: calc(var(--radius-inner) + 14px);
-  --nav-w: 224px;
   --gap: 14px;
   /* Motion tokens. Every animation and transition in the app uses these (ui/motion.js reads them too).
      Durations: fast = hover, press, toggles; standard = views, tabs, lists, toasts; emphasis = dialogs.
@@ -244,20 +248,24 @@
   --dur-instant: 80ms;
   --dur-fast: 140ms;
   --dur-standard: 220ms;
-  --dur-emphasis: 300ms;
+  --dur-emphasis: 450ms;
   --dur-exit: 160ms;
   --dur-exit-emphasis: 200ms;
   --ease-out: cubic-bezier(.22, 1, .36, 1);      /* entrances: quick start, soft landing */
   --ease-in: cubic-bezier(.4, 0, 1, 1);          /* exits: gentle start, clean finish */
   --ease-standard: cubic-bezier(.2, 0, 0, 1);    /* things moving or sliding on screen */
-  --ease-spring: cubic-bezier(.34, 1.45, .64, 1); /* a pressed control springing back (slight overshoot) */
+  /* springs as easing curves (the same stiffness and damping as the scripted springs in ui/motion.js) */
+  --ease-spring: linear(0, .049, .163, .311, .47, .623, .759, .872, .962, 1.024, 1.064, 1.086, 1.094, 1.091, 1.081, 1.067, 1.053, 1.038, 1.025, 1.014, 1.005, .999, .995, .992, .991, .991, .992, .993, 1); /* a pressed control springing back */
+  --ease-swell: linear(0, .044, .145, .276, .418, .555, .679, .785, .873, .939, .988, 1.02, 1.04, 1.05, 1.053, 1.051, 1.046, 1.039, 1.031, 1.024, 1.017, 1.012, 1.007, 1.003, 1.001, .999, .998, .997, 1); /* dialogs and toasts growing in */
+  --ease-settle: linear(0, .025, .085, .167, .257, .353, .446, .531, .611, .682, .744, .796, .841, .878, .908, .933, .953, .968, .979, .988, .995, .999, 1.002, 1.004, 1.005, 1.006, 1.006, 1.006, 1); /* views and pages sliding in */
+  --dur-spring: 450ms;
   --rise: 8px;          /* how far things travel as they appear */
   --rise-sm: 4px;
-  --scale-in: .97;      /* dialogs and pop-ins start this size */
-  --press: .97;         /* buttons while pressed */
+  --scale-in: .86;      /* pop-ins start this size */
+  --press: .93;         /* buttons while pressed */
   --stagger: 18ms;      /* delay between list items appearing */
-  --dur-view: 240ms;    /* switching views, Settings pages and keyboard sections */
-  --rise-view: 6px;     /* how far a new view travels as it fades in */
+  --dur-view: 460ms;    /* switching views, pages, Settings pages and keyboard sections */
+  --rise-view: 28px;    /* how far a new view travels as it fades in */
   /* hover / press colour changes: background and colour only (no layout), quick */
   --t-colors: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
   /* older names, kept so every rule reads the same tokens */
@@ -293,8 +301,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; color: var(--text); font: 14px/1.42 var(--font); overflow: hidden; user-select: none; -webkit-font-smoothing: antialiased; }
 html { background: var(--bg); }
-/* The window: the navigation on the left, then a column with the optional update banner and the current view. */
-body { background: var(--bg); display: grid; grid-template-columns: var(--nav-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+/* The window: one column with the optional update banner and the current view; the top bar floats over it. */
+body { background: var(--bg); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 h1, h2, h3 { letter-spacing: -.01em; color: var(--text-strong); }
 ::selection { background: var(--accent-subtle-2); }
 
@@ -399,68 +407,9 @@ textarea { min-height: 70px; resize: vertical; }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; color: var(--muted); padding: 22px 16px; }
 .empty-state b { color: var(--text-strong); font-size: 14px; }
 
-/* ---------------------------------------------------------------- navigation (left) */
-.nav {
-  grid-column: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 20px 10px 16px; overflow-y: auto; overflow-x: hidden;
-  background: var(--bg-side); border-right: 1px solid var(--line-side); position: relative; z-index: 2;
-}
-.nav-brand { font: 800 20px/1.2 var(--font-display); color: var(--text-strong); letter-spacing: -.02em; padding: 2px 12px 12px; white-space: nowrap; }
-.nav-brand .nb-short { display: none; }
-.nav > .pill.status { align-self: flex-start; margin: 0 6px 12px; max-width: calc(100% - 12px); }
-.nav > .pill.status > span:last-child { overflow: hidden; text-overflow: ellipsis; }
-.nav-items { display: flex; flex-direction: column; gap: 4px; }
-.nav-items > button {
-  display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 10px 0 13px; width: 100%; text-align: left;
-  background: transparent; border: 0; color: var(--muted); font-size: 14px; font-weight: 600; position: relative;
-}
-.nav-items > button:hover { background: var(--hover); color: var(--text); border: 0; }
-.nav-items > button.on { color: var(--text-strong); font-weight: 700; background: var(--nav-pill); }
-.nav-items > button .ico { width: 17px; height: 17px; opacity: .85; }
-.nav-items > button.on .ico { opacity: 1; }
-/* Check for updates while it runs: the icon turns (also the only sign in the narrow icon rail). */
-.nav-items > button.busy { cursor: progress; }
-.nav-items > button.busy .ico { animation: navSpin 1s linear infinite; }
-@keyframes navSpin { to { transform: rotate(360deg); } }
-[data-motion="reduce"] .nav-items > button.busy .ico { animation: none; opacity: .5; }
-.nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-count {
-  margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--count-bg);
-  color: var(--muted); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; display: inline-grid; place-items: center; flex: none;
-}
-.nav-count:empty { display: none; }
-.nav-sep { height: 1px; background: var(--line-side); margin: 10px 12px; flex: none; }
-.nav-theme { display: flex; flex-direction: column; gap: 8px; padding: 14px 2px 0; }
-.nav-caption { color: var(--faint); font-size: 12.5px; font-weight: 500; padding-left: 10px; }
-/* Dark | OLED: a recessed pill track; the chosen side is filled steel blue with dark ink. */
-.theme-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 4px; border-radius: var(--r-pill); background: var(--field); border: 1px solid var(--line); }
-.theme-switch > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; color: var(--muted); padding: 7px 0; font-size: 13px; }
-.theme-switch > button .ico { display: none; }
-.theme-switch > button:hover { color: var(--text); background: transparent; }
-.theme-switch > button.on { background: var(--accent); color: var(--on-accent); }
-/* Narrower windows: the navigation becomes an icon rail (names in tooltips) so the editor keeps its room. */
-@media (max-width: 1279px) {
-  :root { --nav-w: 76px; }
-  .nav { padding: 18px 10px 14px; align-items: stretch; }
-  .nav-brand { padding: 2px 0 12px; text-align: center; font-size: 17px; }
-  .nav-brand .nb-full { display: none; }
-  .nav-brand .nb-short { display: inline; }
-  .nav > .pill.status { align-self: center; margin: 0 0 12px; width: 26px; height: 26px; padding: 0; justify-content: center; }
-  .nav > .pill.status > span:last-child { display: none; }
-  .nav-items > button { justify-content: center; padding: 0; height: 44px; }
-  .nav-items > button .ico { width: 19px; height: 19px; }
-  .nav-label { display: none; }
-  .nav-count { position: absolute; top: 3px; right: 3px; min-width: 17px; height: 17px; font-size: 10px; padding: 0 4px; }
-  .nav-sep { margin: 10px 6px; }
-  .nav-caption { display: none; }
-  .theme-switch { grid-template-columns: 1fr; padding: 3px; border-radius: 22px; }
-  .theme-switch > button { padding: 8px 0; }
-  .theme-switch > button .ico { display: block; }
-  .theme-switch > button > span { display: none; }
-}
-
 /* ---------------------------------------------------------------- main column (views) */
 /* The warm ambient glow sits behind the content (Dark only). It is a static background: painted once. */
-.main-col { grid-column: 2; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--ambient), var(--bg); position: relative; }
+.main-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--ambient), var(--bg); position: relative; }
 .banner {
   flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px var(--gap) 0; padding: 9px 12px 9px 18px; border-radius: 22px;
   background: var(--panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel);
@@ -468,20 +417,15 @@ textarea { min-height: 70px; resize: vertical; }
 }
 .logo { width: 24px; height: 24px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent), #ffffff 45%)); display: inline-block; flex: none; }
 
-/* ---------------------------------------------------------------- layout (LCD keys & knobs view)
-   Three floating glass cards on the canvas: scenes on the left, the deck with its settings card in the
-   middle, the action library on the right. */
-.layout {
-  flex: 1; min-height: 0; display: grid; grid-template-columns: 216px minmax(0, 1fr) 296px; gap: var(--gap);
-  padding: var(--gap) var(--gap) var(--gap) var(--gap);
-}
-/* Glass card: frosted translucent fill, 1px hairline, soft shadow. Blur is drawn once (static canvas behind). */
-.sidebar, .library, .inspector, .kb-card, .kb-edit, .kb-off, .kb-empty {
+/* ---------------------------------------------------------------- panes (LCD keys & knobs view)
+   The grid they float in is in glass.css. Card look for Frosted and Solid: translucent (or solid) fill, a 1px
+   hairline and a soft shadow. Blur is drawn once (static canvas behind). */
+.glass, .kb-card, .kb-edit, .kb-off, .kb-empty {
   background: var(--panel); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel);
   border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--specular), var(--shadow-sm);
 }
-.sidebar { padding: 16px 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow: auto; contain: layout paint; min-height: 0; }
-.side-head { display: flex; align-items: center; justify-content: space-between; color: var(--text-strong); font-size: 14px; font-weight: 700; padding: 0 4px 2px 6px; }
+.sidebar { padding: 16px 10px 14px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.side-head { display: flex; align-items: center; gap: 8px; color: var(--text-strong); font-size: 14px; font-weight: 700; padding: 0 4px 2px 6px; }
 .scene-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .scene-list li { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-radius: var(--radius); cursor: pointer; border: 1px solid transparent; min-height: 38px; color: var(--muted); font-weight: 550; transition: transform var(--dur-fast) var(--ease-standard), var(--t-colors); }
 .scene-list li:hover { background: var(--hover); color: var(--text); }
@@ -495,32 +439,6 @@ textarea { min-height: 70px; resize: vertical; }
 .scene-list li input { padding: 2px 8px; }
 .sidebar > .hint { margin: auto 4px 0; line-height: 1.45; }
 
-.workspace { display: grid; grid-template-rows: minmax(300px, 1fr) minmax(250px, 42%); gap: var(--gap); min-height: 0; min-width: 0; }
-.stage { padding: 4px 6px 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.pages { display: flex; align-items: center; gap: 8px; }
-.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-/* Page tabs: pills; the current page gets a steel outline. */
-.tab { padding: 5px 14px; border-radius: var(--r-pill); background: var(--btn-bg); border: 1px solid var(--line); cursor: pointer; display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; color: var(--muted); transition: transform var(--fast) var(--ease), var(--t-colors); }
-.tab:hover { border-color: var(--line-strong); color: var(--text); }
-.tab:active { transform: scale(var(--press)); }
-.tab.active { border-color: var(--accent-border); background: var(--accent-subtle); color: var(--text-strong); }
-/* the close button always takes its room (shown on hover), so a tab never changes width under the pill */
-.tab .x { display: inline-flex; visibility: hidden; color: var(--muted); }
-/* The delete × floats in the tab's right padding (shown on hover), so "Page N" sits centred in its pill
-   whether the × shows or not; it used to keep a hidden slot on the right and sat about 6 px left. */
-#page-tabs .tab { position: relative; padding-left: 20px; padding-right: 20px; }
-#page-tabs .tab .x { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); }
-.tab:hover .x, .tab:focus-within .x { visibility: visible; }
-.tab .x .ico { width: 11px; height: 11px; }
-.tab .x:hover { color: var(--bad); }
-.live { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-size: 12px; font-weight: 600; white-space: nowrap; padding: 3px 10px; border-radius: var(--r-pill); background: var(--ok-subtle); border: 1px solid var(--ok-border); }
-.deck-wrap { flex: 1; display: grid; place-items: center; }
-/* K1 Pro layout: 3 knobs across the top, 6 LCD keys below. --ks (key size) shrinks on short windows. */
-.deck {
-  --ks: clamp(56px, calc(22.6vh - 91px), 96px); display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 24px;
-  background: linear-gradient(180deg, var(--deck-from), var(--deck-to)); border: 1px solid var(--deck-border);
-  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -1px 0 rgba(0, 0, 0, .25);
-}
 .keys { display: grid; grid-template-columns: repeat(3, var(--ks)); gap: 12px; background: var(--deck-well); padding: 14px; border-radius: 15px; box-shadow: inset 0 2px 8px rgba(0, 0, 0, .7), 0 1px 0 rgba(255, 255, 255, .05); }
 .key { width: var(--ks); height: var(--ks); border-radius: 12px; background: var(--key-bg, #000); border: 2px solid var(--key-border); cursor: pointer; position: relative; overflow: hidden; display: grid; place-items: center; transition: transform var(--fast) var(--ease); touch-action: none; }
 .key:hover { border-color: color-mix(in srgb, var(--accent-border) 55%, var(--key-border)); }
@@ -571,7 +489,7 @@ textarea { min-height: 70px; resize: vertical; }
 .center-hint { text-align: center; margin: 0; }
 
 /* the key / knob settings card under the deck */
-.inspector { overflow: auto; padding: 18px 22px; min-height: 0; contain: layout paint; container-type: inline-size; }
+.inspector { height: 100%; overflow: auto; padding: 18px 22px; border-radius: inherit; contain: layout paint; container-type: inline-size; }
 .insp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .insp-head h3 { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; }
 .insp-body { display: grid; grid-template-columns: 296px minmax(0, 1fr); gap: 18px; align-items: start; }
@@ -635,13 +553,6 @@ textarea { min-height: 70px; resize: vertical; }
 .lib-foot { display: flex; gap: 6px; padding: 12px 14px; border-top: 1px solid var(--line); }
 .lib-foot button { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* narrower windows: slimmer side cards so the deck and its settings keep their room */
-@media (max-width: 1279px) {
-  :root { --gap: 12px; }
-  .layout { grid-template-columns: 188px minmax(0, 1fr) 260px; }
-  .lib-foot { flex-direction: column; }
-}
-
 .drag-ghost {
   position: fixed; left: 0; top: 0; pointer-events: none; z-index: 50; opacity: .94; padding: 3px; max-width: 240px; will-change: transform;
   background: var(--float); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
@@ -656,14 +567,14 @@ dialog {
   background: var(--float); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   border: 1px solid var(--line-strong); border-radius: var(--r-xl); box-shadow: var(--shadow-lg), var(--specular);
 }
-dialog[open] { animation: dlgIn var(--dur-emphasis) var(--ease-out); }
+dialog[open] { animation: dlgIn var(--dur-emphasis) var(--ease-swell), fadeIn var(--dur-fast) var(--ease-out); }
 /* ui/motion.js adds .closing and waits for this before really closing the dialog */
 dialog[open].closing { animation: dlgOut var(--dur-exit-emphasis) var(--ease-in) forwards; pointer-events: none; }
 dialog[open].closing::backdrop { animation: fadeOut var(--dur-exit-emphasis) var(--ease-in) forwards; }
 dialog.wide { width: 720px; }
 dialog::backdrop { background: var(--overlay); -webkit-backdrop-filter: var(--blur-backdrop); backdrop-filter: var(--blur-backdrop); animation: fadeIn var(--dur-emphasis) var(--ease-out); }
-@keyframes dlgIn { from { opacity: 0; transform: translateY(var(--rise)) scale(var(--scale-in)); } to { opacity: 1; transform: none; } }
-@keyframes dlgOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(var(--rise-sm)) scale(var(--scale-in)); } }
+@keyframes dlgIn { from { transform: scale(var(--dlg-from, .35)); } to { transform: none; } }
+@keyframes dlgOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(calc(var(--dlg-from, .35) + .25)); } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
 dialog h2 { margin: 0 0 12px; font-size: 19px; font-weight: 750; }
@@ -681,16 +592,17 @@ dialog hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
 .pl-main b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); }
 
 .toast {
-  position: fixed; bottom: 22px; left: calc(50% + var(--nav-w) / 2); transform: translateX(-50%); max-width: min(70%, 640px); z-index: 60; padding: 10px 18px;
+  position: fixed; top: 74px; left: 50%; z-index: 60; max-width: min(620px, calc(100vw - 48px)); translate: -50% 0;
+  padding: 11px 20px; border-radius: 24px; font-weight: 600; font-size: 13.5px; color: var(--text-strong);
   background: var(--float); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
-  border: 1px solid var(--line-strong); border-radius: var(--r-pill); box-shadow: var(--shadow), var(--specular); color: var(--text);
-  animation: toastIn var(--dur-standard) var(--ease-out);
+  border: 1px solid var(--line-strong); box-shadow: var(--shadow), var(--specular);
+  animation: toastIn var(--dur-spring) var(--ease-swell);
 }
+@keyframes toastIn { from { opacity: 0; transform: translateY(-46px) scale(.3, .6); } 35% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes toastOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-34px) scale(.4, .7); } }
 .toast.out { animation: toastOut var(--dur-exit) var(--ease-in) forwards; pointer-events: none; }
 .toast.err { border-color: var(--bad-border); }
 .toast.err::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); margin-right: 9px; vertical-align: 1px; }
-@keyframes toastIn { from { opacity: 0; transform: translate(-50%, var(--rise)) scale(var(--scale-in)); } to { opacity: 1; transform: translate(-50%, 0); } }
-@keyframes toastOut { from { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, var(--rise-sm)); } }
 
 /* Install from link */
 .pl-get { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px; margin-bottom: 12px; background: var(--panel2); }
@@ -701,9 +613,6 @@ dialog hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
 .pl-msg { margin: -4px 0 10px !important; font-size: 13px; padding: 7px 12px; border-radius: var(--radius); background: var(--panel3); border: 1px solid var(--line); }
 .pl-msg.ok { background: var(--ok-subtle); border-color: var(--ok-border); }
 .pl-msg.err { background: var(--bad-subtle); border-color: var(--bad-border); }
-
-/* ---------------------------------------------------------------- view switch (now the navigation's view list) */
-.viewseg { flex: none; }
 
 /* ---------------------------------------------------------------- keyboard view */
 .kbview { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -1132,24 +1041,16 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 }
 .has-ind > .m-ind.m-off { opacity: 0; }
 .has-ind > button.on, .has-ind > button.on:hover { background: transparent; box-shadow: none; }
-/* Navigation and Settings categories: a neutral pill under the open item. */
-.viewseg.has-ind > .m-ind, .set-tabs.has-ind > .m-ind { background: var(--nav-pill); }
-.set-tabs.has-ind > button[data-pane].on { background: transparent; }
 .settings.searching .set-tabs > .m-ind { opacity: 0; }
-/* Segmented controls (library Key | Knob, keyboard sections, Settings choices, Dark | OLED): a solid steel pill
-   with dark ink on the chosen option. */
 .has-ind > button { transition: color var(--dur-fast) var(--ease-out), transform var(--fast) var(--ease); }
-.seg.has-ind > button.on, .kb-tabs.has-ind > button.on, .theme-switch.has-ind > button.on { color: var(--on-accent); }
 
 /* Hover and press feedback: small transform-only moves (colours still change instantly on hover). */
 .key:not(.empty):hover { transform: translateY(-1px); }
 .key.flash, .key.flash:hover { transform: scale(.93); }
-.lib-item:hover { transform: translateX(2px); }
-.tab:hover { transform: translateY(-1px); }
 .sw, .fx, .chip, .set-tile { transition: transform var(--dur-fast) var(--ease-standard), var(--t-colors); }
 .fx:active, .chip:active, .set-tile:active { transform: scale(var(--press)); transition-duration: var(--dur-instant); }
 .scene-list li:active { transform: scale(.985); transition-duration: var(--dur-instant); }
-[data-motion="reduce"] .key:hover, [data-motion="reduce"] .lib-item:hover, [data-motion="reduce"] .tab:hover,
+[data-motion="reduce"] .key:hover, 
 [data-motion="reduce"] .sw:hover, [data-motion="reduce"] .set-tile:hover, [data-motion="reduce"] .link-row:hover > i,
 [data-motion="reduce"] .knob:hover .edit, [data-motion="reduce"] .picking .kb-key:not(.fixed):hover,
 [data-motion="reduce"] .key:active, [data-motion="reduce"] .lib-item:active, [data-motion="reduce"] .scene-list li:active { transform: none; }
@@ -1167,9 +1068,11 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 [data-motion="reduce"] {
   --rise: 0px; --rise-sm: 0px; --scale-in: 1; --press: 1; --stagger: 0ms;
   --dur-instant: 1ms; --dur-fast: 1ms; --dur-standard: 120ms; --dur-emphasis: 120ms; --dur-exit: 90ms; --dur-exit-emphasis: 90ms;
-  --rise-view: 0px; --dur-view: 120ms;
+  --rise-view: 0px; --dur-view: 120ms; --dur-spring: 1ms; --dlg-from: 1;
 }
 [data-motion="reduce"] .knobs.first .dial::after { animation: none; opacity: .6; }
+[data-motion="reduce"] .toast { animation-name: fadeIn; }
+[data-motion="reduce"] .toast.out { animation-name: fadeOut; }
 [data-motion="reduce"] .skeleton::after { animation: none; }
 [data-motion="reduce"] .upd-card.busy .upd-icon { animation: none; }
 [data-motion="reduce"] input.switch:active::after { transform: none; }
@@ -1183,14 +1086,9 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
    static canvas behind (drawn once, so nothing repaints while the app is idle), with 1px hairlines.
    With glass off (or Windows "Transparency effects" off) the same surfaces are solid; the tokens at the top
    switch --panel / --float to their solid colours and the blur to none. */
-[data-glass="off"] .sidebar, [data-glass="off"] .library, [data-glass="off"] .inspector,
-[data-glass="off"] .kb-card, [data-glass="off"] .kb-edit, [data-glass="off"] .kb-tabs { -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-glass="off"] .glass, [data-glass="off"] .kb-card, [data-glass="off"] .kb-edit, [data-glass="off"] .kb-tabs { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* OLED keeps the canvas, cards and pop-ups pure black, so there is nothing to blur. */
-/* (Liquid Glass in OLED is smoked glass over a faint accent glow instead: see the Liquid Glass section.) */
-[data-theme="oled"]:not([data-glass="liquid"]) .sidebar, [data-theme="oled"]:not([data-glass="liquid"]) .library,
-[data-theme="oled"]:not([data-glass="liquid"]) .inspector, [data-theme="oled"]:not([data-glass="liquid"]) .kb-card,
-[data-theme="oled"]:not([data-glass="liquid"]) .kb-edit, [data-theme="oled"]:not([data-glass="liquid"]) .kb-tabs,
-[data-theme="oled"]:not([data-glass="liquid"]) .kb-board, [data-theme="oled"]:not([data-glass="liquid"]) .banner { -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-theme="oled"]:not([data-glass="liquid"]) :is(.glass, .kb-card, .kb-edit, .kb-tabs, .kb-board, .banner) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* ---------------------------------------------------------------- scenes: drag to reorder */
 .scene-list li { position: relative; touch-action: none; }
@@ -1227,297 +1125,8 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 
 /* ---------------------------------------------------------------- concentric corners
    Nested rounded shapes share a centre: outer radius = inner radius + the gap between them. */
-:root { --r-xl: 24px; }
+:root { --r-xl: 26px; }
 .keys { border-radius: calc(12px + 14px); }                                /* 12px keys, 14px well padding */
 .deck { border-radius: calc(12px + 14px + 18px); }                         /* the well, 18px deck padding */
 .kb-lcd { border-radius: calc(6px + 6px); }
 .kb-board { border-radius: calc(8px + 16px); }
-.set-group { border-radius: calc(var(--r-lg) + 22px); }                    /* 14px cards, 22px padding */
-
-/* ================================================================ Liquid Glass (Settings → Appearance → Material)
-   An optical material for the floating layer (navigation, the scenes card, tab and segment bars, sliding pills,
-   dialogs, toasts, the update banner, switches and slider thumbs). The content layer (deck, key settings,
-   action list, keyboard cards) stays on calmer, more opaque glass so its text stays sharp. Five parts:
-   1. edge refraction: ui/liquid-glass.js gives floating chrome an SVG lens filter (Chromium / WebView2 only),
-      used through --lg-filter in backdrop-filter; other engines keep blur + saturation;
-   2. specular rims: a bright upper bevel and a softer opposite rim (inset shadows, which also work on
-      scrolling surfaces) plus an angled Fresnel ring (::after, on surfaces that don't scroll);
-   3. pointer sheen: a highlight under the pointer on buttons, tabs and switches (.lg-hot, --px / --py);
-   4. concentric pill geometry (above, and the pill tokens);
-   5. per-theme tokens (top of this file) and the accent, contrast-checked by theme.js and
-      ui/check-contrast.mjs.
-   Everything is static while the app is idle: no animation loops, the glow behind is painted once.
-   Solid (data-glass="off"), Windows' Transparency effects off and reduced transparency all fall back to the
-   opaque surfaces with crisp hairlines; Frosted keeps the plain frosted look from 0.5.5. */
-/* Strength (Settings → Appearance → Glass strength, 0–100): theme.js sets --glass-k (0–1) on <html>.
-   --glass-f = 0…2 (1 = the designed look at 50) scales blur, colour boost, rims, sheen, glows and, in
-   liquid-glass.js, the edge bending. Panel fills don't change, so text stays as readable at every setting. */
-:root { --glass-k: .5; }
-[data-glass="liquid"] {
-  --glass-f: calc(var(--glass-k) * 2);
-  --glass-rim-f: calc(.35 + .65 * var(--glass-f));
-  --glass-blur-now: calc(var(--glass-blur) * (.35 + .65 * var(--glass-f)));
-  --glass-sat-now: calc(1 + .75 * var(--glass-f));
-  --glass-specular-top: rgba(255, 255, 255, calc(var(--glass-spec-top-a) * var(--glass-rim-f)));
-  --glass-specular-bottom: rgba(255, 255, 255, calc(var(--glass-spec-bottom-a) * var(--glass-rim-f)));
-  --glass-specular-side: rgba(255, 255, 255, calc(var(--glass-spec-side-a) * var(--glass-rim-f)));
-  --glass-sheen: rgba(255, 255, 255, calc(var(--glass-sheen-a) * var(--glass-rim-f)));
-  --glass-glow: calc(4px + 14px * var(--glass-f));
-  --panel: var(--glass-bg-content);
-  --float: var(--glass-bg-elevated);
-  --blur: blur(var(--glass-blur-now)) saturate(var(--glass-sat-now));
-  --blur-panel: blur(calc(var(--glass-blur-now) * .75)) saturate(var(--glass-sat-now));
-  --glass-filter: blur(var(--glass-blur-now)) saturate(var(--glass-sat-now));
-  --specular: inset 0 1px 0 var(--glass-specular-top);
-  /* bevel (top), Fresnel rim (bottom), faint side catch-lights: follows every corner, also when scrolling */
-  --glass-rim: inset 0 1px 0 0 var(--glass-specular-top), inset 0 -1px 0 0 var(--glass-specular-bottom), inset 1px 0 0 0 var(--glass-specular-side), inset -1px 0 0 0 var(--glass-specular-side);
-  --glass-rim-soft: inset 0 1px 0 0 color-mix(in srgb, var(--glass-specular-top) 55%, transparent), inset 0 -1px 0 0 color-mix(in srgb, var(--glass-specular-bottom) 70%, transparent);
-}
-/* the glow behind the glass: Dark keeps its warm light, OLED gets the faint accent glow on true black */
-/* (two copies of the glow: the first fades in up to strength 50, the second adds to it above 50) */
-[data-glass="liquid"] .main-col { background: var(--bg); isolation: isolate; }
-[data-glass="liquid"] .main-col::before, [data-glass="liquid"] .main-col::after {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--glass-ambient);
-}
-[data-glass="liquid"] .main-col::before { opacity: min(1, calc(.25 + .75 * var(--glass-f))); }
-[data-glass="liquid"] .main-col::after { opacity: clamp(0, calc(var(--glass-f) - 1), 1); }
-
-/* -- navigation rail: smoked glass with a lit right-hand edge */
-[data-glass="liquid"] .nav {
-  background: var(--glass-bg-nav); -webkit-backdrop-filter: var(--blur-panel); backdrop-filter: var(--blur-panel);
-  border-right-color: var(--glass-border);
-  box-shadow: inset -1px 0 0 0 var(--glass-specular-side), inset 0 1px 0 0 var(--glass-specular-side);
-}
-
-/* -- floating chrome: the scenes card, keyboard section bar, update banner */
-[data-glass="liquid"] .sidebar, [data-glass="liquid"] .kb-tabs, [data-glass="liquid"] .banner {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, 0) 42%), var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
-  border-color: var(--glass-border); box-shadow: var(--glass-rim), var(--glass-shadow);
-}
-[data-glass="liquid"] .banner { border-color: color-mix(in srgb, var(--accent-border) 40%, var(--glass-border)); }
-/* -- content cards: calmer, more opaque glass, the same rims */
-[data-glass="liquid"] .library, [data-glass="liquid"] .inspector, [data-glass="liquid"] .kb-card,
-[data-glass="liquid"] .kb-edit, [data-glass="liquid"] .kb-off, [data-glass="liquid"] .kb-empty,
-[data-glass="liquid"] .set-nav, [data-glass="liquid"] .set-group {
-  border-color: var(--glass-border); box-shadow: var(--glass-rim-soft), var(--glass-shadow);
-}
-[data-glass="liquid"] .kb-empty { border-color: var(--line-strong); }
-[data-glass="liquid"] .kb-board { box-shadow: var(--glass-rim), var(--shadow-lg); border-color: var(--glass-border); }
-[data-glass="liquid"] .deck { box-shadow: var(--shadow-lg), inset 0 1px 0 var(--glass-specular-top), inset 0 -1px 0 rgba(0, 0, 0, .25); }
-/* -- dialogs and toasts: elevated glass */
-[data-glass="liquid"] dialog, [data-glass="liquid"] .toast, [data-glass="liquid"] .drag-ghost, [data-glass="liquid"] .scene-list li.lifted {
-  border-color: var(--glass-border); box-shadow: var(--glass-rim), var(--shadow-lg);
-}
-[data-glass="liquid"] .toast { box-shadow: var(--glass-rim), var(--glass-shadow); }
-[data-glass="liquid"] .toast.err { border-color: var(--bad-border); }
-[data-glass="liquid"] .drag-ghost, [data-glass="liquid"] .scene-list li.lifted { border-color: var(--accent-border); }
-
-/* -- edge refraction (Chromium engines; liquid-glass.js sets --lg-filter per element and data-refract) */
-:root[data-glass="liquid"][data-refract="on"] .lg-refract {
-  -webkit-backdrop-filter: var(--lg-filter,) var(--glass-filter);
-  backdrop-filter: var(--lg-filter,) var(--glass-filter);
-}
-/* While views switch, panels drop their backdrop blur and lens for the ~0.3 s of the fade: blurring under
-   a layer that moves and fades is redrawn every frame, and the stress test showed it as dropped frames in
-   Dark with Liquid Glass and Frosted. What's behind them is the soft background glow, so it looks the same. */
-:root.view-moving .sidebar, :root.view-moving .library, :root.view-moving .inspector, :root.view-moving .kb-card,
-:root.view-moving .kb-edit, :root.view-moving .kb-tabs, :root.view-moving .set-nav, :root.view-moving .kb-off,
-:root.view-moving .kb-empty, :root.view-moving .lg-refract {
-  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
-}
-/* while views switch, plain glass (no lens): the lens is redrawn every frame under a moving layer */
-:root[data-glass="liquid"][data-refract="on"].view-moving .lg-refract {
-  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
-}
-
-/* -- Fresnel ring: an angled light catching the curved edge, brightest top-left, with a softer reflection
-      bottom-right (accent-tinted in OLED). Drawn as a 1px masked border on surfaces that don't scroll. */
-[data-glass="liquid"] .banner, [data-glass="liquid"] .kb-tabs, [data-glass="liquid"] .seg,
-[data-glass="liquid"] .theme-switch, [data-glass="liquid"] .library { position: relative; }
-[data-glass="liquid"] .banner::after, [data-glass="liquid"] .kb-tabs::after, [data-glass="liquid"] .toast::after,
-[data-glass="liquid"] .seg::after, [data-glass="liquid"] .theme-switch::after, [data-glass="liquid"] .library::after,
-[data-glass="liquid"] dialog.whatsnew::after, [data-glass="liquid"] dialog.confirm::after,
-[data-glass="liquid"] .has-ind > .m-ind::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 1;
-  background: linear-gradient(155deg, var(--glass-specular-top) 0%, rgba(255, 255, 255, .05) 24%, rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, 0) 64%, var(--glass-rim-tint) 100%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-/* in dialogs the ring stays in normal stacking order (no z-index), so it never lifts over their content */
-[data-glass="liquid"] dialog::after { z-index: auto; }
-
-/* -- segment tracks and switch tracks: recessed glass channels */
-[data-glass="liquid"] .seg, [data-glass="liquid"] .theme-switch {
-  background: linear-gradient(180deg, rgba(0, 0, 0, .14), rgba(255, 255, 255, .02)), var(--field);
-  border-color: var(--glass-border);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35), inset 0 -1px 0 rgba(255, 255, 255, .05);
-}
-
-/* -- sliding pills as liquid droplets. Accent pills: a solid accent body (so the text on it stays readable)
-      under a white specular cap; theme.js sizes the cap (--glass-pill-sheen) to keep the text contrast. */
-[data-glass="liquid"] .has-ind > .m-ind {
-  background-color: var(--accent);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, var(--glass-pill-sheen, .26)) 0%, rgba(255, 255, 255, calc(var(--glass-pill-sheen, .26) * .38)) 46%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .04) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(0, 0, 0, .14), 0 3px 10px -3px rgba(0, 0, 0, .55), 0 0 var(--glass-glow) -6px var(--accent-glow);
-}
-/* neutral pills (navigation, Settings categories): clear glass */
-[data-glass="liquid"] .viewseg.has-ind > .m-ind, [data-glass="liquid"] .set-tabs.has-ind > .m-ind {
-  background-color: var(--glass-bg-pill);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, 0) 55%);
-  box-shadow: inset 0 1px 0 var(--glass-specular-top), inset 0 -1px 0 var(--glass-specular-bottom), 0 4px 12px -6px rgba(0, 0, 0, .6);
-}
-[data-glass="liquid"] .viewseg.has-ind > .m-ind::after, [data-glass="liquid"] .set-tabs.has-ind > .m-ind::after { opacity: .7; }
-/* page tabs: an accent-tinted glass capsule with an accent rim */
-[data-glass="liquid"] .tabs.has-ind > .m-ind {
-  background-color: var(--accent-subtle);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, 0) 55%);
-  box-shadow: inset 0 0 0 1px var(--accent-border), inset 0 2px 0 -1px rgba(255, 255, 255, .28), 0 4px 12px -6px var(--accent-glow);
-}
-[data-glass="liquid"] .tabs.has-ind > .m-ind::after { display: none; }
-
-/* -- buttons: glass capsules with a lit top edge; primary buttons are accent droplets */
-/* (zero specificity, so swatches, tiles and other buttons with their own rings keep them) */
-:where([data-glass="liquid"] button:not(.link, .ghost)) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09); }
-[data-glass="liquid"] button.primary {
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, var(--glass-pill-sheen, .26)) 0%, rgba(255, 255, 255, calc(var(--glass-pill-sheen, .26) * .38)) 46%, rgba(255, 255, 255, 0) 62%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -1px 0 rgba(0, 0, 0, .14), 0 4px var(--glass-glow) -5px var(--accent-glow);
-}
-[data-glass="liquid"] button.primary.danger-fill { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 4px 12px -5px var(--bad-border); }
-/* inside pill tracks the buttons are just labels over the sliding droplet */
-[data-glass="liquid"] .seg > button, [data-glass="liquid"] .kb-tabs > button, [data-glass="liquid"] .theme-switch > button,
-[data-glass="liquid"] .nav-items > button, [data-glass="liquid"] .set-tabs > button { box-shadow: none; }
-/* press: a small squeeze that springs back (the release overshoots a touch) */
-[data-glass="liquid"] button, [data-glass="liquid"] .tab, [data-glass="liquid"] .chip, [data-glass="liquid"] .fx, [data-glass="liquid"] .set-tile {
-  transition: transform var(--dur-standard) var(--ease-spring), opacity var(--fast) var(--ease), var(--t-colors), box-shadow var(--dur-fast) var(--ease-standard);
-}
-[data-glass="liquid"] button:active:not(:disabled), [data-glass="liquid"] .tab:active, [data-glass="liquid"] .chip:active,
-[data-glass="liquid"] .fx:active, [data-glass="liquid"] .set-tile:active {
-  transform: scale(var(--press)); transition: transform var(--dur-instant) var(--ease-out), var(--t-colors);
-}
-
-/* -- pointer sheen: a soft bloom that follows the pointer while it moves over the control */
-:root[data-glass="liquid"] .lg-hot.lg-hot {
-  background-image: radial-gradient(90px circle at var(--px, 50%) var(--py, 50%), var(--glass-sheen), rgba(255, 255, 255, 0) 70%);
-}
-:root[data-glass="liquid"] button.primary.lg-hot.lg-hot {
-  background-image: radial-gradient(90px circle at var(--px, 50%) var(--py, 50%), rgba(255, 255, 255, calc(var(--glass-pill-sheen, .26) * .7)), rgba(255, 255, 255, 0) 70%),
-    linear-gradient(180deg, rgba(255, 255, 255, var(--glass-pill-sheen, .26)) 0%, rgba(255, 255, 255, calc(var(--glass-pill-sheen, .26) * .38)) 46%, rgba(255, 255, 255, 0) 62%);
-}
-
-/* -- switches: a recessed glass track and a liquid droplet knob that turns clear while it is held */
-[data-glass="liquid"] input.switch {
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .4), inset 0 -1px 0 rgba(255, 255, 255, .06);
-  border-color: var(--glass-border);
-}
-[data-glass="liquid"] input.switch:checked {
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, 0) 60%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 var(--glass-glow) -4px var(--accent-glow);
-}
-[data-glass="liquid"] input.switch::after {
-  background: radial-gradient(circle at 38% 30%, #ffffff 0, rgba(250, 251, 253, .96) 38%, rgba(222, 228, 238, .9) 100%);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .45), inset 0 -1px 1px rgba(0, 0, 0, .12), inset 0 1px 0 rgba(255, 255, 255, .9);
-}
-[data-glass="liquid"] input.switch:not(:checked)::after { background: radial-gradient(circle at 38% 30%, #f3f5f8 0, rgba(205, 211, 222, .95) 60%, rgba(176, 184, 198, .92) 100%); }
-[data-glass="liquid"] input.switch:active::after {
-  background: radial-gradient(circle at 38% 28%, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, .28) 45%, rgba(255, 255, 255, .14) 100%);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .65), inset 0 1px 0 rgba(255, 255, 255, .9);
-}
-
-/* -- sliders: a glass channel filled with the accent (--val from liquid-glass.js) and a droplet thumb */
-[data-glass="liquid"] input[type=range] {
-  -webkit-appearance: none; appearance: none; height: 22px; background: transparent; cursor: pointer;
-}
-[data-glass="liquid"] input[type=range]::-webkit-slider-runnable-track {
-  height: 6px; border-radius: var(--r-pill);
-  background: linear-gradient(90deg, var(--accent) var(--val, 50%), var(--track) var(--val, 50%));
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45), inset 0 -1px 0 rgba(255, 255, 255, .06);
-}
-/* the slider glows in the accent colour, more with a higher Glass strength (the filter sits on the input:
-   Chromium doesn't draw filters on the slider's inner track) */
-[data-glass="liquid"] input[type=range]:not(:disabled) { filter: drop-shadow(0 0 calc(var(--glass-glow) * .35) var(--accent-glow)); }
-[data-glass="liquid"] input[type=range]::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none; width: 26px; height: 18px; margin-top: -6px; border-radius: var(--r-pill);
-  background: radial-gradient(120% 90% at 40% 25%, #ffffff 0, rgba(246, 248, 251, .96) 40%, rgba(214, 220, 231, .92) 100%);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(0, 0, 0, .12);
-  transition: transform var(--dur-standard) var(--ease-spring), background var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
-}
-/* Glass strength: a lit glass channel that glows brighter as the strength goes up */
-.glow-range { width: 100%; }
-[data-glass="liquid"] input.glow-range { height: 26px; }
-[data-glass="liquid"] input.glow-range::-webkit-slider-runnable-track {
-  height: 10px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 60%) 0 0 / var(--val, 50%) 100% no-repeat,
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent) calc(var(--val, 50%) - 2%), color-mix(in srgb, var(--accent), #ffffff 35%) var(--val, 50%), var(--track) var(--val, 50%));
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .5), inset 0 -1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px var(--glass-border);
-}
-[data-glass="liquid"] input.glow-range:not(:disabled) {
-  --glow-c: color-mix(in srgb, var(--accent-border) 80%, transparent);
-  filter: drop-shadow(0 0 calc(var(--glass-glow) * .25) var(--glow-c)) drop-shadow(0 0 calc(var(--glass-glow) * .9) var(--glow-c));
-}
-[data-glass="liquid"] input.glow-range::-webkit-slider-thumb { margin-top: -5px; box-shadow: 0 1px 4px rgba(0, 0, 0, .5), 0 0 calc(var(--glass-glow) * 1.4) 2px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(0, 0, 0, .12); }
-[data-glass="liquid"] input[type=range]:hover::-webkit-slider-thumb { box-shadow: 0 1px 4px rgba(0, 0, 0, .5), 0 0 0 4px var(--accent-subtle), inset 0 1px 0 rgba(255, 255, 255, .95); }
-[data-glass="liquid"] input[type=range]:active::-webkit-slider-thumb {
-  transform: scale(1.22); transition-duration: var(--dur-fast);
-  background: radial-gradient(120% 90% at 40% 25%, rgba(255, 255, 255, .8) 0, rgba(255, 255, 255, .26) 48%, rgba(255, 255, 255, .12) 100%);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .7), inset 0 1px 0 rgba(255, 255, 255, .9);
-}
-[data-glass="liquid"] input[type=range]:focus-visible { outline: none; }
-[data-glass="liquid"] input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-border), inset 0 1px 0 rgba(255, 255, 255, .95); }
-[data-glass="liquid"] input[type=range]:disabled { cursor: default; opacity: .5; }
-[data-glass="liquid"] input[type=range]::-moz-range-track { height: 6px; border-radius: var(--r-pill); background: var(--track); }
-[data-glass="liquid"] input[type=range]::-moz-range-progress { height: 6px; border-radius: var(--r-pill); background: var(--accent); }
-[data-glass="liquid"] input[type=range]::-moz-range-thumb { width: 26px; height: 18px; border: 0; border-radius: var(--r-pill); background: #f3f5f8; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
-
-/* -- active scene and selected rows: clear glass pills */
-[data-glass="liquid"] .scene-list li.active { background: var(--glass-bg-pill); box-shadow: inset 0 1px 0 var(--glass-specular-top), inset 0 -1px 0 var(--glass-specular-bottom); }
-[data-glass="liquid"] .chip.on, [data-glass="liquid"] .theme-switch > button.on { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45); }
-
-/* reduced motion: no springs, no pointer sheen, no squeezing knobs */
-[data-motion="reduce"][data-glass="liquid"] button, [data-motion="reduce"][data-glass="liquid"] .tab,
-[data-motion="reduce"][data-glass="liquid"] .chip, [data-motion="reduce"][data-glass="liquid"] .fx,
-[data-motion="reduce"][data-glass="liquid"] .set-tile { transition: var(--t-colors); }
-[data-motion="reduce"][data-glass="liquid"] input[type=range]:active::-webkit-slider-thumb { transform: none; }
-:root[data-motion="reduce"][data-glass="liquid"] .lg-hot.lg-hot:not(.primary) { background-image: none; }
-
-/* page tabs: one sliding pill under the open page (all materials; liquid styling above) */
-.tabs.has-ind { position: relative; }
-.tabs.has-ind > .m-ind { background: var(--accent-subtle); box-shadow: inset 0 0 0 1px var(--accent-border); }
-.tabs.has-ind > .tab.active { background: transparent; border-color: transparent; }
-
-/* glyph icons drawn as SVG (centred at every size) */
-.knob .edit .ico { width: 11px; height: 11px; }
-.upd-icon .ico { width: 22px; height: 22px; }
-/* the pill under the open page doesn't follow a hover lift, so the tabs keep still while it is there */
-.tabs.has-ind > .tab:hover { transform: none; }
-.theme-preview .demo-range { width: 140px; }
-
-/* ---------------------------------------------------------------- Liquid Glass on OLED: burn-in friendly
-   True black stays true black at every Glass strength: no glow on the canvas, black fills on everything that
-   stays on screen, and nothing to blur or bend behind them (so no backdrop work either). Rims are kept dim
-   (they grow less with strength than in Dark), and the accent glow is a thin halo that hugs each panel. */
-[data-theme="oled"][data-glass="liquid"] {
-  --glass-rim-f: calc(.45 + .35 * var(--glass-f));       /* at most 1.15× the standard rim */
-  --glass-halo: 0 0 calc(6px + 6px * var(--glass-f)) -5px color-mix(in srgb, var(--accent-border) 30%, transparent);
-  --glass-glow: calc(4px + 6px * var(--glass-f));         /* pills and sliders: a tighter glow than in Dark */
-}
-:root[data-theme="oled"][data-glass="liquid"] .nav, :root[data-theme="oled"][data-glass="liquid"] .sidebar,
-:root[data-theme="oled"][data-glass="liquid"] .library, :root[data-theme="oled"][data-glass="liquid"] .inspector,
-:root[data-theme="oled"][data-glass="liquid"] .kb-card, :root[data-theme="oled"][data-glass="liquid"] .kb-edit,
-:root[data-theme="oled"][data-glass="liquid"] .kb-off, :root[data-theme="oled"][data-glass="liquid"] .kb-empty,
-:root[data-theme="oled"][data-glass="liquid"] .kb-tabs, :root[data-theme="oled"][data-glass="liquid"] .banner,
-:root[data-theme="oled"][data-glass="liquid"] .kb-board, :root[data-theme="oled"][data-glass="liquid"] .set-nav,
-:root[data-theme="oled"][data-glass="liquid"] .set-group {
-  background: #000000; -webkit-backdrop-filter: none; backdrop-filter: none;
-  --glass-refract-scale: 0; /* liquid-glass.js: no lens on a black panel over black */
-}
-:root[data-theme="oled"][data-glass="liquid"] .sidebar, :root[data-theme="oled"][data-glass="liquid"] .library,
-:root[data-theme="oled"][data-glass="liquid"] .inspector, :root[data-theme="oled"][data-glass="liquid"] .kb-card,
-:root[data-theme="oled"][data-glass="liquid"] .kb-edit, :root[data-theme="oled"][data-glass="liquid"] .kb-tabs,
-:root[data-theme="oled"][data-glass="liquid"] .banner {
-  box-shadow: var(--glass-rim), var(--glass-halo);
-}
-:root[data-theme="oled"][data-glass="liquid"] .nav { box-shadow: inset -1px 0 0 0 var(--glass-specular-side); }
-:root[data-theme="oled"][data-glass="liquid"] .kb-board { box-shadow: var(--glass-rim), var(--glass-halo); }
-:root[data-theme="oled"][data-glass="liquid"] .main-col::before, :root[data-theme="oled"][data-glass="liquid"] .main-col::after { display: none; }

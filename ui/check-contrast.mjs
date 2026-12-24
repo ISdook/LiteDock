@@ -67,6 +67,7 @@ const Theme = sandbox.LiteDockTheme;
 const PANEL = (themeSrc.match(/const PANEL = \{ dark: "(#[0-9a-f]{6})", oled: "(#[0-9a-f]{6})" \}/i) || []).slice(1);
 const SHEEN_AT_TEXT = parseFloat((themeSrc.match(/SHEEN_AT_TEXT = ([\d.]+)/) || [])[1]);
 const PRESETS = [...readFileSync(here("./app.js"), "utf8").matchAll(/\["(#[0-9a-f]{6})", "[^"]+"\]/g)].map((m) => m[1]);
+PRESETS.push(Theme.MONO); // Mono glass: white controls
 
 let fails = 0;
 const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL " + msg); } };
@@ -110,6 +111,18 @@ for (const theme of ["dark", "oled"]) {
     const base = ratio(on, a), withCap = ratio(on, capped);
     check(withCap >= Math.min(4.5, base) - 1e-6, `${theme} accent ${accent}: pill text ${d["--on-accent"]} drops to ${withCap.toFixed(2)}:1 under the sheen (plain ${base.toFixed(2)}:1)`);
     check(base >= 4.5, `${theme} accent ${accent}: text ${d["--on-accent"]} on the accent fill ${d["--accent"]} is ${base.toFixed(2)}:1`);
+  }
+}
+
+// Menus are clear glass over whatever is there, a white key picture at worst, darkened by the backdrop filter.
+const glassCss = readFileSync(here("./glass.css"), "utf8");
+const menuMuted = (glassCss.match(/\.gm-layer \{ --muted: (#[0-9a-f]{6}); --bad: (#[0-9a-f]{6});/) || []);
+for (const theme of ["dark", "oled"]) {
+  const t = T[theme], dim = parseFloat(t["--glass-menu-dim"]);
+  const panel = over(parse(t["--glass-bg-menu"]), [255, 255, 255].map((c) => c * dim));
+  for (const [name, c, need] of [["text", t["--text"], 4.5], ["shortcuts", menuMuted[1], 4.5], ["delete", menuMuted[2], 3]]) {
+    const r = ratio(hex(c), panel);
+    check(r >= need, `${theme} menu over white: ${name} ${c} on ${toHex(panel)} is ${r.toFixed(2)}:1`);
   }
 }
 
