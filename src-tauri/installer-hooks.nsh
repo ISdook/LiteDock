@@ -4,6 +4,8 @@
 ; showing the previous icon. Every install therefore puts the icon in its own file and points the existing
 ; shortcuts at it. Change the number in the name whenever the artwork changes.
 !define LD_ICON "app-icon-v2.ico"
+; read here: inside a macro, __FILEDIR__ would be the generated installer's folder
+!define LD_ICON_SOURCE "${__FILEDIR__}\icons\icon.ico"
 
 !macro LD_POINT_SHORTCUT lnk
   !insertmacro IsShortcutTarget "${lnk}" "$INSTDIR\${MAINBINARYNAME}.exe"
@@ -25,7 +27,7 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
-  File "/oname=$INSTDIR\${LD_ICON}" "${__FILEDIR__}\icons\icon.ico"
+  File "/oname=$INSTDIR\${LD_ICON}" "${LD_ICON_SOURCE}"
   !insertmacro LD_POINT_SHORTCUT "$SMPROGRAMS\${PRODUCTNAME}.lnk"
   !insertmacro LD_POINT_SHORTCUT "$DESKTOP\${PRODUCTNAME}.lnk"
   !insertmacro LD_POINT_SHORTCUT "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\${PRODUCTNAME}.lnk"
