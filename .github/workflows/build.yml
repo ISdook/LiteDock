@@ -86,6 +86,7 @@ jobs:
       - name: Update while LiteDock runs
         if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
+        timeout-minutes: 4
         shell: pwsh
         run: |
           $setup = Get-ChildItem target/release/bundle/nsis -Filter *-setup.exe | Select-Object -First 1
@@ -95,7 +96,8 @@ jobs:
           $old = Start-Process "$dir\LiteDock.exe" -PassThru
           Start-Sleep 8
           "before: $(Running)"
-          Start-Process $setup.FullName -ArgumentList "/S", "/R", "/ARGS", "--updated" -Wait
+          # not -Wait: that would also wait for the LiteDock the installer starts
+          if (-not (Start-Process $setup.FullName -ArgumentList "/S", "/R", "/ARGS", "--updated" -PassThru).WaitForExit(60000)) { throw "the installer didn't finish" }
           Start-Sleep 8
           $now = Running
           "after: $now"
