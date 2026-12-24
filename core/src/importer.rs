@@ -507,6 +507,16 @@ pub fn import_streamdock_archive(zip_path: &Path, images_dir: &Path, only_k1: bo
 
 /// LiteDock backup: zip with config.json + images/.
 pub fn export_backup(cfg: &Config, images_dir: &Path, out: &Path) -> Result<(), String> {
+    // Written next to the target and moved over it at the end, so a failure keeps the older backup.
+    let tmp = out.with_extension("zip.part");
+    let written = write_backup(cfg, images_dir, &tmp).and_then(|_| std::fs::rename(&tmp, out).map_err(|e| e.to_string()));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
+}
+
+fn write_backup(cfg: &Config, images_dir: &Path, out: &Path) -> Result<(), String> {
     let f = std::fs::File::create(out).map_err(|e| e.to_string())?;
     let mut z = zip::ZipWriter::new(f);
     let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
@@ -534,6 +544,8 @@ pub fn import_backup(zip_path: &Path, images_dir: &Path) -> Result<Config, Strin
     let result = (|| {
         extract_zip(zip_path, &tmp)?;
         let mut cfg: Config = read_json(&tmp.join("config.json"))
+            // Every setting has a default, so any JSON object would load: a backup always lists scenes.
+            .filter(|v| v["scenes"].is_array())
             .and_then(|v| serde_json::from_value(v).ok())
             .ok_or("This file is not a LiteDock backup (config.json missing).")?;
         std::fs::create_dir_all(images_dir).map_err(|e| e.to_string())?;
@@ -631,6 +643,16 @@ mod tests {
         let restored = import_backup(&zip_path, &root.join("restored_images")).unwrap();
         assert_eq!(restored.scenes, cfg.scenes);
         assert!(root.join("restored_images").join(k0.image.as_ref().unwrap()).is_file());
+
+        // Some other zip with a config.json is refused instead of replacing the setup with an empty one.
+        let other = root.join("other.zip");
+        {
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&other).unwrap());
+            z.start_file("config.json", zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(br#"{"name":"something else"}"#).unwrap();
+            z.finish().unwrap();
+        }
+        assert!(import_backup(&other, &root.join("x")).is_err());
 
         // Zip of a Stream Dock folder
         let sd_zip = root.join("sd.zip");
