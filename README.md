@@ -7,7 +7,7 @@
   <a href="LICENSE">MIT</a>
 </p>
 
-![The LiteDock editor in the Dark theme](docs/screenshots/editor-dark.png)
+![LiteDock 1.1 in the Liquid Glass theme: scenes on the left, the keyboard in the middle, actions on the right](docs/screenshots/editor-glass.png)
 
 ## Why LiteDock
 
@@ -17,17 +17,18 @@
 - **Brings your Stream Dock setup with you.** Scenes, pages, key images (GIFs too), titles, hotkeys, apps, websites and knob functions, from Stream Dock's folder, a copy of it, or an export file.
 - **Updates itself** from this repo's releases, checked against SHA-256 sums.
 
-## Screenshots
+## New in 1.1
 
-| Liquid Glass theme | OLED theme |
+- **Three styles:** Dark, OLED and Liquid Glass, each with its own look.
+- **Liquid Glass** is clear glass over a soft glow in the colours of your own keys. Switch page and the light changes with it.
+- **A new layout** of floating panels with springy animations.
+- **Right-click menus** on keys, knobs, scenes, pages, actions and the keyboard, with copy, paste, swap and undo.
+
+The full list is in the [changelog](CHANGELOG.md).
+
+| Dark | OLED |
 | --- | --- |
-| ![Editor in the Liquid Glass theme](docs/screenshots/editor-glass.png) | ![Editor in the OLED theme](docs/screenshots/editor-oled.png) |
-
-| Keyboard lighting | Settings |
-| --- | --- |
-| ![Keyboard view with lighting effects](docs/screenshots/keyboard.png) | ![Appearance settings](docs/screenshots/settings.png) |
-
-<p align="center"><img src="docs/screenshots/tray.png" width="300" alt="Tray menu"></p>
+| ![The editor in the Dark theme](docs/screenshots/editor-dark.png) | ![The editor in the OLED theme](docs/screenshots/editor-oled.png) |
 
 *The pictures show the real interface with sample data.*
 
@@ -38,6 +39,8 @@
 3. Open LiteDock → **Import** → *Stream Dock on this PC* → **Import**.
 
 **Portable:** download `LiteDock_x.y.z_x64-portable.zip`, unzip it anywhere and run `LiteDock.exe`. Settings live in the `data` folder next to it, and updates replace the exe in place. It needs the WebView2 Runtime (built into Windows 11).
+
+LiteDock isn't code signed yet, so Windows may warn about a new version. Every release lists the SHA-256 sums of its files in `SHA256SUMS.txt`, and GitHub Actions builds them from this source.
 
 The installed version starts with Windows, in the tray. You can change that in **Settings → Startup & games**.
 
@@ -81,7 +84,13 @@ The **Keyboard** view sets up the K1 Pro itself, and the settings are stored in 
 
 ## Look
 
-**Settings → Appearance & style:** three themes, Dark, OLED (true black) and Liquid Glass (clear glass that glows in the colours of your keys, with a strength slider), an accent colour or plain white controls, zoom from 67% to 150% (`Ctrl` `+` / `-` / `0`), and Reduce motion.
+Pick a style in **Settings → Appearance & style** or in the ⋯ menu.
+
+- **Dark:** deep navy panels with a soft warm glow.
+- **OLED:** true black with black panels, so unlit pixels stay off.
+- **Liquid Glass:** clear glass that bends the light at its edges, over a glow made from the key pictures of the page you're on. A slider sets how strong the glass is.
+
+You can also choose an accent colour or plain white controls, zoom from 67% to 150% (`Ctrl` `+` / `-` / `0`) and turn on Reduce motion. With Windows' transparency effects off, every style uses solid panels.
 
 ## Backups, updates and problems
 
@@ -102,12 +111,12 @@ cargo test                 # all tests
 - `core/`: platform-free logic (K1 Pro protocol, config, scene and page engine, importer, key images)
 - `src-tauri/`: the Windows app (keyboard connection, plugin host, actions, tray, updater)
 - `ui/`: the editor (plain HTML, CSS and JavaScript)
-- `tools/`: screenshot, stress and centring checks. `node tools/ui-shots/readme.mjs` renders the pictures above.
+- `tools/`: picture, stress and centring checks. `node tools/ui-shots/readme.mjs` renders the pictures above.
 
 ## Publishing a new version
 
 1. Add a `## x.y.z — date` section with `- ` lines to `CHANGELOG.md`. It becomes the release notes and the What's new panel.
-2. Set `version` in `src-tauri/Cargo.toml`.
+2. Set `version` in `src-tauri/Cargo.toml` (and `package.json`).
 3. Push to `main`. GitHub Actions builds and publishes the release if that version doesn't exist yet.
 
 ## Credits

@@ -46,9 +46,9 @@ knobs, key lighting and remapping). Rust + Tauri 2, WebView2, plain-JS UI.
 ## State at 1.0.0 (Dec 2026)
 1.0.0 ships Round 1 (Liquid Glass / Frosted / Solid materials with a strength slider), Round 2 (Settings as an
 in-window page, themed title bar, window zoom, new app icon, centred numbers) and a bug-check pass.
-README pictures come from `tools/ui-shots/readme.mjs`.
+README pictures come from `tools/ui-shots/readme.mjs`; keep them few.
 
-After 1.0.1 (not released yet): the window was rebuilt as floating Liquid Glass panes with a serif font, spring
+1.1.0 (prepared, not released yet): the window was rebuilt as floating Liquid Glass panes with a serif font, spring
 animations and right-click menus, after a template the owner picked. Liquid Glass became a third theme (`theme: "glass"`:
 clear panes over a soft glow made from the page's key pictures, `ui/key-glow.js`, after AniTrack) and the Liquid Glass / Frosted / Solid material picker was removed: Dark has frosted
 panels, OLED black ones, and all are solid while Windows' transparency effects are off.

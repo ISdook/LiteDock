@@ -3,6 +3,16 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 1.1.0 — 2026-12-24
+- **Three styles: Dark, OLED and Liquid Glass.** Each has its own look. Pick one in **Settings → Appearance & style** or in the ⋯ menu.
+- **Liquid Glass glows in the colours of your keys.** Clear glass floats over a soft light made from the key pictures of the page you're on, and it changes when you switch page. A slider sets how strong the glass is.
+- **New layout.** Scenes, keyboard, key settings and actions are floating panels, with a new font and springy animations.
+- **Right-click menus** on keys, knobs, scenes, pages, actions and the keyboard: copy, paste, swap, duplicate, move and more. Undo brings back what you cleared. The ⋯ button has everything else.
+- **White controls.** Buttons and switches can be plain white instead of the accent colour.
+- The Liquid Glass / Frosted / Solid choice is gone: Dark and OLED have their own panels, and Liquid Glass is a style now.
+- Updates, dropped shortcuts and "Restart as administrator" no longer use hidden PowerShell or command windows.
+- Fixed: starting a portable copy turned off "Start with Windows" for the installed LiteDock.
+
 ## 1.0.1 — 2026-12-24
 - Fixed: after an update, the desktop, Start menu and taskbar shortcuts could keep showing the old icon. They now switch to the new one.
 
