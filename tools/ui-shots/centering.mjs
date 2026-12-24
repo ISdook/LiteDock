@@ -105,7 +105,7 @@ for (const c of combos) {
   const { p, ctx } = await open(c);
   for (const [name, go] of SCREENS) {
     await go(p);
-    await p.waitForTimeout(450);
+    await p.waitForTimeout(900); // the view has slid all the way in
     const found = await measure(p);
     const bad = found.filter((f) => isOff(f, f.why.dpr));
     report.results.push({ combo: tag, screen: name, checked: found.length, off: bad.length, noInk: found.filter((f) => f.noInk).length });
