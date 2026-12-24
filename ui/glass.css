@@ -234,7 +234,7 @@ select.menu-open { border-color: var(--line-strong); }
   --glass-f: calc(var(--glass-k) * 2);
   --glass-rim-f: calc(.35 + .65 * var(--glass-f));
   --glass-blur-now: calc(var(--glass-blur) * (.35 + .65 * var(--glass-f)));
-  --glass-sat-now: calc(1 + .15 * var(--glass-f)); /* the wallpaper is saturated already */
+  --glass-sat-now: calc(1 + .15 * var(--glass-f)); /* the glow is saturated already */
   --glass-sheen: rgba(255, 255, 255, calc(var(--glass-sheen-a) * var(--glass-rim-f)));
   --glass-glow: calc(3px + 7px * var(--glass-f));
   --panel: var(--glass-bg-content);
@@ -247,10 +247,13 @@ select.menu-open { border-color: var(--line-strong); }
   --rim: inset 0 0 0 1px rgba(255, 255, 255, var(--rim-a)), inset 0 0 26px -10px rgba(255, 255, 255, calc(.16 * var(--glass-rim-f)));
   /* the same light as a plain shadow, for surfaces that scroll and small pills */
   --rim-lit: inset 1px 1px 0 -.4px rgba(255, 255, 255, calc(.42 * var(--glass-rim-f))), inset -1px -1px 0 -.4px rgba(255, 255, 255, calc(.24 * var(--glass-rim-f))), inset 0 0 0 1px rgba(255, 255, 255, var(--rim-a));
-  --drop: 0 16px 38px -14px rgba(4, 6, 24, .6), 0 3px 10px -4px rgba(4, 6, 24, .4);
+  --drop: 0 16px 38px -14px rgba(0, 0, 0, .62), 0 3px 10px -4px rgba(0, 0, 0, .4);
 }
-/* the wallpaper behind the glass: a still picture, drawn once, there at every strength */
-[data-glass="liquid"] .main-col { background: var(--glass-ambient), var(--bg); }
+/* the light behind the glass (ui/key-glow.js): a still picture made from the keys, there at every strength */
+.key-glow { display: none; }
+[data-glass="liquid"] .key-glow { display: block; position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.key-glow i { position: absolute; inset: 0; background-size: 100% 100%; }
+[data-glass="liquid"] .main-col { isolation: isolate; }
 
 /* -- panes */
 [data-glass="liquid"] :is(.glass, .kb-card, .kb-edit, .kb-off, .kb-empty, .kb-tabs, .kb-board, .deck, .toast) { border: 0; box-shadow: var(--rim), var(--drop); }

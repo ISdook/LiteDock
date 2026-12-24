@@ -29,6 +29,7 @@
   </header>
 
   <div class="main-col">
+    <div class="key-glow" aria-hidden="true"></div>
   <div id="update-banner" class="banner glass hidden">
     <span id="update-text"></span>
     <span class="banner-bar hidden" id="update-bar"><i id="update-fill"></i></span>
@@ -150,9 +151,9 @@
         <section class="set-pane" data-pane="appearance" role="tabpanel">
           <h2>Appearance &amp; style</h2>
           <p class="set-lead">Changes apply right away and are saved for next time.</p>
-          <div class="set-group glass" data-k="theme mode dark oled black true black liquid glass clear wallpaper colour color scheme">
+          <div class="set-group glass" data-k="theme mode dark oled black true black liquid glass clear glow colour color scheme">
             <h3>Theme</h3>
-            <p class="set-desc">Dark, OLED with a true black background, or clear Liquid Glass over a colourful backdrop.</p>
+            <p class="set-desc">Dark, OLED with a true black background, or clear Liquid Glass that glows in the colours of your keys.</p>
             <div class="theme-modes" id="theme-modes" role="radiogroup" aria-label="Theme">
               <button class="theme-mode" data-mode="dark" role="radio"><div class="tm-prev tm-dark"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>Dark</span></button>
               <button class="theme-mode" data-mode="oled" role="radio"><div class="tm-prev tm-oled"><b></b><div><u></u><u></u><u class="acc"></u></div></div><span><i></i>OLED</span></button>
@@ -521,6 +522,7 @@
   <script src="motion.js"></script>
   <script src="menu.js"></script>
   <script src="liquid-glass.js"></script>
+  <script src="key-glow.js"></script>
   <script src="app-menus.js"></script>
   <script src="app.js"></script>
   <script src="keyboard.js"></script>

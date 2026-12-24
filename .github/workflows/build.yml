@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      compare_run:
+        description: "Run whose LiteDock-windows build Windows Defender scans too, for comparison"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -75,6 +80,37 @@ jobs:
           Start-Process "$dir\uninstall.exe" -ArgumentList "/S" -Wait
           Start-Sleep 10
           if (Test-Path "$dir\app-icon-v2.ico") { throw "icon file left behind after uninstall" }
+
+      # Run by hand only: the way LiteDock updates itself. An installed copy is running, the installer closes it and
+      # starts the new one with --updated; a copy started with --wait takes over once the old one quits.
+      - name: Update while LiteDock runs
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem target/release/bundle/nsis -Filter *-setup.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/S" -Wait
+          $dir = "$env:LOCALAPPDATA\LiteDock"
+          function Running { Get-CimInstance Win32_Process -Filter "Name='LiteDock.exe'" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" } }
+          $old = Start-Process "$dir\LiteDock.exe" -PassThru
+          Start-Sleep 8
+          "before: $(Running)"
+          Start-Process $setup.FullName -ArgumentList "/S", "/R", "/ARGS", "--updated" -Wait
+          Start-Sleep 8
+          $now = Running
+          "after: $now"
+          if (-not ("$now" -like "*--updated*") -or "$now" -like "$($old.Id) *") { throw "the new version didn't start" }
+          $id = (Get-Process LiteDock | Select-Object -First 1).Id
+          $next = Start-Process "$dir\LiteDock.exe" -ArgumentList "--updated", "--wait", $id -PassThru
+          Start-Sleep 4
+          if ($next.HasExited) { throw "the waiting copy quit" }
+          Stop-Process -Id $id -Force
+          Start-Sleep 6
+          if ($next.HasExited) { throw "the waiting copy didn't take over" }
+          "took over: $(Running)"
+          Get-Process LiteDock -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 2
+          Start-Process "$dir\uninstall.exe" -ArgumentList "/S" -Wait
 
       - name: Portable zip
         shell: pwsh
@@ -225,3 +261,59 @@ jobs:
         with:
           name: win-shots
           path: win-shots/
+
+  # Run by hand: scans the built program and installer with Windows Defender, and the last test build it flagged
+  # (compare_run) next to them. Only reports; not part of releases.
+  defender:
+    if: github.event_name == 'workflow_dispatch'
+    needs: windows
+    runs-on: windows-2025
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: LiteDock-windows
+          path: scan/new
+      - uses: actions/download-artifact@v4
+        if: inputs.compare_run != ''
+        continue-on-error: true
+        with:
+          name: LiteDock-windows
+          path: scan/compare
+          run-id: ${{ inputs.compare_run }}
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        run: |
+          # The runner switches these off; a scan needs them, and cloud protection makes the "!ml" verdicts.
+          Set-Service WinDefend -StartupType Automatic -ErrorAction Continue
+          Start-Service WinDefend -ErrorAction Continue
+          foreach ($p in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $p -ErrorAction Continue }
+          Set-MpPreference -MAPSReporting Advanced -CloudBlockLevel High -DisableRealtimeMonitoring $false -ErrorAction Continue
+          Update-MpSignature -ErrorAction Continue
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          Get-MpPreference | Format-List MAPSReporting, CloudBlockLevel, ExclusionPath
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -ValidateMapsConnection
+          foreach ($set in Get-ChildItem scan -Directory) {
+            Get-ChildItem $set.FullName -Filter *-portable.zip -Recurse | ForEach-Object { Expand-Archive $_.FullName "$($set.FullName)/portable" -Force }
+            foreach ($f in Get-ChildItem $set.FullName -Filter *.exe -Recurse) {
+              "@@SCAN $($set.Name) $($f.Name) $((Get-FileHash $f.FullName).Hash)"
+              & $mp -Scan -ScanType 3 -File $f.FullName -DisableRemediation
+              "@@RESULT $($set.Name) $($f.Name) exit $LASTEXITCODE (0 = nothing found, 2 = found)"
+            }
+          }
+          # Starting the program is what set the alert off, so run each copy for a minute with protection on.
+          foreach ($set in Get-ChildItem scan -Directory) {
+            $exe = Get-ChildItem "$($set.FullName)/portable" -Filter LiteDock.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $exe) { "@@RUN $($set.Name): LiteDock.exe is missing"; continue }
+            try { $p = Start-Process $exe.FullName -PassThru } catch { "@@RUN $($set.Name): blocked: $_"; continue }
+            Start-Sleep 60
+            "@@RUN $($set.Name): still running $(-not $p.HasExited), file still there $(Test-Path $exe.FullName)"
+            Get-Process LiteDock -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 3
+          }
+          Get-MpThreatDetection | Format-List ThreatID, InitialDetectionTime, ProcessName, Resources
+          Get-MpThreat | Format-List ThreatName, SeverityID, Resources
+          exit 0

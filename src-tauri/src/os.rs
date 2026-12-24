@@ -81,6 +81,16 @@ pub fn restart_elevated() -> bool {
     imp::restart_elevated()
 }
 
+/// `--wait <pid>`: a copy started by a running LiteDock (an update, "Restart as administrator") first lets that
+/// one quit, because only one LiteDock runs at a time.
+pub const WAIT_ARG: &str = "--wait";
+pub fn wait_for_previous() {
+    let mut args = std::env::args().skip_while(|a| a != WAIT_ARG).skip(1);
+    if let Some(pid) = args.next().and_then(|a| a.parse().ok()) {
+        imp::wait_for_exit(pid, 15_000);
+    }
+}
+
 /// Lower-case names of running executables (e.g. "discord.exe").
 pub fn running_processes() -> std::collections::HashSet<String> {
     imp::running_processes()
@@ -317,10 +327,10 @@ mod imp {
     /// Start LiteDock again as administrator (Windows asks first). False if the user said no.
     pub fn restart_elevated() -> bool {
         let Ok(exe) = std::env::current_exe() else { return false };
-        // An elevated cmd waits for this copy to quit, then starts LiteDock (elevated too) with its window open.
-        let args = format!("/c ping -n 3 127.0.0.1 >nul & start \"\" \"{}\" --show", exe.display());
+        // The new copy waits for this one to quit (--wait), then opens its window.
+        let args = format!("--show {WAIT_ARG} {}", std::process::id());
         let r = unsafe {
-            ShellExecuteW(std::ptr::null_mut(), wide("runas").as_ptr(), wide("cmd.exe").as_ptr(), wide(&args).as_ptr(), std::ptr::null(), 0)
+            ShellExecuteW(std::ptr::null_mut(), wide("runas").as_ptr(), wide(&exe.to_string_lossy()).as_ptr(), wide(&args).as_ptr(), std::ptr::null(), SW_SHOWNORMAL)
         };
         r as isize > 32
     }
@@ -430,102 +440,128 @@ mod imp {
 
     /// 256 px icon from an .exe/.dll/.ico.
     pub fn extract_icon(file: &str, index: i32) -> Option<image::RgbaImage> {
-        use windows_sys::Win32::Graphics::Gdi::*;
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let w = wide(file);
-        unsafe {
-            for size in [256, 128, 64, 48, 32] {
-                let mut hicon: HICON = std::ptr::null_mut();
-                let mut id = 0u32;
-                let n = PrivateExtractIconsW(w.as_ptr(), index, size, size, &mut hicon, &mut id, 1, 0);
-                if n == 0 || n == u32::MAX || hicon.is_null() {
-                    continue;
-                }
-                let mut info: ICONINFO = std::mem::zeroed();
-                let mut img = None;
-                if GetIconInfo(hicon, &mut info) != 0 && !info.hbmColor.is_null() {
-                    let mut bm: BITMAP = std::mem::zeroed();
-                    GetObjectW(info.hbmColor, std::mem::size_of::<BITMAP>() as i32, &mut bm as *mut _ as *mut _);
-                    let (bw, bh) = (bm.bmWidth.max(1) as u32, bm.bmHeight.max(1) as u32);
-                    let mut bi: BITMAPINFO = std::mem::zeroed();
-                    bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
-                    bi.bmiHeader.biWidth = bw as i32;
-                    bi.bmiHeader.biHeight = -(bh as i32);
-                    bi.bmiHeader.biPlanes = 1;
-                    bi.bmiHeader.biBitCount = 32;
-                    bi.bmiHeader.biCompression = BI_RGB;
-                    let mut buf = vec![0u8; (bw * bh * 4) as usize];
-                    let dc = CreateCompatibleDC(std::ptr::null_mut());
-                    let lines = GetDIBits(dc, info.hbmColor, 0, bh, buf.as_mut_ptr() as *mut _, &mut bi, DIB_RGB_COLORS);
-                    DeleteDC(dc);
-                    if lines > 0 {
-                        for px in buf.chunks_mut(4) {
-                            px.swap(0, 2);
-                        }
-                        if buf.chunks(4).all(|p| p[3] == 0) {
-                            for px in buf.chunks_mut(4) {
-                                px[3] = 255;
-                            }
-                        }
-                        img = image::RgbaImage::from_raw(bw, bh, buf);
-                    }
-                }
-                if !info.hbmColor.is_null() {
-                    DeleteObject(info.hbmColor);
-                }
-                if !info.hbmMask.is_null() {
-                    DeleteObject(info.hbmMask);
-                }
-                DestroyIcon(hicon);
-                if img.is_some() {
-                    return img;
-                }
+        for size in [256, 128, 64, 48, 32] {
+            let mut hicon: HICON = std::ptr::null_mut();
+            let mut id = 0u32;
+            let n = unsafe { PrivateExtractIconsW(w.as_ptr(), index, size, size, &mut hicon, &mut id, 1, 0) };
+            if n == 0 || n == u32::MAX || hicon.is_null() {
+                continue;
+            }
+            let img = unsafe { icon_image(hicon) };
+            if img.is_some() {
+                return img;
             }
         }
         None
     }
 
-    fn powershell(script: &str) -> Option<String> {
-        let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .ok()?;
-        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    /// The picture of an icon handle; the icon is freed.
+    unsafe fn icon_image(hicon: windows_sys::Win32::UI::WindowsAndMessaging::HICON) -> Option<image::RgbaImage> {
+        use windows_sys::Win32::Graphics::Gdi::*;
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let mut info: ICONINFO = std::mem::zeroed();
+        let mut img = None;
+        if GetIconInfo(hicon, &mut info) != 0 && !info.hbmColor.is_null() {
+            let mut bm: BITMAP = std::mem::zeroed();
+            GetObjectW(info.hbmColor, std::mem::size_of::<BITMAP>() as i32, &mut bm as *mut _ as *mut _);
+            let (bw, bh) = (bm.bmWidth.max(1) as u32, bm.bmHeight.max(1) as u32);
+            let mut bi: BITMAPINFO = std::mem::zeroed();
+            bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            bi.bmiHeader.biWidth = bw as i32;
+            bi.bmiHeader.biHeight = -(bh as i32);
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            bi.bmiHeader.biCompression = BI_RGB;
+            let mut buf = vec![0u8; (bw * bh * 4) as usize];
+            let dc = CreateCompatibleDC(std::ptr::null_mut());
+            let lines = GetDIBits(dc, info.hbmColor, 0, bh, buf.as_mut_ptr() as *mut _, &mut bi, DIB_RGB_COLORS);
+            DeleteDC(dc);
+            if lines > 0 {
+                for px in buf.chunks_mut(4) {
+                    px.swap(0, 2);
+                }
+                if buf.chunks(4).all(|p| p[3] == 0) {
+                    for px in buf.chunks_mut(4) {
+                        px[3] = 255;
+                    }
+                }
+                img = image::RgbaImage::from_raw(bw, bh, buf);
+            }
+        }
+        if !info.hbmColor.is_null() {
+            DeleteObject(info.hbmColor);
+        }
+        if !info.hbmMask.is_null() {
+            DeleteObject(info.hbmMask);
+        }
+        DestroyIcon(hicon);
+        img
     }
 
-    fn ps_quote(s: &str) -> String {
-        format!("'{}'", s.replace('\'', "''"))
+    /// Waits until a process has quit, at most `ms` milliseconds.
+    pub fn wait_for_exit(pid: u32, ms: u32) {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+        unsafe {
+            let p = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+            if !p.is_null() {
+                WaitForSingleObject(p, ms);
+                CloseHandle(p);
+            }
+        }
+    }
+
+    /// COM for the current thread while the value lives.
+    struct Com(bool);
+    impl Com {
+        fn start() -> Com {
+            use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+            // Fails when the thread already uses COM the other way, which is fine too.
+            Com(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok())
+        }
+    }
+    impl Drop for Com {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { windows::Win32::System::Com::CoUninitialize() }
+            }
+        }
     }
 
     /// (target, arguments, icon file + index) of a .lnk shortcut.
     pub fn resolve_shortcut(lnk: &str) -> Option<(String, String, Option<(String, i32)>)> {
-        let out = powershell(&format!(
-            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut({}); Write-Output $s.TargetPath; Write-Output $s.Arguments; Write-Output $s.IconLocation",
-            ps_quote(lnk)
-        ))?;
-        let mut l = out.lines();
-        let target = l.next()?.trim().to_string();
-        let args = l.next().unwrap_or("").trim().to_string();
-        let icon = l.next().unwrap_or("").trim().to_string();
-        let icon = icon.rsplit_once(',').and_then(|(f, i)| {
-            let f = std::env::var("SystemRoot").map(|r| f.replace("%SystemRoot%", &r)).unwrap_or(f.to_string());
-            (!f.trim().is_empty()).then(|| (f.trim().to_string(), i.trim().parse().unwrap_or(0)))
-        });
-        Some((if target.is_empty() { lnk.to_string() } else { target }, args, icon))
+        use windows::core::{Interface, HSTRING};
+        use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ};
+        use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+        let text = |b: &[u16]| String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]).trim().to_string();
+        let _com = Com::start();
+        unsafe {
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+            link.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(lnk), STGM_READ).ok()?;
+            let (mut target, mut args, mut icon, mut index) = ([0u16; 1024], [0u16; 1024], [0u16; 1024], 0i32);
+            let _ = link.GetPath(&mut target, std::ptr::null_mut(), 0);
+            let _ = link.GetArguments(&mut args);
+            let _ = link.GetIconLocation(&mut icon, &mut index);
+            let (target, icon) = (text(&target), text(&icon));
+            let icon = std::env::var("SystemRoot").map(|r| icon.replace("%SystemRoot%", &r)).unwrap_or(icon);
+            Some((if target.is_empty() { lnk.to_string() } else { target }, text(&args), (!icon.is_empty()).then_some((icon, index))))
+        }
     }
 
     /// Small (32 px) icon Windows associates with any file type.
     pub fn associated_icon(path: &str) -> Option<image::RgbaImage> {
-        let tmp = std::env::temp_dir().join(format!("litedock-icon-{}.png", std::process::id()));
-        powershell(&format!(
-            "Add-Type -AssemblyName System.Drawing; $i=[System.Drawing.Icon]::ExtractAssociatedIcon({}); $i.ToBitmap().Save({}, [System.Drawing.Imaging.ImageFormat]::Png)",
-            ps_quote(path),
-            ps_quote(&tmp.to_string_lossy())
-        ))?;
-        let img = image::open(&tmp).ok().map(|i| i.to_rgba8());
-        let _ = std::fs::remove_file(&tmp);
-        img
+        use windows_sys::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
+        let _com = Com::start();
+        unsafe {
+            let mut info: SHFILEINFOW = std::mem::zeroed();
+            let ok = SHGetFileInfoW(wide(path).as_ptr(), 0, &mut info, std::mem::size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON);
+            if ok == 0 || info.hIcon.is_null() {
+                return None;
+            }
+            icon_image(info.hIcon)
+        }
     }
 
     pub fn set_autostart(enabled: bool) {
@@ -568,6 +604,7 @@ mod imp {
     pub fn restart_elevated() -> bool {
         false
     }
+    pub fn wait_for_exit(_: u32, _: u32) {}
     pub fn running_processes() -> std::collections::HashSet<String> {
         Default::default()
     }
@@ -594,5 +631,37 @@ mod tests {
         assert!(autostart_is_for(&entry, &installed.to_uppercase()));
         assert!(!autostart_is_for(&entry, r"C:\Users\me\Desktop\LiteDock test\LiteDock.exe"));
         assert!(!autostart_is_for("", installed));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reads_shortcuts_and_file_icons() {
+        use windows::core::{Interface, HSTRING};
+        use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+        use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+        let dir = std::env::temp_dir().join(format!("litedock-lnk-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (lnk, txt) = (dir.join("Käyttö.lnk"), dir.join("note.txt"));
+        std::fs::write(&txt, "x").unwrap();
+        let root = std::env::var("SystemRoot").unwrap();
+        let exe = format!(r"{root}\System32\notepad.exe");
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
+            link.SetPath(&HSTRING::from(&exe)).unwrap();
+            link.SetArguments(&HSTRING::from("/p a.txt")).unwrap();
+            link.SetIconLocation(&HSTRING::from(r"%SystemRoot%\System32\shell32.dll"), 3).unwrap();
+            link.cast::<IPersistFile>().unwrap().Save(&HSTRING::from(lnk.as_os_str()), true).unwrap();
+        }
+        let (target, args, icon) = super::imp::resolve_shortcut(&lnk.to_string_lossy()).unwrap();
+        assert!(target.eq_ignore_ascii_case(&exe), "{target}");
+        assert_eq!(args, "/p a.txt");
+        let (file, index) = icon.unwrap();
+        assert!(file.eq_ignore_ascii_case(&format!(r"{root}\System32\shell32.dll")), "{file}");
+        assert_eq!(index, 3);
+        assert!(super::imp::extract_icon(&file, index).is_some());
+        assert!(super::imp::associated_icon(&txt.to_string_lossy()).is_some());
+        assert!(super::imp::resolve_shortcut(&dir.join("missing.lnk").to_string_lossy()).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

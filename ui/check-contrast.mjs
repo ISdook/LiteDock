@@ -2,7 +2,7 @@
 //
 // Reads the colour tokens from ui/style.css and the accent maths from ui/theme.js, works out the effective
 // colour of every glass surface over the brightest and the darkest spot of the canvas behind it (the warm glow
-// in Dark, the accent glow in OLED, the brightest wallpaper colour in Liquid Glass, with the backdrop's colour boost), and checks WCAG AA:
+// in Dark, the accent glow in OLED, the brightest key glow, in any hue, in Liquid Glass, with the backdrop's colour boost), and checks WCAG AA:
 //   text ≥ 4.5:1 (body, secondary and helper text, accent-coloured text, text on accent pills incl. their sheen)
 //   UI ≥ 3:1 (accent borders and focus rings).
 // It also checks that theme.js' PANEL (what accents are made readable against) is at least as bright as the
@@ -71,6 +71,11 @@ const SHEEN_AT_TEXT = parseFloat((themeSrc.match(/SHEEN_AT_TEXT = ([\d.]+)/) || 
 const PRESETS = [...readFileSync(here("./app.js"), "utf8").matchAll(/\["(#[0-9a-f]{6})", "[^"]+"\]/g)].map((m) => m[1]);
 PRESETS.push(Theme.MONO); // White controls
 
+// key-glow.js, for its cap: the brightest a key picture of any colour can glow
+vm.runInContext(readFileSync(here("./key-glow.js"), "utf8"), Object.assign(sandbox, { document: { ...sandbox.document, readyState: "loading", addEventListener() {} } }));
+const KeyGlow = sandbox.KeyGlow;
+const HUES = ["#ffffff", "#ff0000", "#ff8000", "#ffff00", "#00ff00", "#00ffff", "#0080ff", "#0000ff", "#8000ff", "#ff00ff", "#ff0080", "#ff8080", "#80ff80", "#8080ff"].map(hex);
+
 let fails = 0;
 const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL " + msg); } };
 const SAT = 1.4; // the most any backdrop filter boosts colour
@@ -82,19 +87,20 @@ for (const theme of THEMES) {
     // Backdrops: plain canvas, and the brightest spot of the glow behind the glass.
     let glow;
     if (theme === "dark") glow = over({ rgb: [165, 92, 38], a: 0.22 }, bg);
-    else if (theme === "glass") glow = hex(t["--wall-peak"]);
+    else if (theme === "glass") glow = null;
     else glow = over({ rgb: hex(accent), a: 0.04 }, over({ rgb: hex(accent), a: 0.08 }, bg));
-    const backdrops = [bg, saturate(glow, SAT)];
+    const glows = glow ? [glow] : HUES.map(KeyGlow.cap); // key-glow.js darkens every pixel to its PEAK
+    const backdrops = [bg, ...glows.map((g) => saturate(g, SAT))];
     const surfaces = {
       solid: t["--solid"],
       ...(theme !== "glass" ? { frosted: t["--panel"] } : {
         "liquid bars": t["--glass-bg"], "liquid panes": t["--glass-bg-content"], "liquid dialog": t["--glass-bg-elevated"],
-        "liquid wallpaper": "rgba(0, 0, 0, 0)", // headings and notes sit straight on it
+        "liquid canvas": "rgba(0, 0, 0, 0)", // headings and notes sit straight on it
       }),
     };
     const d = Theme.derive(accent, theme);
     for (const [name, fill] of Object.entries(surfaces)) {
-      for (const b of name === "liquid wallpaper" ? [glow] : backdrops) {
+      for (const b of name === "liquid canvas" ? glows : backdrops) {
         const panel = over(parse(fill), b);
         for (const tok of ["--text", "--text-strong", "--muted", "--faint"]) {
           const r = ratio(hex(t[tok]), panel);

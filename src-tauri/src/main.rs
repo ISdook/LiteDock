@@ -239,7 +239,7 @@ fn theme_bg(mode: &str) -> tauri::window::Color {
 }
 
 /// Windows 11 title bar and window border colours, so the top of the window follows the theme
-/// (see litedock_core::frame): pure black in OLED, the window's navy in Dark, the wallpaper's blue in Liquid Glass.
+/// (see litedock_core::frame): pure black in OLED, the window's navy in Dark, near-black in Liquid Glass.
 /// Windows 10 ignores these and keeps its dark frame.
 #[cfg(windows)]
 fn set_caption_color(app: &AppHandle, w: &tauri::WebviewWindow) {
@@ -2087,6 +2087,8 @@ fn html_label(uuid: &str) -> String {
 }
 
 fn main() {
+    os::wait_for_previous();
+    updater::clean_up();
     let hidden = std::env::args().any(|a| a == "--hidden");
     // Started by the updater: always open the window so the user sees the new version.
     // --show: started by "Restart as administrator", open the window too.

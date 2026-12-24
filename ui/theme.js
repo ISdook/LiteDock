@@ -1,6 +1,6 @@
 "use strict";
-// LiteDock theme engine: Dark (default) / OLED (true black) / Liquid Glass ("glass": clear panes over a colourful
-// wallpaper) + a custom accent colour (steel blue by default).
+// LiteDock theme engine: Dark (default) / OLED (true black) / Liquid Glass ("glass": clear panes over a glow in
+// the colours of the keys) + a custom accent colour (steel blue by default).
 // Light and System were removed in 0.5.5: a saved "light" or "system" opens as Dark.
 // Loaded synchronously in <head> (before the stylesheet paints), so the saved theme
 // is on the page before the first frame — no flash. Switching only changes the
@@ -11,8 +11,8 @@
   const MODES = ["dark", "oled", "glass"];
   // Panels the accent has to stay readable on (mostly what text and borders sit on): the brightest
   // effective colour of the glass panels in style.css (Liquid Glass over the warm glow in Dark, smoked glass
-  // over the accent-tinted glow in OLED, clear glass over the wallpaper in Liquid Glass). ui/check-contrast.mjs checks these against the CSS tokens.
-  const PANEL = { dark: "#222222", oled: "#171717", glass: "#17626f" };
+  // over the accent-tinted glow in OLED, clear glass over the key glow in Liquid Glass). ui/check-contrast.mjs checks these against the CSS tokens.
+  const PANEL = { dark: "#222222", oled: "#171717", glass: "#474747" };
   // Dark ink for text on accent fills (the design system's pairing: steel blue with #0B0F17, semibold).
   const INK = [11, 15, 23];
   // The default steel blue uses the design system's exact hover / pressed shades.

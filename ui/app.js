@@ -1224,6 +1224,7 @@ async function loadPreviews() {
   // A newer request (or a page switch) has started since: this reply is out of date.
   if (n !== previewsSeq || loc.sceneId !== st.sceneId || loc.page !== st.page) return;
   previews = list;
+  window.KeyGlow?.set(previews);
   // Only the pictures change: swap them in place, so a page that is still sliding in isn't redrawn under it.
   document.querySelectorAll("#keys .key").forEach((el, i) => {
     const img = el.querySelector(":scope > img");
@@ -1917,7 +1918,7 @@ const ACCENT_PRESETS = [
 const MODE_HINTS = {
   dark: "Deep navy panels with a soft warm glow behind the cards.",
   oled: "True black, with thin outlines between parts. Easiest on OLED screens.",
-  glass: "Clear glass over a colourful backdrop that bends at the edges of every panel.",
+  glass: "Clear glass that glows softly in the colours of your keys and bends the light at its edges.",
 };
 const Theme = window.LiteDockTheme;
 // Settings > Appearance > Glass strength: for the Liquid Glass theme.

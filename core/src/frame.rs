@@ -4,7 +4,7 @@
 //! - OLED: pure black bar and border with dimmed title text (kind to OLED screens:
 //!   no lit band across the top and no bright static text).
 //! - Dark: the navy of the window, with a neutral hairline.
-//! - Liquid Glass: the deep blue of the wallpaper's top edge, with a faint accent-tinted rim like the panes.
+//! - Liquid Glass: the near-black of the canvas, with a faint accent-tinted rim like the panes.
 //!
 //! Windows' own "Transparency effects" off means solid surfaces in the window, so the frame follows.
 
@@ -44,8 +44,8 @@ pub fn frame_colors(mode: &str, accent: Option<&str>, os_transparency: bool) -> 
     match mode {
         "oled" => FrameColors { caption: [0, 0, 0], border: [0, 0, 0], text: [0x9a, 0xa1, 0xad] },
         "glass" => {
-            // --bg in ui/style.css and the top edge of ui/assets/glass-wall.webp
-            let caption = [0x0f, 0x13, 0x2e];
+            // --bg in ui/style.css and the top edge of the glow (ui/key-glow.js)
+            let caption = [0x0b, 0x0d, 0x12];
             let accent = accent.and_then(parse_hex).unwrap_or(DEFAULT_ACCENT);
             FrameColors { caption, border: mix(accent, caption, 0.42), text }
         }
@@ -79,7 +79,7 @@ mod tests {
         let (dark, oled, glass) = (frame_colors("dark", None, true), frame_colors("oled", None, true), frame_colors("glass", None, true));
         assert_ne!(dark.caption, oled.caption);
         assert_ne!(dark.caption, glass.caption);
-        assert_eq!(glass.caption, [0x0f, 0x13, 0x2e]);
+        assert_eq!(glass.caption, [0x0b, 0x0d, 0x12]);
         // unknown themes are Dark; Windows transparency off draws Dark solid and leaves Liquid Glass' bar alone
         assert_eq!(frame_colors("weird", None, true), dark);
         assert_ne!(frame_colors("dark", None, false), dark);

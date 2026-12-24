@@ -175,36 +175,65 @@ pub fn download_update_with(info: &UpdateInfo, progress: &mut dyn FnMut(u64, Opt
     Err("LiteDock.exe was not found in the portable zip.".into())
 }
 
-/// Applies the update after we exit, then starts the new version with `--updated`,
+/// Puts the new program `new` in the place of `exe`, which may be running: Windows lets a running program be
+/// renamed, so the old one steps aside as LiteDock.old (removed at the next start).
+fn swap_exe(new: &Path, exe: &Path) -> Result<(), String> {
+    let old = exe.with_extension("old");
+    let _ = std::fs::remove_file(&old);
+    std::fs::rename(exe, &old).map_err(|e| format!("LiteDock.exe can't be replaced: {e}"))?;
+    if let Err(e) = std::fs::copy(new, exe) {
+        let _ = std::fs::remove_file(exe);
+        let _ = std::fs::rename(&old, exe);
+        return Err(format!("LiteDock.exe can't be replaced: {e}"));
+    }
+    let _ = std::fs::remove_file(new);
+    Ok(())
+}
+
+/// Removes what a portable update left behind.
+pub fn clean_up() {
+    if let (Some(_), Ok(exe)) = (portable_dir(), std::env::current_exe()) {
+        let _ = std::fs::remove_file(exe.with_extension("old"));
+    }
+}
+
+/// Applies the update; the caller quits right after. The new version starts with `--updated`,
 /// which opens its window (with What's new) even when LiteDock normally starts minimized.
 pub fn launch_update(update: &Path) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
+    if !cfg!(windows) {
+        return Err("Updating is only supported on Windows.".into());
+    }
+    if portable_dir().is_some() {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let flag = " --updated";
-        let apply = if portable_dir().is_some() {
-            format!("move /Y \"{}\" \"{}\" >nul", update.display(), exe.display())
-        } else {
-            format!("\"{}\" /S", update.display())
-        };
-        let script = format!("ping -n 3 127.0.0.1 >nul & {apply} & start \"\" \"{}\"{flag}", exe.display());
-        std::process::Command::new("cmd")
-            .raw_arg(format!("/C \"{script}\""))
-            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        swap_exe(update, &exe)?;
+        std::process::Command::new(&exe)
+            .args(["--updated", crate::os::WAIT_ARG, &std::process::id().to_string()])
             .spawn()
             .map_err(|e| e.to_string())?;
-        Ok(())
+    } else {
+        // The installer closes a LiteDock that is still running, and /R starts the new one with what follows /ARGS.
+        std::process::Command::new(update).args(["/S", "/R", "/ARGS", "--updated"]).spawn().map_err(|e| e.to_string())?;
     }
-    #[cfg(not(windows))]
-    {
-        let _ = update;
-        Err("Updating is only supported on Windows.".into())
-    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn portable_update_swaps_the_program() {
+        let dir = std::env::temp_dir().join(format!("litedock-swap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (new, exe) = (dir.join("new.exe"), dir.join("LiteDock.exe"));
+        std::fs::write(&exe, "old").unwrap();
+        assert!(super::swap_exe(&new, &exe).is_err()); // nothing to put there: the old program stays
+        assert_eq!(std::fs::read_to_string(&exe).unwrap(), "old");
+        std::fs::write(&new, "new").unwrap();
+        super::swap_exe(&new, &exe).unwrap();
+        assert_eq!(std::fs::read_to_string(&exe).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(dir.join("LiteDock.old")).unwrap(), "old");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn versions() {
         assert!(super::is_newer("v0.2.0", "0.1.9"));

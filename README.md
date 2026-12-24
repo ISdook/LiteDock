@@ -81,7 +81,7 @@ The **Keyboard** view sets up the K1 Pro itself, and the settings are stored in 
 
 ## Look
 
-**Settings → Appearance & style:** three themes, Dark, OLED (true black) and Liquid Glass (clear glass over a colourful backdrop, with a strength slider), an accent colour or plain white controls, zoom from 67% to 150% (`Ctrl` `+` / `-` / `0`), and Reduce motion.
+**Settings → Appearance & style:** three themes, Dark, OLED (true black) and Liquid Glass (clear glass that glows in the colours of your keys, with a strength slider), an accent colour or plain white controls, zoom from 67% to 150% (`Ctrl` `+` / `-` / `0`), and Reduce motion.
 
 ## Backups, updates and problems
 
