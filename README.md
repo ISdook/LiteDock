@@ -26,9 +26,25 @@
 
 The full list is in the [changelog](CHANGELOG.md).
 
+## Pictures
+
 | Dark | OLED |
 | --- | --- |
 | ![The editor in the Dark theme](docs/screenshots/editor-dark.png) | ![The editor in the OLED theme](docs/screenshots/editor-oled.png) |
+
+| Liquid Glass takes the colours of the page | Right-click menus |
+| --- | --- |
+| ![Another page in Liquid Glass, with a red and green glow from its keys](docs/screenshots/page-glow.png) | ![A key's right-click menu with the list of actions open](docs/screenshots/menu.png) |
+
+| Keyboard lighting | Settings |
+| --- | --- |
+| ![The Keyboard view with the lighting effects](docs/screenshots/keyboard.png) | ![The Appearance & style page with the three themes](docs/screenshots/settings.png) |
+
+<p align="center">
+  <img src="docs/screenshots/tray-dark.png" width="250" alt="Tray menu in Dark">
+  <img src="docs/screenshots/tray-oled.png" width="250" alt="Tray menu in OLED">
+  <img src="docs/screenshots/tray-glass.png" width="250" alt="Tray menu in Liquid Glass">
+</p>
 
 *The pictures show the real interface with sample data.*
 

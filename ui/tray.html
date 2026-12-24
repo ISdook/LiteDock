@@ -57,6 +57,7 @@
   }
   /* the light behind the glass, drawn by the editor from the key pictures (ui/key-glow.js) */
   .key-glow { display: none; }
+  body { isolation: isolate; }
   [data-glass="liquid"] .key-glow { display: block; position: fixed; inset: 0; z-index: -1; pointer-events: none; animation: none !important; }
   .key-glow i { position: absolute; inset: 0; background-size: 100% 100%; }
   [data-theme="glass"][data-glass="liquid"] { --card: rgba(28, 32, 44, .42); }
@@ -81,9 +82,9 @@
   body { min-height: 100%; padding: 10px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); }
   @keyframes rise { from { opacity: 0; transform: translateY(var(--rise)); } to { opacity: 1; transform: none; } }
   body.anim > * { animation: rise var(--dur-view) var(--ease-settle) both; }
-  body.anim > *:nth-child(2) { animation-delay: var(--stagger); }
-  body.anim > *:nth-child(3) { animation-delay: calc(var(--stagger) * 2); }
-  body.anim > *:nth-child(4) { animation-delay: calc(var(--stagger) * 3); }
+  body.anim > *:nth-child(3) { animation-delay: var(--stagger); }
+  body.anim > *:nth-child(4) { animation-delay: calc(var(--stagger) * 2); }
+  body.anim > *:nth-child(5) { animation-delay: calc(var(--stagger) * 3); }
 
   /* header */
   .head { display: flex; align-items: center; gap: 10px; padding: 4px 4px 2px; }
@@ -189,6 +190,7 @@
 </style>
 </head>
 <body>
+<div class="key-glow" aria-hidden="true"></div>
   <div class="head">
     <img class="logo" src="assets/icon-64.png" alt="" width="34" height="34" />
     <div class="who">
