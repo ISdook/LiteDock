@@ -19,13 +19,15 @@
 
 ## Screenshots
 
-| OLED theme | Keyboard lighting |
+| Liquid Glass theme | OLED theme |
 | --- | --- |
-| ![Editor in the OLED theme](docs/screenshots/editor-oled.png) | ![Keyboard view with lighting effects](docs/screenshots/keyboard.png) |
+| ![Editor in the Liquid Glass theme](docs/screenshots/editor-glass.png) | ![Editor in the OLED theme](docs/screenshots/editor-oled.png) |
 
-| Settings | Tray menu |
+| Keyboard lighting | Settings |
 | --- | --- |
-| ![Appearance settings](docs/screenshots/settings.png) | <img src="docs/screenshots/tray.png" width="300" alt="Tray menu"> |
+| ![Keyboard view with lighting effects](docs/screenshots/keyboard.png) | ![Appearance settings](docs/screenshots/settings.png) |
+
+<p align="center"><img src="docs/screenshots/tray.png" width="300" alt="Tray menu"></p>
 
 *The pictures show the real interface with sample data.*
 
@@ -79,7 +81,7 @@ The **Keyboard** view sets up the K1 Pro itself, and the settings are stored in 
 
 ## Look
 
-**Settings → Appearance & style:** Dark or OLED (true black), an accent colour, Liquid Glass, Frosted or Solid panels, glass strength, zoom from 67% to 150% (`Ctrl` `+` / `-` / `0`), and Reduce motion.
+**Settings → Appearance & style:** three themes, Dark, OLED (true black) and Liquid Glass (clear glass over a colourful backdrop, with a strength slider), an accent colour or plain white controls, zoom from 67% to 150% (`Ctrl` `+` / `-` / `0`), and Reduce motion.
 
 ## Backups, updates and problems
 

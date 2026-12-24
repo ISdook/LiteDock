@@ -1,5 +1,5 @@
 // Renders LiteDock's UI in Chromium (the engine behind WebView2) with a stand-in backend, and saves
-// screenshots of the main views in each theme and material, plus a report of what the page did.
+// screenshots of the main views in each theme, plus a report of what the page did.
 //   npm install --no-save playwright && npx playwright install chromium
 //   node tools/ui-shots/shots.mjs <out-dir>
 // Used by the ui-shots job in .github/workflows/build.yml (run the workflow by hand). Nothing here ships with the app.
@@ -22,7 +22,7 @@ const browser = await chromium.launch({ args: ["--force-color-profile=srgb", "--
 
 // zoom: the editor's zoom in percent. WebView2's zoom lays the page out in a smaller (or larger) CSS
 // viewport drawn at a higher (or lower) pixel ratio, which is exactly a viewport of w/zoom at that ratio.
-async function open({ theme = "dark", glass = "liquid", file = "index.html", w = 1360, h = 860, keepMotion = true, zoom = 100 } = {}) {
+async function open({ theme = "dark", transparency = true, file = "index.html", w = 1360, h = 860, keepMotion = true, zoom = 100 } = {}) {
   const z = zoom / 100;
   const ctx = await browser.newContext({ viewport: { width: Math.round(w / z), height: Math.round(h / z) }, deviceScaleFactor: z });
   const p = await ctx.newPage();
@@ -30,11 +30,10 @@ async function open({ theme = "dark", glass = "liquid", file = "index.html", w =
   p.on("pageerror", (e) => console.log("page error:", e.message));
   const d = structuredClone(data);
   d.cfg.settings.theme = theme;
-  d.cfg.settings.glass = glass;
   if (zoom !== 100) d.cfg.settings.zoom = zoom;
   await p.addInitScript(`
     window.__LD_DATA = ${JSON.stringify(d)};
-    window.__LD_THEME = ${JSON.stringify({ mode: theme, accent: "#7389a9", glass, transparency: true })};
+    window.__LD_THEME = ${JSON.stringify({ mode: theme, accent: "#7389a9", transparency })};
     window.__raf = 0;
     const _raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (f) => { window.__raf++; return _raf(f); };
@@ -79,7 +78,7 @@ for (const theme of ["dark", "oled", "glass"]) {
   await p.hover("#lib-tabs button >> nth=1");
   await p.mouse.move(1270, 95);
   await p.waitForTimeout(200);
-  await shot(p, `${theme}-liquid-main`);
+  await shot(p, `${theme}-main`);
   // update banner + toast over the content
   await p.evaluate(() => {
     const b = document.querySelector("#update-banner");
@@ -88,45 +87,45 @@ for (const theme of ["dark", "oled", "glass"]) {
     window.toast("Saved: key 2 now opens Spotify.");
   });
   await p.waitForTimeout(500);
-  await shot(p, `${theme}-liquid-banner-toast`);
+  await shot(p, `${theme}-banner-toast`);
   // close-up of the toast and the scenes card edge (refraction along the rim)
   const tb = await p.locator("#toast").boundingBox();
-  if (tb) await shot(p, `${theme}-liquid-toast-closeup`, { clip: { x: tb.x - 30, y: tb.y - 30, width: Math.min(tb.width + 60, 700), height: tb.height + 60 } });
+  if (tb) await shot(p, `${theme}-toast-closeup`, { clip: { x: tb.x - 30, y: tb.y - 30, width: Math.min(tb.width + 60, 700), height: tb.height + 60 } });
   // confirm dialog
   // (askConfirm's promise only settles when the dialog closes, so it isn't returned to the test)
   await p.evaluate(() => { window.askConfirm?.({ title: "Delete page 2?", body: "Its keys and knob setup are removed. This can't be undone.", ok: "Delete page", danger: true }); });
   await p.waitForTimeout(600);
-  await shot(p, `${theme}-liquid-dialog`);
+  await shot(p, `${theme}-dialog`);
   report.checks[theme].dialogBackdrop = await p.evaluate(() => getComputedStyle(document.querySelector("dialog.confirm[open]") || document.querySelector("dialog[open]")).backdropFilter);
   await p.keyboard.press("Escape");
   await p.waitForTimeout(400);
   // Settings > Appearance, with the material control, switch and slider
   await p.evaluate(() => window.openSettings("appearance"));
   await p.waitForTimeout(700);
-  await shot(p, `${theme}-liquid-settings`);
+  await shot(p, `${theme}-settings`);
   await p.evaluate(() => { document.querySelector(".set-main").scrollTop = 420; });
   await p.waitForTimeout(300);
   const thumb = await p.locator(".theme-preview .demo-range").boundingBox();
   if (thumb) { await p.mouse.move(thumb.x + thumb.width * 0.6, thumb.y + thumb.height / 2); await p.mouse.down(); await p.mouse.move(thumb.x + thumb.width * 0.7, thumb.y + thumb.height / 2); }
   await p.waitForTimeout(300);
-  await shot(p, `${theme}-liquid-settings-controls`);
+  await shot(p, `${theme}-settings-controls`);
   if (thumb) await p.mouse.up();
   // Glass strength slider: turned up, then the main view at that strength, then turned down
   const setStrength = (v) => p.evaluate((v) => { const r = document.querySelector("#set-strength"); r.value = v; r.dispatchEvent(new Event("input", { bubbles: true })); }, v);
   await p.evaluate(() => { const r = document.querySelector("#set-strength-row"); document.querySelector(".set-main").scrollTop += r.getBoundingClientRect().top - 330; });
   await setStrength(100);
   await p.waitForTimeout(400);
-  await shot(p, `${theme}-liquid-strength-100-settings`);
+  await shot(p, `${theme}-strength-100-settings`);
   report.checks[theme].strength100 = await p.evaluate(() => ({ k: getComputedStyle(document.documentElement).getPropertyValue("--glass-k"), saved: window.__saved?.settings?.glassStrength ?? null, lens: document.querySelector("feDisplacementMap")?.getAttribute("scale") }));
   await p.keyboard.press("Escape");
   await p.waitForTimeout(400);
-  await shot(p, `${theme}-liquid-strength-100-main`);
+  await shot(p, `${theme}-strength-100-main`);
   await p.evaluate(() => window.openSettings("appearance"));
   await p.waitForTimeout(500);
   await setStrength(10);
   await p.keyboard.press("Escape");
   await p.waitForTimeout(400);
-  await shot(p, `${theme}-liquid-strength-10-main`);
+  await shot(p, `${theme}-strength-10-main`);
   await p.evaluate(() => window.openSettings("appearance"));
   await p.waitForTimeout(500);
   await setStrength(50);
@@ -135,7 +134,7 @@ for (const theme of ["dark", "oled", "glass"]) {
   // Keyboard view: section bar with the sliding pill, effect tiles, sliders
   await p.click('.viewseg button[data-view="keyboard"]');
   await p.waitForTimeout(900);
-  await shot(p, `${theme}-liquid-keyboard`);
+  await shot(p, `${theme}-keyboard`);
   // Settings pages in the grouped layout (side list under uppercase headings, one card per section,
   // status boxes, "Good to know"), at the top of each page.
   await p.evaluate(() => {
@@ -182,19 +181,17 @@ for (const theme of ["dark", "oled", "glass"]) {
     await ctx.close();
   }
 
-  // Frosted and Solid, for comparison
-  for (const glass of ["frosted", "solid"]) {
-    ({ p, ctx } = await open({ theme, glass }));
-    await shot(p, `${theme}-${glass}-main`);
-    report.checks[`${theme}-${glass}`] = { errors: await errs(p), refract: await p.evaluate(() => document.documentElement.getAttribute("data-refract")), filters: await p.evaluate(() => window.LiteDockGlass?.filters()) };
-    await ctx.close();
-  }
+  // Windows' Transparency effects off: solid surfaces
+  ({ p, ctx } = await open({ theme, transparency: false }));
+  await shot(p, `${theme}-solid-main`);
+  report.checks[`${theme}-solid`] = { errors: await errs(p) };
+  await ctx.close();
 
   // Tray menu
   ({ p, ctx } = await open({ theme, file: "tray.html", w: 300, h: 360 }));
   await p.hover(".item >> nth=1");
   await p.waitForTimeout(300);
-  await shot(p, `${theme}-liquid-tray`);
+  await shot(p, `${theme}-tray`);
   await ctx.close();
 }
 

@@ -8,7 +8,7 @@ import { browser, open } from "./sample.mjs";
 
 const out = path.resolve(process.argv[2] || "ui-film");
 const theme = process.argv[3] || "oled";
-const only = process.argv[4]; // one part, for a quick look
+const only = process.argv[4]; // some parts, comma-separated ("deck,bar"): run a few at once, then join them
 mkdirSync(out, { recursive: true });
 const DT = 1000 / 60;
 
@@ -64,6 +64,18 @@ const row = (text) => p.locator(".gmenu:not(.closing) .gm-row", { has: p.locator
 const esc = async () => { await p.keyboard.press("Escape"); await wait(380); };
 
 const parts = {
+  async themes() { // start in Dark: node film.mjs <frames-dir> dark themes
+    await wait(900);
+    await click("#btn-more"); await wait(500); await to(row("Theme"), 0.3); await wait(500);
+    const [tx] = await at(row("OLED"), 0.6); await move(tx, y, 260);
+    await to(row("OLED")); await press(); await wait(1100);
+    await to(row("Liquid Glass")); await press(); await wait(1300);
+    await p.keyboard.press("Escape"); await wait(250); await esc(); await wait(500);
+    await click('#viewseg button[data-view="settings"]'); await wait(700);
+    await click('.set-tabs [data-pane="appearance"]'); await wait(900);
+    for (const m of ["dark", "oled", "glass"]) { await click(`#theme-modes [data-mode="${m}"]`); await wait(900); }
+    await click('#viewseg button[data-view="deck"]'); await wait(900);
+  },
   async deck() {
     await wait(700);
     await to("#scene-list li >> nth=0"); await to("#scene-list li >> nth=2"); await to("#scene-list li >> nth=1");
@@ -95,7 +107,7 @@ const parts = {
   async more() {
     await click("#btn-more"); await wait(550);
     await to(row("Theme")); await wait(550);
-    await to(row("Glass"), 0.3); await wait(700);
+    await to(row("Effects"), 0.3); await wait(700);
     await to(row("Accent colour"), 0.3); await wait(600);
     const [cx, cy] = await at(row("Violet"), 0.6); await move((await at(row("Accent colour"), 0.02))[0], y, 200); await move(cx, cy); await wait(120); await press(); await wait(500);
     await to(row("Cyan")); await press(); await wait(600);
@@ -131,5 +143,5 @@ const parts = {
     await click('dialog[open] button:text-is("Got it")'); await wait(1300);
   },
 };
-for (const [name, part] of Object.entries(parts)) if (!only || only.split(",").includes(name)) { await part(); console.log(name, n); }
+for (const [name, part] of Object.entries(parts)) if (only ? only.split(",").includes(name) : name !== "themes") { await part(); console.log(name, n); }
 await browser.close();

@@ -10,7 +10,7 @@ const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../do
 mkdirSync(out, { recursive: true });
 const save = (p, name) => p.screenshot({ path: path.join(out, name + ".png") });
 
-for (const theme of ["dark", "oled"]) {
+for (const theme of ["dark", "oled", "glass"]) {
   const { p, ctx } = await open({ theme });
   await save(p, `editor-${theme}`);
   if (theme === "dark") {

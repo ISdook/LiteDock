@@ -47,23 +47,22 @@ Start-Sleep -Seconds 15
 Stop-Process $wp -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 
-foreach ($combo in @("dark liquid", "dark frosted", "dark solid", "oled liquid", "oled frosted", "oled solid", "glass liquid")) {
-  $theme, $glass = $combo.Split(" ")
-  $dir = Join-Path $env:RUNNER_TEMP "ld-$theme-$glass"
+foreach ($theme in @("dark", "oled", "glass")) {
+  $dir = Join-Path $env:RUNNER_TEMP "ld-$theme"
   Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
   Expand-Archive $Zip -DestinationPath $dir
   $app = Join-Path $dir "LiteDock"
   New-Item -ItemType Directory -Force "$app/data" | Out-Null
-  "{`"version`":1,`"settings`":{`"theme`":`"$theme`",`"glass`":`"$glass`",`"openEditorOnStart`":true,`"showWhatsNew`":false,`"updateMode`":`"off`"}}" | Out-File -Encoding ascii "$app/data/config.json"
+  "{`"version`":1,`"settings`":{`"theme`":`"$theme`",`"openEditorOnStart`":true,`"showWhatsNew`":false,`"updateMode`":`"off`"}}" | Out-File -Encoding ascii "$app/data/config.json"
   $p = Start-Process -FilePath "$app/LiteDock.exe" -PassThru
   $h = [IntPtr]::Zero
   for ($i = 0; $i -lt 40 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $p.Refresh(); $h = $p.MainWindowHandle }
-  if ($h -eq [IntPtr]::Zero) { Write-Host "no window for $combo"; Stop-Process $p -Force; continue }
+  if ($h -eq [IntPtr]::Zero) { Write-Host "no window for $theme"; Stop-Process $p -Force; continue }
   [W]::MoveWindow($h, 0, 0, 1080, 680, $true) | Out-Null
   [W]::SetForegroundWindow($h) | Out-Null
   Start-Sleep -Seconds 7
-  $r = Save-Window $h "win-$theme-$glass"
-  if ($combo -eq "dark liquid") {
+  $r = Save-Window $h "win-$theme"
+  if ($theme -eq "dark") {
     # the whole screen once: the taskbar button and the tray icon show the app icon
     $bmp = New-Object System.Drawing.Bitmap $scr.Bounds.Width, $scr.Bounds.Height
     $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size)
@@ -78,7 +77,7 @@ foreach ($combo in @("dark liquid", "dark frosted", "dark solid", "oled liquid",
   # the Settings page: the gear in the slim navigation (window at its smallest size)
   [W]::Click($r.L + 38, $r.T + 415)
   Start-Sleep -Seconds 2
-  Save-Window $h "win-$theme-$glass-settings" | Out-Null
+  Save-Window $h "win-$theme-settings" | Out-Null
   Stop-Process $p -Force
   Start-Sleep -Seconds 1
 }

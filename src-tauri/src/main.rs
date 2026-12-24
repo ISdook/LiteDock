@@ -196,15 +196,8 @@ fn theme_settings(app: &AppHandle) -> (String, Option<String>) {
 /// The accent used when none is chosen (steel blue). Same as DEFAULT_ACCENT in ui/theme.js.
 const DEFAULT_ACCENT: &str = "#7389a9";
 
-/// The surface material from config.json ("liquid", "frosted", "solid"), or None when never chosen.
-fn glass_setting(app: &AppHandle) -> Option<String> {
-    let s = shared(app);
-    let e = s.engine.lock().unwrap();
-    e.cfg.settings.glass_mode().map(str::to_string)
-}
-
 /// Windows' own "Transparency effects" switch (Settings > Personalization > Colors). When it is off,
-/// LiteDock draws solid surfaces whatever its own glass setting says.
+/// LiteDock draws solid surfaces in every theme.
 #[cfg(windows)]
 fn os_transparency() -> bool {
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
@@ -225,7 +218,6 @@ fn theme_payload(app: &AppHandle) -> serde_json::Value {
     serde_json::json!({
         "mode": mode,
         "accent": accent.unwrap_or_else(|| DEFAULT_ACCENT.into()),
-        "glass": glass_setting(app),
         "strength": shared(app).engine.lock().unwrap().cfg.settings.glass_strength(),
         "transparency": os_transparency(),
     })
@@ -246,15 +238,15 @@ fn theme_bg(mode: &str) -> tauri::window::Color {
     }
 }
 
-/// Windows 11 title bar and window border colours, so the top of the window follows the theme and the
-/// glass material (see litedock_core::frame): pure black in OLED, matching each material in Dark, the wallpaper's blue in Liquid Glass.
+/// Windows 11 title bar and window border colours, so the top of the window follows the theme
+/// (see litedock_core::frame): pure black in OLED, the window's navy in Dark, the wallpaper's blue in Liquid Glass.
 /// Windows 10 ignores these and keeps its dark frame.
 #[cfg(windows)]
 fn set_caption_color(app: &AppHandle, w: &tauri::WebviewWindow) {
     use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR};
     let Ok(hwnd) = w.hwnd() else { return };
     let (mode, accent) = theme_settings(app);
-    let c = litedock_core::frame::frame_colors(&mode, glass_setting(app).as_deref(), accent.as_deref(), os_transparency());
+    let c = litedock_core::frame::frame_colors(&mode, accent.as_deref(), os_transparency());
     let (caption, border, text) = (litedock_core::frame::colorref(c.caption), litedock_core::frame::colorref(c.border), litedock_core::frame::colorref(c.text));
     unsafe {
         let h = hwnd.0 as _;
@@ -905,7 +897,7 @@ fn save_config(app: AppHandle, s: S, config: Config) -> AppState {
     s.save_config();
     s.save_state();
     apply_settings(&s, &before, &after);
-    if before.theme != after.theme || before.accent != after.accent || before.glass != after.glass || before.glass_strength != after.glass_strength {
+    if before.theme != after.theme || before.accent != after.accent || before.glass_strength != after.glass_strength {
         apply_window_theme(&app);
     }
     if before.zoom_percent() != after.zoom_percent() {

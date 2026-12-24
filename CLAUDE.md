@@ -5,18 +5,18 @@ knobs, key lighting and remapping). Rust + Tauri 2, WebView2, plain-JS UI.
 
 ## Layout
 - `core/`: platform-free logic (`litedock-core`): config model (`model.rs`), key image rendering
-  (`render.rs`), title bar colours per theme/material (`frame.rs`), engine, importer. Unit tests live here.
+  (`render.rs`), title bar colours per theme (`frame.rs`), engine, importer. Unit tests live here.
 - `src-tauri/`: the Windows app (`litedock`): `main.rs` (commands, windows, tray, zoom, title bar colours),
   `plugins.rs` (Stream Dock plugin host, needs Node.js), `updater.rs`, `store.rs`, `errlog.rs`, `dragdrop.rs`.
   `icons/` holds the app icon in every size (made by `tools/icons/make-icons.py` from `icons/source.png`).
 - `ui/`: the editor (`index.html`, `app.js`, `style.css` with the tokens and parts, `glass.css` with the floating
-  layout, glass material, menus and OLED look), tray menu (`tray.html`), `theme.js` (Dark / OLED / Liquid Glass, accent, Mono glass,
-  material and strength), `liquid-glass.js` (Liquid Glass lens and sheen), `motion.js` (springs, sliding pills, the
+  layout, menus and Liquid Glass material), tray menu (`tray.html`), `theme.js` (Dark / OLED / Liquid Glass, accent, White
+  controls, glass strength), `liquid-glass.js` (Liquid Glass lens and sheen), `motion.js` (springs, sliding pills, the
   hover lens, draggable switches), `menu.js` (glass menus, also used for every `<select>`), `app-menus.js` (what is in
   each menu, copy / paste / undo), `keyboard.js` (Keyboard view), `assets/fonts/` (Source Serif 4, OFL),
   `check-contrast.mjs` (WCAG check of every theme and accent).
 - `tools/ui-shots/`: Playwright scripts with a stand-in backend (`mock.js`, `data.json`): `shots.mjs`
-  (pictures), `stress.mjs` (stress test; `stress.mjs <dir> oled-liquid` runs one look), `centering.mjs` (checks every
+  (pictures), `stress.mjs` (stress test; `stress.mjs <dir> glass` runs one theme), `centering.mjs` (checks every
   number is centred in its box, on the drawn pixels). `sample.mjs` opens the UI with a tidy sample setup for
   `readme.mjs` (README pictures), `menus.mjs` (every menu, page and dialog) and `film.mjs` (a smooth video).
   `tools/win-shots/shots.ps1` pictures the real built app on Windows.
@@ -35,11 +35,11 @@ knobs, key lighting and remapping). Rust + Tauri 2, WebView2, plain-JS UI.
   only when a release is wanted.
 
 ## Rules the owner has set
-- Only the Dark, OLED and Liquid Glass themes (Light and System were removed on purpose; Liquid Glass as a theme of
-  its own was asked for in Dec 2026).
+- Three separate themes: Dark, OLED and Liquid Glass (Light and System were removed on purpose). Liquid Glass is a
+  theme of its own, never a material on top of Dark or OLED.
 - OLED stays burn-in friendly: true black canvas, only a faint glow close to panels.
 - Settings is a page inside the main window, never a pop-up or separate window.
-- The title bar follows the theme and glass material (pure black in OLED).
+- The title bar follows the theme (pure black in OLED).
 - The app's icon, name and version appear once (the version lives in Settings > About).
 - Test builds are handed over as ready-to-run exes. No merge, version bump or release without the owner's word.
 
@@ -50,7 +50,8 @@ README pictures come from `tools/ui-shots/readme.mjs`.
 
 After 1.0.1 (not released yet): the window was rebuilt as floating Liquid Glass panes with a serif font, spring
 animations and right-click menus, after a template the owner picked. Liquid Glass became a third theme (`theme: "glass"`:
-clear panes over a wallpaper, always with the Liquid Glass material).
+clear panes over a wallpaper) and the Liquid Glass / Frosted / Solid material picker was removed: Dark has frosted
+panels, OLED black ones, and all are solid while Windows' transparency effects are off.
 
 Still open:
 - At zoom steps between 100% (80, 90, 110, 125%) a few numbers sit up to about one screen pixel off,

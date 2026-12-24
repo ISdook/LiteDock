@@ -171,7 +171,6 @@ function groupMenu(id) {
 function mainMenu() {
   const view = () => document.querySelector("#viewseg button.on")?.dataset.view;
   const onDeck = view() === "deck";
-  const pickGlass = (m) => { cfg.settings.glass = Theme.setGlass(m); save(false); renderGlass(); };
   const pickStrength = (v) => { cfg.settings.glassStrength = Theme.setGlassStrength(v); save(false); renderGlass(); };
   const pickMotion = () => { Theme.setReduceMotion(!Theme.reduceMotionSetting()); $("#set-motion").checked = Theme.reduceMotionSetting(); };
   const pickMono = () => { Theme.setMono(!Theme.mono()); $("#set-mono").checked = Theme.mono(); };
@@ -181,12 +180,9 @@ function mainMenu() {
     onDeck && { label: "Page", sub: () => [...pageChoices(), { sep: true }, { label: "Add page", run: () => addPage() }, { label: "Duplicate this page", run: () => addPage(st.page) }, { label: "Delete this page", danger: true, disabled: scene().pages.length === 1, run: () => deletePage(st.page) }] },
     { sep: true },
     { label: "Theme", sub: () => [["glass", "Liquid Glass"], ["oled", "OLED"], ["dark", "Dark"]].map(([m, n]) => ({ label: n, radio: true, keep: true, check: () => Theme.get().mode === m, run: () => setTheme(m, Theme.get().accent) })) },
-    { label: "Glass", sub: () => [
-      ...[["liquid", "Liquid Glass"], ["frosted", "Frosted"], ["solid", "Solid"]].map(([m, n]) => ({ label: n, radio: true, keep: true, disabled: Theme.get().mode === "glass" && m !== "liquid", check: () => (Theme.get().mode === "glass" ? "liquid" : Theme.glass()) === m, run: () => Theme.get().mode !== "glass" && pickGlass(m) })),
-      { sep: true },
-      { range: { label: "Strength", value: () => Theme.glassStrength(), on: pickStrength } },
-      { sep: true },
-      { label: "Mono glass", keep: true, check: () => Theme.mono(), run: pickMono },
+    { label: "Effects", sub: () => [
+      ...(Theme.material() === "liquid" ? [{ range: { label: "Glass strength", value: () => Theme.glassStrength(), on: pickStrength } }, { sep: true }] : []),
+      { label: "White controls", keep: true, check: () => Theme.mono(), run: pickMono },
       { label: "Reduce motion", keep: true, check: () => Theme.reduceMotionSetting(), run: pickMotion },
     ] },
     { label: "Accent colour", sub: () => ACCENT_PRESETS.map(([hex, name]) => ({ label: name, swatch: hex, radio: true, keep: true, check: () => !Theme.mono() && Theme.get().accent === hex, run: () => pickAccent(hex) })) },

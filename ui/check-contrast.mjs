@@ -69,11 +69,11 @@ const Theme = sandbox.LiteDockTheme;
 const PANEL = (themeSrc.match(/const PANEL = \{ dark: "(#[0-9a-f]{6})", oled: "(#[0-9a-f]{6})", glass: "(#[0-9a-f]{6})" \}/i) || []).slice(1);
 const SHEEN_AT_TEXT = parseFloat((themeSrc.match(/SHEEN_AT_TEXT = ([\d.]+)/) || [])[1]);
 const PRESETS = [...readFileSync(here("./app.js"), "utf8").matchAll(/\["(#[0-9a-f]{6})", "[^"]+"\]/g)].map((m) => m[1]);
-PRESETS.push(Theme.MONO); // Mono glass: white controls
+PRESETS.push(Theme.MONO); // White controls
 
 let fails = 0;
 const check = (ok, msg) => { if (!ok) { fails++; console.log("FAIL " + msg); } };
-const sat = (t) => parseFloat(t["--glass-saturate"]) / 100;
+const SAT = 1.4; // the most any backdrop filter boosts colour
 
 for (const theme of THEMES) {
   const t = T[theme];
@@ -84,12 +84,14 @@ for (const theme of THEMES) {
     if (theme === "dark") glow = over({ rgb: [165, 92, 38], a: 0.22 }, bg);
     else if (theme === "glass") glow = hex(t["--wall-peak"]);
     else glow = over({ rgb: hex(accent), a: 0.04 }, over({ rgb: hex(accent), a: 0.08 }, bg));
-    const backdrops = [bg, saturate(glow, sat(t))];
+    const backdrops = [bg, saturate(glow, SAT)];
     const surfaces = {
-      "liquid chrome": t["--glass-bg"], "liquid content": t["--glass-bg-content"], "liquid dialog": t["--glass-bg-elevated"], "liquid nav": t["--glass-bg-nav"],
-      frosted: t["--panel"], solid: t["--solid"],
+      solid: t["--solid"],
+      ...(theme !== "glass" ? { frosted: t["--panel"] } : {
+        "liquid bars": t["--glass-bg"], "liquid panes": t["--glass-bg-content"], "liquid dialog": t["--glass-bg-elevated"],
+        "liquid wallpaper": "rgba(0, 0, 0, 0)", // headings and notes sit straight on it
+      }),
     };
-    if (theme === "glass") surfaces["liquid wallpaper"] = "rgba(0, 0, 0, 0)"; // headings and notes sit straight on it
     const d = Theme.derive(accent, theme);
     for (const [name, fill] of Object.entries(surfaces)) {
       for (const b of name === "liquid wallpaper" ? [glow] : backdrops) {
@@ -102,9 +104,9 @@ for (const theme of THEMES) {
         check(at >= 4.5, `${theme} ${name} accent ${accent}: accent text ${d["--accent-text"]} on ${toHex(panel)} is ${at.toFixed(2)}:1`);
         const ab = ratio(hex(d["--accent-border"]), panel);
         check(ab >= 3, `${theme} ${name} accent ${accent}: accent border ${d["--accent-border"]} on ${toHex(panel)} is ${ab.toFixed(2)}:1`);
-        if (name.startsWith("liquid")) {
+        if (name !== "solid") {
           const p = hex(PANEL[THEMES.indexOf(theme)]);
-          check(lum(p) + 1e-9 >= lum(panel), `${theme} ${name}: theme.js PANEL ${toHex(p)} is darker than the glass panel ${toHex(panel)}`);
+          check(lum(p) + 1e-9 >= lum(panel), `${theme} ${name}: theme.js PANEL ${toHex(p)} is darker than the panel ${toHex(panel)}`);
         }
       }
     }
@@ -118,17 +120,18 @@ for (const theme of THEMES) {
   }
 }
 
-// Menus are clear glass over whatever is there, a white key picture at worst, darkened by the backdrop filter.
+// Menus sit over whatever is there, a white key picture at worst: nearly solid in Dark and OLED, clear glass over a
+// backdrop darkened by its filter in Liquid Glass.
 const glassCss = readFileSync(here("./glass.css"), "utf8");
 const menuMuted = (glassCss.match(/\.gm-layer \{ --muted: (#[0-9a-f]{6}); --bad: (#[0-9a-f]{6});/) || []);
 for (const theme of THEMES) {
-  const t = T[theme], dim = parseFloat(t["--glass-menu-dim"]);
-  const panel = over(parse(t["--glass-bg-menu"]), [255, 255, 255].map((c) => c * dim));
+  const t = T[theme], liquid = theme === "glass", dim = liquid ? parseFloat(t["--glass-menu-dim"]) : 1;
+  const panel = over(parse(t[liquid ? "--glass-bg-menu" : "--float"]), [255, 255, 255].map((c) => c * dim));
   for (const [name, c, need] of [["text", t["--text"], 4.5], ["shortcuts", menuMuted[1], 4.5], ["delete", menuMuted[2], 3]]) {
     const r = ratio(hex(c), panel);
     check(r >= need, `${theme} menu over white: ${name} ${c} on ${toHex(panel)} is ${r.toFixed(2)}:1`);
   }
 }
 
-console.log(fails ? `${fails} contrast check(s) failed` : "All contrast checks passed (Dark, OLED, Liquid Glass; Liquid Glass, Frosted, Solid; " + PRESETS.length + " accents).");
+console.log(fails ? `${fails} contrast check(s) failed` : "All contrast checks passed (Dark, OLED, Liquid Glass; also with transparency off; " + PRESETS.length + " accents).");
 process.exit(fails ? 1 : 0);

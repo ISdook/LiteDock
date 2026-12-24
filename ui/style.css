@@ -22,14 +22,12 @@
    Blur is budgeted: the canvas and its glow never change, so frosted cards are blurred once and nothing
    repaints while the app is idle.
 
-   Liquid Glass material (--glass-*; used when data-glass="liquid", see the Liquid Glass section at the end)
-     --glass-bg / --glass-bg-content / --glass-bg-elevated / --glass-bg-nav   smoked crystal fills: floating
-                     chrome, content cards (more opaque, for dense text), dialogs and toasts, menus
-     --glass-bg-pill  neutral glass pill (the selected tab, page or row)
-     --glass-blur / --glass-saturate   backdrop blur and colour boost
-     --glass-specular-top / -bottom / -side   the bright upper bevel, the softer opposite (Fresnel) rim
-     --glass-rim-tint  colour of the lower rim reflection (accent-infused in OLED)
-     --glass-border / --glass-shadow / --glass-sheen (pointer highlight)
+   Liquid Glass material (--glass-*, in the Liquid Glass theme only; ui/glass.css draws it)
+     --glass-bg / --glass-bg-content / --glass-bg-elevated / --glass-bg-menu   clear tinted fills: floating
+                     bars, content panes, dialogs and toasts, menus (over a backdrop dimmed to --glass-menu-dim)
+     --glass-bg-pill  the selected row
+     --glass-blur     backdrop blur          --glass-sheen-a   pointer highlight
+     --glass-ambient  what the panes float over (the wallpaper)
      --glass-refract-scale / --glass-bezel   edge refraction strength (px) and lens width (px), read by
                      ui/liquid-glass.js (unitless numbers) */
 
@@ -123,30 +121,6 @@
   --accent-subtle-2: rgba(115, 137, 169, .26);
   --accent-ring: rgba(115, 137, 169, .45);
   --accent-glow: rgba(115, 137, 169, .40);
-  /* Liquid Glass (dark smoked crystal) */
-  --glass-bg: rgba(28, 32, 44, .52);
-  --glass-bg-content: rgba(22, 25, 35, .66);
-  --glass-bg-elevated: rgba(24, 27, 38, .84);
-  --glass-bg-nav: rgba(11, 13, 19, .74);
-  --glass-bg-menu: rgba(13, 15, 21, .46);   /* menus: over a backdrop darkened to --glass-menu-dim */
-  --glass-menu-dim: .55;
-  --glass-bg-pill: rgba(255, 255, 255, .085);
-  --glass-blur: 22px;
-  --glass-saturate: 175%;
-  --glass-specular-top: rgba(255, 255, 255, .26);
-  --glass-specular-bottom: rgba(255, 255, 255, .10);
-  --glass-specular-side: rgba(255, 255, 255, .045);
-  --glass-spec-top-a: .26;
-  --glass-spec-bottom-a: .10;
-  --glass-spec-side-a: .045;
-  --glass-sheen-a: .11;
-  --glass-rim-tint: rgba(255, 255, 255, .12);
-  --glass-border: rgba(255, 255, 255, .10);
-  --glass-shadow: 0 18px 44px -16px rgba(0, 0, 0, .70), 0 2px 8px -3px rgba(0, 0, 0, .45);
-  --glass-sheen: rgba(255, 255, 255, .11);
-  --glass-refract-scale: 26;
-  --glass-bezel: 14;
-  --glass-ambient: var(--ambient);
   color-scheme: dark;
 }
 [data-theme="oled"] {
@@ -202,32 +176,11 @@
   --kb-lcd-line: #1c1f27;
   --kb-lcd-from: #10131c;
   --kb-lcd-to: #0a0c12;
-  /* Liquid Glass on OLED: everything that stays on screen (canvas, navigation, cards, bars) is true #000 so
-     those pixels stay off; the glass shows as lit 1px edges and a faint accent glow that hugs each panel.
-     Only things that come and go (dialogs, toasts, menus) are smoked translucent glass. */
-  --glass-bg: #000000;
-  --glass-bg-content: #000000;
-  --glass-bg-elevated: rgba(14, 16, 22, .86);
-  --glass-bg-nav: #000000;
-  --glass-bg-menu: rgba(9, 10, 13, .45);
-  --glass-bg-pill: rgba(255, 255, 255, .08);
-  --glass-specular-top: rgba(255, 255, 255, .18);
-  --glass-specular-bottom: rgba(255, 255, 255, .07);
-  --glass-specular-side: rgba(255, 255, 255, .035);
-  --glass-spec-top-a: .18;
-  --glass-spec-bottom-a: .07;
-  --glass-spec-side-a: .035;
-  --glass-sheen-a: .09;
-  --glass-rim-tint: color-mix(in srgb, var(--accent-border) 38%, transparent);
-  --glass-border: rgba(255, 255, 255, .12);
-  --glass-shadow: 0 0 0 1px rgba(255, 255, 255, .02);
-  --glass-sheen: rgba(255, 255, 255, .09);
-  --glass-ambient: none;
   color-scheme: dark;
 }
 
 [data-theme="glass"] {
-  /* Liquid Glass as a theme of its own: clear panes over a colourful wallpaper (tools/wallpaper), always with the
+  /* Liquid Glass as a theme of its own: clear panes over a colourful wallpaper (tools/wallpaper), the only theme with the
      Liquid Glass material. No pixel of the wallpaper is brighter than --wall-peak, so text reads on it and on
      the panes. With Windows' Transparency effects off it falls back to the solid colours here. */
   --wall: url("assets/glass-wall.webp");
@@ -266,11 +219,10 @@
   --glass-bg: rgba(16, 20, 48, .30);
   --glass-bg-content: rgba(16, 20, 48, .38);
   --glass-bg-elevated: rgba(18, 22, 52, .74);
-  --glass-bg-nav: rgba(16, 20, 48, .34);
   --glass-bg-menu: rgba(14, 17, 42, .48);
+  --glass-menu-dim: .55;
   --glass-bg-pill: rgba(255, 255, 255, .13);
   --glass-blur: 12px;
-  --glass-saturate: 130%;
   --glass-sheen-a: .16;
   --glass-refract-scale: 46;
   --glass-bezel: 22;
@@ -1142,7 +1094,7 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
    switch --panel / --float to their solid colours and the blur to none. */
 [data-glass="off"] .glass, [data-glass="off"] .kb-card, [data-glass="off"] .kb-edit, [data-glass="off"] .kb-tabs { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* OLED keeps the canvas, cards and pop-ups pure black, so there is nothing to blur. */
-[data-theme="oled"]:not([data-glass="liquid"]) :is(.glass, .kb-card, .kb-edit, .kb-tabs, .kb-board, .banner) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-theme="oled"] :is(.glass, .kb-card, .kb-edit, .kb-tabs, .kb-board, .banner) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* ---------------------------------------------------------------- scenes: drag to reorder */
 .scene-list li { position: relative; touch-action: none; }

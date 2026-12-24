@@ -29,7 +29,7 @@ await right("#page-tabs .tab >> nth=1"); await row("Duplicate page").hover(); aw
 await right("#lib-groups .lib-item >> nth=2"); await subs("action-menu", ["Put on"]); await esc(2);
 await right("#lib-groups .lib-head >> nth=0"); await row("Close all groups").hover(); await shot("group-menu"); await esc();
 await p.click("#btn-more"); await p.waitForTimeout(500);
-await subs("more-menu", ["View", "Scene", "Page", "Theme", "Glass", "Accent colour", "Zoom"]);
+await subs("more-menu", ["View", "Scene", "Page", "Theme", "Effects", "Accent colour", "Zoom"]);
 await esc(2);
 await p.click("#db-scene"); await row("Gaming").hover(); await shot("scene-button"); await esc();
 await p.click("#db-level"); await row("75%").hover(); await shot("brightness-button"); await esc();

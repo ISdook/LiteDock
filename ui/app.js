@@ -1669,13 +1669,6 @@ function setupDialogs(boot) {
     row.querySelectorAll("button").forEach((b) => (b.disabled = off));
     $("#upd-every-hint").textContent = off ? "Turned off: LiteDock won't check by itself. You can still check by hand above." : "Also checked shortly after LiteDock starts.";
   }
-  document.querySelectorAll("#set-glass button").forEach((b) => (b.onclick = () => {
-    const m = Theme.setGlass(b.dataset.glass);
-    cfg.settings.glass = m; // config.json, so the tray menu and the next start use it too
-    save(false);
-    renderGlass();
-    showSaved();
-  }));
   // Live while dragging; the write to config.json is debounced by save().
   $("#set-strength").oninput = (e) => {
     const v = Theme.setGlassStrength(e.target.value);
@@ -1922,28 +1915,14 @@ const ACCENT_PRESETS = [
   ["#f59e0b", "Amber"], ["#f97316", "Orange"], ["#ef4444", "Red"], ["#ec4899", "Pink"], ["#a855f7", "Purple"], ["#64748b", "Slate"],
 ];
 const MODE_HINTS = {
-  dark: "Deep navy glass with a soft warm glow behind the cards.",
-  oled: "True black, with thin outlines between parts. In Liquid Glass the panels stay black with thin lit glass edges. Easiest on OLED screens.",
+  dark: "Deep navy panels with a soft warm glow behind the cards.",
+  oled: "True black, with thin outlines between parts. Easiest on OLED screens.",
   glass: "Clear glass over a colourful backdrop that bends at the edges of every panel.",
 };
 const Theme = window.LiteDockTheme;
-const GLASS_HINTS = {
-  liquid: "Curved glass that bends the light along its edges, with lit rims and a soft shine under the pointer.",
-  frosted: "Plain frosted glass, the look from LiteDock 0.5.5.",
-  solid: "Solid surfaces with crisp outlines. Easiest to read, and the lightest on the graphics card.",
-};
-// Settings > Appearance > Material: Liquid Glass / Frosted / Solid.
+// Settings > Appearance > Glass strength: for the Liquid Glass theme.
 function renderGlass() {
-  const own = Theme.get().mode === "glass"; // the Liquid Glass theme is always Liquid Glass
-  const m = own ? "liquid" : Theme.glass();
-  document.querySelectorAll("#set-glass button").forEach((b) => {
-    const on = b.dataset.glass === m;
-    b.disabled = own && !on;
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-checked", String(on));
-  });
-  // Glass strength only applies to Liquid Glass.
-  const liquid = Theme.glassEffective() === "liquid";
+  const liquid = Theme.material() === "liquid";
   const sr = $("#set-strength"), sv = Theme.glassStrength();
   if (document.activeElement !== sr) sr.value = sv;
   sr.disabled = !liquid;
@@ -1951,17 +1930,14 @@ function renderGlass() {
   $("#set-strength-val").textContent = sv + "%";
   $("#set-strength-hint").textContent = liquid
     ? "How much Liquid Glass blurs, bends the light at its edges and glows. 50% is the standard look."
-    : "Used with the Liquid Glass material.";
-  $("#set-glass-hint").textContent = Theme.transparencyReduced()
-    ? "Transparency effects are off in Windows, so LiteDock shows solid surfaces for now."
-    : own ? "The Liquid Glass theme always uses Liquid Glass. Dark and OLED can use the others." : GLASS_HINTS[m] || "";
+    : Theme.get().mode === "glass"
+      ? "Transparency effects are off in Windows, so LiteDock shows solid surfaces for now."
+      : "For the Liquid Glass theme.";
 }
 // Bring the page in line with the saved settings (after start-up, a backup restore…).
 function syncTheme() {
   const s = cfg.settings;
   Theme.apply({ mode: Theme.MODES.includes(s.theme) ? s.theme : "dark", accent: s.accent || Theme.DEFAULT_ACCENT }); // old Light / System open as Dark
-  // Material: config.json wins once one has been chosen; before that the old Glass effects switch counts.
-  if (Theme.GLASS.includes(s.glass) && s.glass !== Theme.glass()) Theme.setGlass(s.glass);
   if (s.glassStrength != null && s.glassStrength !== Theme.glassStrength()) Theme.setGlassStrength(s.glassStrength);
 }
 function setTheme(mode, accent) {
@@ -1973,7 +1949,7 @@ function setTheme(mode, accent) {
   save(false); // debounced write to config.json; the app also updates the window frame
   renderAppearance();
 }
-// Choosing a colour means wanting to see it: Mono glass (white controls) goes off.
+// Choosing a colour means wanting to see it: White controls goes off.
 function pickAccent(hex) {
   if (Theme.mono()) { Theme.setMono(false); $("#set-mono").checked = false; }
   setTheme(Theme.get().mode, hex);
@@ -1982,7 +1958,7 @@ function renderAppearance() {
   const t = Theme.get();
   document.querySelectorAll("#theme-modes .theme-mode").forEach((b) => b.classList.toggle("on", b.dataset.mode === t.mode));
   $("#theme-mode-hint").textContent = MODE_HINTS[t.mode] || "";
-  renderGlass(); // the Liquid Glass theme fixes the material
+  renderGlass();
   document.querySelectorAll("#accent-presets .accent-sw").forEach((b) => b.classList.toggle("on", !Theme.mono() && b.dataset.hex === t.accent));
   $("#accent-picker").value = t.accent;
   const hex = $("#accent-hex");

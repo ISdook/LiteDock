@@ -27,7 +27,7 @@ const PROBE = `
   (function loop(t0) { requestAnimationFrame((t) => { if (t0) window.__frames.push(t - t0); loop(t); }); })();
 `;
 
-async function open(theme, glass) {
+async function open(theme) {
   const ctx = await browser.newContext({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: 1 });
   const p = await ctx.newPage();
   p.setDefaultTimeout(20000);
@@ -35,13 +35,12 @@ async function open(theme, glass) {
   p.on("pageerror", (e) => errors.push(e.message));
   const d = structuredClone(data);
   d.cfg.settings.theme = theme;
-  d.cfg.settings.glass = glass;
   // many scenes, pages and keys, so lists and the deck are heavy
   const base = d.cfg.scenes[0];
   for (let i = 0; i < 40; i++) d.cfg.scenes.push({ ...structuredClone(base), id: `stress-${i}`, name: `Stress scene ${i + 1}` });
   await p.addInitScript(`
     window.__LD_DATA = ${JSON.stringify(d)};
-    window.__LD_THEME = ${JSON.stringify({ mode: theme, accent: "#7389a9", glass, transparency: true })};
+    window.__LD_THEME = ${JSON.stringify({ mode: theme, accent: "#7389a9", transparency: true })};
     ${mock}`);
   await p.goto(pathToFileURL(path.join(ui, "index.html")).href);
   await p.waitForTimeout(1500);
@@ -71,10 +70,10 @@ const health = (p) => p.evaluate(() => {
 });
 const gc = (p) => p.evaluate(() => { try { window.gc?.(); } catch {} });
 
-for (const [theme, glass] of [["dark", "liquid"], ["oled", "liquid"], ["dark", "frosted"], ["oled", "solid"], ["glass", "liquid"]]) {
-  const name = `${theme}-${glass}`;
-  if (process.argv[3] && process.argv[3] !== name) continue; // node stress.mjs <out-dir> oled-liquid
-  const { p, ctx, errors } = await open(theme, glass);
+for (const theme of ["dark", "oled", "glass"]) {
+  const name = theme;
+  if (process.argv[3] && process.argv[3] !== name) continue; // node stress.mjs <out-dir> glass
+  const { p, ctx, errors } = await open(theme);
   const r = (report.runs[name] = { phases: {} });
   await gc(p);
   const start = await health(p);
@@ -130,11 +129,10 @@ for (const [theme, glass] of [["dark", "liquid"], ["oled", "liquid"], ["dark", "
       await p.click(`#theme-modes [data-mode="${i % 2 ? theme : theme === "dark" ? "oled" : "dark"}"]`);
       await p.waitForTimeout(20);
     }
-    for (let i = 0; i < 45; i++) { await p.click(`#set-glass [data-glass="${["liquid", "frosted", "solid"][i % 3]}"]`); await p.waitForTimeout(20); }
-    await p.click(`#set-glass [data-glass="${glass}"]`);
+    for (let i = 0; i < 45; i++) { await p.click(`#theme-modes [data-mode="${["dark", "oled", "glass"][i % 3]}"]`); await p.waitForTimeout(20); }
     await p.click(`#theme-modes [data-mode="${theme}"]`);
     await p.waitForTimeout(400);
-    const now = await p.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.dataset.glassChoice || document.documentElement.getAttribute("data-glass-choice")]);
+    const now = await p.evaluate(() => [document.documentElement.dataset.theme]);
     if (now[0] !== theme) fail(name, `themes: ended on ${now[0]}`);
   });
 

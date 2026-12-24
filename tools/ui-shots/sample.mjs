@@ -49,16 +49,15 @@ gaming.pages[0].keys = keysOf(GAME);
 data.cfg.scenes.push({ ...structuredClone(gaming), id: "s3", name: "Editing" });
 
 export const browser = await chromium.launch({ args: ["--force-color-profile=srgb"] });
-export async function open({ theme = "dark", file = "index.html", width = 1360, height = 860, scale = 2, glass = "liquid", init = "" } = {}) {
+export async function open({ theme = "dark", file = "index.html", width = 1360, height = 860, scale = 2, init = "" } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => { console.error("page error:", e.message); process.exitCode = 1; });
   const d = structuredClone(data);
   d.cfg.settings.theme = theme;
-  d.cfg.settings.glass = glass;
   await p.addInitScript(`
     window.__LD_DATA = ${JSON.stringify(d)};
-    window.__LD_THEME = ${JSON.stringify({ mode: theme, accent: "#7389a9", glass, transparency: true })};
+    window.__LD_THEME = ${JSON.stringify({ mode: theme, accent: "#7389a9", transparency: true })};
     window.__LD_CHANGELOG = ${JSON.stringify(changelog)};
     localStorage.setItem("knobHintSeen", "1");
     ${mock}

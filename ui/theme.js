@@ -17,12 +17,8 @@
   const INK = [11, 15, 23];
   // The default steel blue uses the design system's exact hover / pressed shades.
   const STEEL = { hover: "#869cbd", active: "#6a7f9f" };
-  const GLASS_KEY = "ld-glass";
   // How much of the pill's top sheen is left where the text starts (the gradient fades out by mid-height).
   const SHEEN_AT_TEXT = 0.45;
-  // Surface materials: Liquid Glass (refraction, specular rims, pointer sheen), Frosted (plain blur) and
-  // Solid. data-glass on <html> is "liquid" | "frosted" | "off" (solid keeps the older attribute value).
-  const GLASS = ["liquid", "frosted", "solid"];
   const WHITE = [255, 255, 255];
   const BLACK = [0, 0, 0];
 
@@ -119,7 +115,7 @@
     return { mode: "dark", accent: DEFAULT_ACCENT };
   }
 
-  // Mono glass (Settings > Appearance > Mono glass, on by default): controls are lit in white instead of the
+  // White controls (Settings > Appearance > White controls, on by default): controls are lit in white instead of the
   // accent colour. The chosen accent is kept for when it is switched off.
   const MONO_KEY = "ld-mono";
   const MONO = "#f4f4f6";
@@ -133,15 +129,13 @@
   function apply(next) {
     if (next && typeof next.transparency === "boolean") osTransparency = next.transparency;
     if (next && next.strength != null && Number.isFinite(Number(next.strength))) { strength = clampStrength(next.strength); syncStrength(); }
-    if (next && GLASS.includes(next.glass)) { glassChoice = next.glass; syncGlass(); }
-    else if (next && typeof next.transparency === "boolean") syncGlass();
     const mode = MODES.includes(next && next.mode) ? next.mode : state.mode;
     const accent = normalizeHex(next && next.accent) || DEFAULT_ACCENT;
     state = { mode, accent };
     resolved = resolve(mode);
     const root = document.documentElement;
     root.setAttribute("data-theme", resolved);
-    syncGlass(); // the Liquid Glass theme brings its own material
+    syncGlass();
     root.setAttribute("data-theme-mode", mode);
     root.style.colorScheme = "dark";
     root.setAttribute("data-mono", mono ? "on" : "off");
@@ -158,29 +152,18 @@
     return resolved;
   }
 
-  // Surface material (Settings > Appearance > Material). Saved in config.json and injected with the theme;
-  // before 0.5.6 it was an on/off switch kept only in localStorage ("on" / "off"), which still counts until a
-  // material is chosen. Solid is used whatever the choice while Windows' "Transparency effects" are off (sent
-  // by LiteDock as transparency: false) or the WebView reports prefers-reduced-transparency.
-  const legacyGlass = (v) => (v === "off" ? "solid" : v === "on" ? "liquid" : GLASS.includes(v) ? v : null);
-  function initialGlass() {
-    const injected = window.__LD_THEME && window.__LD_THEME.glass;
-    if (GLASS.includes(injected)) return injected;
-    try { return legacyGlass(localStorage.getItem(GLASS_KEY)) || "liquid"; } catch { return "liquid"; }
-  }
-  let glassChoice = initialGlass();
+  // Each theme has its own surfaces: clear Liquid Glass panes in Liquid Glass, plain frosted panels in Dark, black
+  // ones in OLED. data-glass on <html> is "liquid", "frosted" or, whatever the theme, "off" (solid) while Windows'
+  // "Transparency effects" are off (sent by LiteDock as transparency: false) or the WebView reports
+  // prefers-reduced-transparency.
   let osTransparency = !(window.__LD_THEME && window.__LD_THEME.transparency === false);
   const transparencyMedia = window.matchMedia ? window.matchMedia("(prefers-reduced-transparency: reduce)") : null;
   const transparencyReduced = () => !osTransparency || !!(transparencyMedia && transparencyMedia.matches);
-  // The Liquid Glass theme is always Liquid Glass; the chosen material is kept for the other themes.
-  const effective = () => (transparencyReduced() ? "solid" : state.mode === "glass" ? "liquid" : glassChoice);
+  const material = () => (transparencyReduced() ? "solid" : state.mode === "glass" ? "liquid" : "frosted");
   function syncGlass() {
-    const reduce = transparencyReduced();
-    const eff = effective();
-    const root = document.documentElement;
-    root.setAttribute("data-glass", eff === "solid" ? "off" : eff);
-    root.setAttribute("data-glass-choice", glassChoice);
-    if (reduce) root.setAttribute("data-transparency", "reduce");
+    const root = document.documentElement, m = material();
+    root.setAttribute("data-glass", m === "solid" ? "off" : m);
+    if (transparencyReduced()) root.setAttribute("data-transparency", "reduce");
     else root.removeAttribute("data-transparency");
   }
   // Liquid Glass strength 0–100 (blur, edge bending, rims and glow; 50 = the designed look). --glass-k on
@@ -204,22 +187,10 @@
   }
   window.addEventListener("storage", (e) => { if (e.key === STRENGTH_KEY && e.newValue !== null) { strength = clampStrength(e.newValue); syncStrength(); } });
   syncStrength();
-  function glassOn() { return glassChoice; }
-  // Accepts a material name; true / false still mean Liquid Glass / Solid (the old switch).
-  function setGlass(mode) {
-    const m = mode === true ? "liquid" : mode === false ? "solid" : GLASS.includes(mode) ? mode : glassChoice;
-    glassChoice = m;
-    try { localStorage.setItem(GLASS_KEY, m); } catch {}
-    syncGlass();
-    return m;
-  }
   if (transparencyMedia) {
     if (transparencyMedia.addEventListener) transparencyMedia.addEventListener("change", syncGlass);
     else if (transparencyMedia.addListener) transparencyMedia.addListener(syncGlass);
   }
-  // Another window (tray menu / editor) changed the material.
-  window.addEventListener("storage", (e) => { if (e.key === GLASS_KEY) { const m = legacyGlass(e.newValue); if (m) { glassChoice = m; syncGlass(); } } });
-  syncGlass();
   apply(initial());
 
   function setMono(on) {
@@ -265,12 +236,9 @@
     MONO,
     mono: () => mono,
     setMono,
-    GLASS,
-    glass: glassOn,
-    setGlass,
     glassStrength: () => strength,
     setGlassStrength,
-    glassEffective: effective,
+    material,
     transparencyReduced,
     reduceMotionSetting,
     setReduceMotion,

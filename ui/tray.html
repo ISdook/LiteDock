@@ -159,8 +159,7 @@
   .note { margin: 0; padding: 2px 6px; color: var(--muted); font-size: 12px; text-align: center; }
   .card.off { opacity: .45; pointer-events: none; }
 
-  /* Liquid Glass (Settings → Appearance → Material; theme.js sets data-glass). The tray window is opaque, so
-     there is nothing behind it to bend: it gets the lit rims, the clear drop and the capsule sliders.
+  /* The Liquid Glass theme (theme.js sets data-glass). The panes blur the wallpaper but don't bend it here: they get the lit rims, the clear drop and the capsule sliders.
      --glass-k is the Glass strength setting (0–1). */
   [data-glass="liquid"] { --rim: calc(.35 + 1.3 * var(--glass-k, .5)); }
   [data-glass="liquid"] body { border-color: transparent; }
@@ -174,7 +173,6 @@
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   }
   [data-glass="liquid"] body::after { position: fixed; border-radius: 8px; animation: none !important; } /* Windows 11 rounds the window by 8 px */
-  [data-glass="liquid"][data-theme="oled"] :is(body, .card)::after { opacity: calc(.72 * var(--rim)); }
   [data-glass="liquid"] input[type=range]::-webkit-slider-thumb {
     width: 24px; height: 15px; border-radius: 8px; background: #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, .45);
     transition: transform var(--dur-spring) var(--ease-spring), background-color var(--dur-fast) var(--ease-standard);

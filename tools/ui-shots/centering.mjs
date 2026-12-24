@@ -37,11 +37,10 @@ async function open({ theme, w, h, zoom = 100, file = "index.html" }) {
   p.setDefaultTimeout(15000);
   const d = structuredClone(data);
   d.cfg.settings.theme = theme;
-  d.cfg.settings.glass = "liquid";
   if (zoom !== 100) d.cfg.settings.zoom = zoom;
   await p.addInitScript(`
     window.__LD_DATA = ${JSON.stringify(d)};
-    window.__LD_THEME = ${JSON.stringify({ mode: theme, accent: "#7389a9", glass: "liquid", transparency: true })};
+    window.__LD_THEME = ${JSON.stringify({ mode: theme, accent: "#7389a9", transparency: true })};
     window.__LD_PLUGINS = { plugins: [], hasNode: true };
     ${mock}`);
   await p.goto(pathToFileURL(path.join(ui, file)).href);
