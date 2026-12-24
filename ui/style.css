@@ -493,7 +493,7 @@ textarea { min-height: 70px; resize: vertical; }
 .insp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .insp-head h3 { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; }
 .insp-body { display: grid; grid-template-columns: 296px minmax(0, 1fr); gap: 18px; align-items: start; }
-.insp-body.knob-body { grid-template-columns: 200px minmax(0, 1fr); }
+.insp-body.knob-body { grid-template-columns: 148px minmax(0, 1fr); }
 @container (max-width: 620px) {
   .insp-body, .insp-body.knob-body { grid-template-columns: minmax(0, 1fr); }
   .knob-editors { grid-template-columns: minmax(0, 1fr); }

@@ -46,6 +46,7 @@ Scenes are on the left, the keyboard in the middle, the selected key's settings 
 - **Drag actions** onto a key or knob, or click one to put it on the selected key.
 - **Drag apps, shortcuts, files or browser links** from your desktop onto a key.
 - **Drag keys onto each other** to swap them, and drag scenes to reorder them.
+- **Right-click anything** (keys, knobs, scenes, pages, actions, the keyboard) for its menu. The ⋯ button at the top right has everything else.
 - Everything saves automatically.
 - Default knobs: **knob 1** switches scenes, **knob 2** is volume (press to mute), **knob 3** switches pages.
 

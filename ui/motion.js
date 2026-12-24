@@ -278,6 +278,7 @@
     else { l.m.to({ x: to.x, y: to.y }, 24, 0.74); l.m.to({ w: to.w, h: to.h }, 22, 0.62); l.m.to({ o: 1 }, 22, 1); }
     l.item = item;
   }
+  const dropLens = (group) => { if (lensOn === group) lens(null); }; // a list that is going away
   const lensAt = (t) => {
     const group = t instanceof Element && !document.body.classList.contains("dragging") ? t.closest("[data-lens]") : null;
     const item = group ? t.closest(group.dataset.lens) : null;
@@ -386,5 +387,5 @@
     requestAnimationFrame(() => requestAnimationFrame(() => root.removeAttribute("data-booting")));
   }
 
-  window.LiteDockMotion = { tokens, reduced, enter, exit, stagger, swap, attach, ready, play, clear, springs, lens };
+  window.LiteDockMotion = { tokens, reduced, enter, exit, stagger, swap, attach, ready, play, clear, springs, lens, dropLens };
 })();

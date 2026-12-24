@@ -154,6 +154,7 @@ export const PIXELS = async ([a64, d64, t64, entries]) => {
   return entries.map((e) => {
     const x0 = Math.max(0, Math.floor(e.area.left * s)), x1 = Math.min(W, Math.ceil(e.area.right * s));
     const y0 = Math.max(0, Math.floor(e.area.top * s)), y1 = Math.min(H, Math.ceil(e.area.bottom * s));
+    if (x1 <= x0 || y1 <= y0) return { idx: e.idx }; // scrolled out of the window: nothing drawn to measure
     const rows = new Array(y1 - y0).fill(0), cols = new Array(x1 - x0).fill(0);
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       const i = (y * W + x) * 4;

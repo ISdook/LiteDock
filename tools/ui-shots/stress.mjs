@@ -73,6 +73,7 @@ const gc = (p) => p.evaluate(() => { try { window.gc?.(); } catch {} });
 
 for (const [theme, glass] of [["dark", "liquid"], ["oled", "liquid"], ["dark", "frosted"], ["oled", "solid"]]) {
   const name = `${theme}-${glass}`;
+  if (process.argv[3] && process.argv[3] !== name) continue; // node stress.mjs <out-dir> oled-liquid
   const { p, ctx, errors } = await open(theme, glass);
   const r = (report.runs[name] = { phases: {} });
   await gc(p);
@@ -82,7 +83,7 @@ for (const [theme, glass] of [["dark", "liquid"], ["oled", "liquid"], ["dark", "
     await sample(p); // reset
     const t = Date.now();
     try { await fn(); } catch (e) { fail(name, `${label}: ${String(e.message || e).split("\n")[0]}`); }
-    await p.waitForTimeout(500);
+    await p.waitForTimeout(900); // longer than a view switch
     const s = await sample(p);
     s.ms = Date.now() - t;
     r.phases[label] = s;
@@ -171,6 +172,22 @@ for (const [theme, glass] of [["dark", "liquid"], ["oled", "liquid"], ["dark", "
     for (let i = 0; i < 60 && nScenes; i++) { await p.locator("#scene-list li").nth(i % nScenes).click(); await p.waitForTimeout(20); }
     for (let i = 0; i < 40; i++) { await p.click(`#lib-tabs button >> nth=${i % 2}`); await p.waitForTimeout(15); }
     for (const q of ["a", "ap", "app", "", "spot", "volume", ""]) { await p.fill("#lib-search", q); await p.waitForTimeout(120); }
+  });
+
+  // 5a. menus: opened, crossed and closed faster than they can grow; right-click, button and drop-down menus
+  await phase("menus", async () => {
+    for (let i = 0; i < 40; i++) {
+      const [sel, button] = [["#keys .key >> nth=2", "right"], ["#scene-list li >> nth=1", "right"], ["#btn-more", "left"], ["#db-scene", "left"], ["#page-tabs .tab >> nth=0", "right"]][i % 5];
+      await p.click(sel, { button, force: true });
+      await p.waitForTimeout(i % 4 === 0 ? 260 : 20);
+      if (i % 4 === 0) { const s = p.locator('.gmenu:not(.closing) .gm-row[aria-haspopup]').first(); if (await s.count()) { await s.hover(); await p.waitForTimeout(200); } }
+      if (i % 3) await p.keyboard.press("Escape"); else await p.mouse.click(640, 440);
+    }
+    await p.click("#btn-more"); await p.keyboard.press("ArrowDown"); await p.keyboard.press("ArrowRight"); await p.waitForTimeout(100);
+    await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
+    await p.waitForTimeout(900);
+    const left = await p.evaluate(() => document.querySelectorAll(".gm-layer, .gmenu").length);
+    if (left) fail(name, `menus: ${left} menu part(s) left on the page after closing`);
   });
 
   // 5b. zoom: shortcuts, Ctrl + wheel and the Settings buttons, past both ends

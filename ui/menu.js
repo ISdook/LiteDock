@@ -112,7 +112,7 @@
     if (p.child) closeChild(p);
     p.node.classList.add("closing");
     window.LiteDockGlass?.untrack?.(p.glass);
-    Motion.lens(null);
+    Motion.dropLens(p.rows);
     return new Promise((done) => {
       const end = () => { clearTimeout(t); p.m.stop(); p.node.remove(); done(); };
       const t = setTimeout(end, 600); // backstop: a hidden window runs no frames

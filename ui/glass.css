@@ -85,6 +85,10 @@ button.bare { background: transparent; border-color: transparent; color: var(--m
 
 .key.selected { border-color: var(--accent-border); box-shadow: 0 0 0 1px var(--accent-border), 0 0 14px -4px var(--accent-glow); }
 
+.knob-editors { gap: 8px; }
+.knob-editors .box { padding: 12px 10px; }
+.knob-editors select { padding: 7px 24px 7px 9px; background-position: right 8px center; }
+
 /* -- library */
 .library { overflow: hidden; }
 .library .search { margin: 14px 14px 10px; height: 36px; }

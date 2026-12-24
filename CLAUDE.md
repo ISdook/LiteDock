@@ -9,12 +9,17 @@ knobs, key lighting and remapping). Rust + Tauri 2, WebView2, plain-JS UI.
 - `src-tauri/`: the Windows app (`litedock`): `main.rs` (commands, windows, tray, zoom, title bar colours),
   `plugins.rs` (Stream Dock plugin host, needs Node.js), `updater.rs`, `store.rs`, `errlog.rs`, `dragdrop.rs`.
   `icons/` holds the app icon in every size (made by `tools/icons/make-icons.py` from `icons/source.png`).
-- `ui/`: the editor (`index.html`, `app.js`, `style.css`), tray menu (`tray.html`), `theme.js` (Dark / OLED,
-  accent, glass material and strength), `liquid-glass.js` (Liquid Glass lens and sheen), `motion.js`,
-  `keyboard.js` (Keyboard view), `check-contrast.mjs` (WCAG check of every theme and accent).
+- `ui/`: the editor (`index.html`, `app.js`, `style.css` with the tokens and parts, `glass.css` with the floating
+  layout, glass material, menus and OLED look), tray menu (`tray.html`), `theme.js` (Dark / OLED, accent, Mono glass,
+  material and strength), `liquid-glass.js` (Liquid Glass lens and sheen), `motion.js` (springs, sliding pills, the
+  hover lens, draggable switches), `menu.js` (glass menus, also used for every `<select>`), `app-menus.js` (what is in
+  each menu, copy / paste / undo), `keyboard.js` (Keyboard view), `assets/fonts/` (Source Serif 4, OFL),
+  `check-contrast.mjs` (WCAG check of every theme and accent).
 - `tools/ui-shots/`: Playwright scripts with a stand-in backend (`mock.js`, `data.json`): `shots.mjs`
-  (pictures), `stress.mjs` (stress test), `centering.mjs` (checks every number is centred in its box, on the
-  drawn pixels). `tools/win-shots/shots.ps1` pictures the real built app on Windows.
+  (pictures), `stress.mjs` (stress test; `stress.mjs <dir> oled-liquid` runs one look), `centering.mjs` (checks every
+  number is centred in its box, on the drawn pixels). `sample.mjs` opens the UI with a tidy sample setup for
+  `readme.mjs` (README pictures), `menus.mjs` (every menu, page and dialog) and `film.mjs` (a smooth video).
+  `tools/win-shots/shots.ps1` pictures the real built app on Windows.
 - `CHANGELOG.md`: shown in the app's What's new panel and used as the GitHub release notes.
 
 ## Build and test
@@ -40,6 +45,9 @@ knobs, key lighting and remapping). Rust + Tauri 2, WebView2, plain-JS UI.
 1.0.0 ships Round 1 (Liquid Glass / Frosted / Solid materials with a strength slider), Round 2 (Settings as an
 in-window page, themed title bar, window zoom, new app icon, centred numbers) and a bug-check pass.
 README pictures come from `tools/ui-shots/readme.mjs`.
+
+After 1.0.1 (not released yet): the window was rebuilt as floating Liquid Glass panes with a serif font, spring
+animations and right-click menus, after a template the owner picked.
 
 Still open:
 - At zoom steps between 100% (80, 90, 110, 125%) a few numbers sit up to about one screen pixel off,
