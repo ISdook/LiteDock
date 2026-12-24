@@ -1,5 +1,5 @@
 // Pictures of every menu, page and dialog in the app, from the real UI in Chromium with the stand-in backend.
-//   npm install --no-save playwright && node tools/ui-shots/menus.mjs <out-dir> [oled|dark]
+//   npm install --no-save playwright && node tools/ui-shots/menus.mjs <out-dir> [oled|dark|glass]
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { browser, open } from "./sample.mjs";

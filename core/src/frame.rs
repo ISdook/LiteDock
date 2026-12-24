@@ -5,6 +5,7 @@
 //!   no lit band across the top and no bright static text).
 //! - Dark: the bar matches the top of the window in each material. Liquid Glass gives the border a faint
 //!   accent-tinted rim, like the glass panels; Frosted and Solid get a neutral hairline.
+//! - Liquid Glass: the deep blue of the wallpaper's top edge, with the accent-tinted rim.
 //!
 //! Windows' own "Transparency effects" off means LiteDock draws Solid, so the frame does too.
 
@@ -37,7 +38,7 @@ fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     [f(a[0], b[0]), f(a[1], b[1]), f(a[2], b[2])]
 }
 
-/// Frame colours for a theme ("dark" | "oled"), a material ("liquid" | "frosted" | "solid"; anything else
+/// Frame colours for a theme ("dark" | "oled" | "glass"), a material ("liquid" | "frosted" | "solid"; anything else
 /// counts as Liquid Glass, the default), the accent ("#rrggbb") and Windows' transparency switch.
 pub fn frame_colors(mode: &str, glass: Option<&str>, accent: Option<&str>, os_transparency: bool) -> FrameColors {
     if mode == "oled" {
@@ -45,6 +46,12 @@ pub fn frame_colors(mode: &str, glass: Option<&str>, accent: Option<&str>, os_tr
     }
     let glass = if !os_transparency { "solid" } else { glass.unwrap_or("liquid") };
     let text = [0xf3, 0xf5, 0xf8];
+    if mode == "glass" {
+        // --bg in ui/style.css and the top edge of ui/assets/glass-wall.webp
+        let caption = [0x0f, 0x13, 0x2e];
+        let accent = accent.and_then(parse_hex).unwrap_or(DEFAULT_ACCENT);
+        return FrameColors { caption, border: mix(accent, caption, 0.42), text };
+    }
     match glass {
         "solid" => FrameColors { caption: [0x11, 0x14, 0x1d], border: [0x22, 0x26, 0x31], text },
         "frosted" => FrameColors { caption: [0x0d, 0x10, 0x17], border: [0x1d, 0x21, 0x2b], text },
@@ -74,6 +81,17 @@ mod tests {
             // dimmed title text, not near-white
             assert!(c.text.iter().all(|&v| v < 0xc0));
         }
+    }
+
+    #[test]
+    fn glass_theme_is_its_own_blue_with_every_material() {
+        let l = frame_colors("glass", Some("liquid"), None, true);
+        assert_eq!(l.caption, [0x0f, 0x13, 0x2e]);
+        for g in [Some("frosted"), Some("solid"), None] {
+            assert_eq!(frame_colors("glass", g, None, true), l);
+        }
+        assert_eq!(frame_colors("glass", Some("liquid"), None, false), l);
+        assert_ne!(l.caption, frame_colors("dark", Some("liquid"), None, true).caption);
     }
 
     #[test]

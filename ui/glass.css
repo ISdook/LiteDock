@@ -3,8 +3,9 @@
    between them, the bar under the deck, and menus that grow out of the pointer or a button.
 
    Order: 1 font   2 layout   3 controls   4 pills and drops   5 menus   6 Liquid Glass material   7 OLED
-   Parts 2 to 5 hold for every material; part 6 is used with data-glass="liquid" (theme.js), part 7 on top of
-   it in OLED. ui/motion.js moves the pills, drops and menus; nothing here animates while the app is idle. */
+          8 Liquid Glass theme
+   Parts 2 to 5 hold for every material; part 6 is used with data-glass="liquid" (theme.js), parts 7 and 8 on
+   top of it in those themes. ui/motion.js moves the pills, drops and menus; nothing here animates while the app is idle. */
 
 /* ---------------------------------------------------------------- 1. font (Source Serif 4, SIL Open Font License) */
 @font-face { font-family: "Source Serif 4 LD"; font-weight: 400 500; src: url("assets/fonts/SourceSerif4-500.woff2") format("woff2"); font-display: block; }
@@ -387,3 +388,10 @@ button.round:active:not(:disabled) { transform: scale(.92); }
 }
 :root[data-theme="oled"][data-glass="liquid"] :is(.glass, .kb-card, .kb-edit, .kb-tabs, .kb-board, .deck)::after { opacity: calc(.72 * var(--glass-rim-f)); }
 :root[data-theme="oled"][data-glass="liquid"] :is(.main-col::before, .main-col::after) { display: none; }
+
+/* ================================================================ 8. the Liquid Glass theme
+   The wallpaper is a still picture, drawn once, and it is there at every Glass strength (strength still sets how
+   much the panes blur and bend it). Its colours are saturated already, so the glass adds only a little. */
+[data-theme="glass"][data-glass="liquid"] { --glass-sat-now: calc(1 + .15 * var(--glass-f)); --drop: 0 16px 38px -14px rgba(4, 6, 24, .6), 0 3px 10px -4px rgba(4, 6, 24, .4); }
+:root[data-theme="glass"][data-glass="liquid"] .main-col::before { opacity: 1; }
+:root[data-theme="glass"][data-glass="liquid"] .main-col::after { display: none; }

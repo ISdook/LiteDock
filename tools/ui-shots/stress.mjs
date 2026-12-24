@@ -71,7 +71,7 @@ const health = (p) => p.evaluate(() => {
 });
 const gc = (p) => p.evaluate(() => { try { window.gc?.(); } catch {} });
 
-for (const [theme, glass] of [["dark", "liquid"], ["oled", "liquid"], ["dark", "frosted"], ["oled", "solid"]]) {
+for (const [theme, glass] of [["dark", "liquid"], ["oled", "liquid"], ["dark", "frosted"], ["oled", "solid"], ["glass", "liquid"]]) {
   const name = `${theme}-${glass}`;
   if (process.argv[3] && process.argv[3] !== name) continue; // node stress.mjs <out-dir> oled-liquid
   const { p, ctx, errors } = await open(theme, glass);

@@ -241,12 +241,13 @@ fn theme_bg(mode: &str) -> tauri::window::Color {
     match mode {
         // Same as --bg in ui/style.css, so nothing flashes before the page paints.
         "oled" => tauri::window::Color(0, 0, 0, 255),
+        "glass" => tauri::window::Color(15, 19, 46, 255),
         _ => tauri::window::Color(10, 12, 18, 255),
     }
 }
 
 /// Windows 11 title bar and window border colours, so the top of the window follows the theme and the
-/// glass material (see litedock_core::frame): pure black in OLED, matching each material in Dark.
+/// glass material (see litedock_core::frame): pure black in OLED, matching each material in Dark, the wallpaper's blue in Liquid Glass.
 /// Windows 10 ignores these and keeps its dark frame.
 #[cfg(windows)]
 fn set_caption_color(app: &AppHandle, w: &tauri::WebviewWindow) {
@@ -265,7 +266,7 @@ fn set_caption_color(app: &AppHandle, w: &tauri::WebviewWindow) {
 #[cfg(not(windows))]
 fn set_caption_color(_app: &AppHandle, _w: &tauri::WebviewWindow) {}
 
-/// Title bar / native controls: always dark (LiteDock has only the Dark and OLED themes).
+/// Title bar / native controls: always dark (so are all three themes).
 fn theme_frame(_mode: &str) -> Option<tauri::Theme> {
     Some(tauri::Theme::Dark)
 }

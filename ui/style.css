@@ -1,7 +1,7 @@
 /* ================================================================ LiteDock · tokens, controls and the Frosted / Solid looks
    ui/glass.css (loaded after this file) holds the floating layout (top bar, deck bar, panes), the menus and the
    Liquid Glass material.
-   <html data-theme="dark|oled" data-glass="liquid|frosted|off" data-motion="full|reduce"> is set by theme.js before the
+   <html data-theme="dark|oled|glass" data-glass="liquid|frosted|off" data-motion="full|reduce"> is set by theme.js before the
    first paint. Every colour, radius, border, shadow, font and motion speed in the app comes from the tokens
    below (the tray menu, ui/tray.html, carries a copy of the colour tokens).
 
@@ -226,7 +226,59 @@
   color-scheme: dark;
 }
 
-/* shape, type, motion and blur: the same in both themes */
+[data-theme="glass"] {
+  /* Liquid Glass as a theme of its own: clear panes over a colourful wallpaper (tools/wallpaper), always with the
+     Liquid Glass material. No pixel of the wallpaper is brighter than --wall-peak, so text reads on it and on
+     the panes. With Windows' Transparency effects off it falls back to the solid colours here. */
+  --wall: url("assets/glass-wall.webp");
+  --wall-peak: #17626f;
+  --bg: #0f132e;       /* also the title bar (core/src/frame.rs) and the wallpaper's top edge */
+  --bg-side: #0f132e;
+  --header: #171c3c;
+  --ambient: none;
+  --panel: rgba(23, 28, 60, .92);
+  --float: rgba(23, 28, 60, .95);
+  --float-solid: #171c3c;
+  --solid: #171c3c;
+  --line: rgba(255, 255, 255, .14);
+  --line-side: rgba(255, 255, 255, .12);
+  --line-strong: rgba(255, 255, 255, .22);
+  --text-strong: #ffffff;
+  --text: #f3f5fb;
+  --muted: #d3d9e8;
+  --faint: #d0d6e5;
+  --ok: #7fe6bd;
+  --warn: #f7cf86;
+  --bad: #ffa3a8;
+  --log-err: #ffb3b7;
+  --scroll-thumb: rgba(255, 255, 255, .22);
+  --scroll-thumb-hover: rgba(255, 255, 255, .34);
+  --deck-from: rgba(16, 20, 48, .34);
+  --deck-to: rgba(10, 13, 34, .46);
+  --board-from: rgba(16, 20, 48, .40);
+  --board-to: rgba(10, 13, 34, .52);
+  --deck-text: #d3d9e8;
+  --kb-key-from: #20264a;
+  --kb-key-to: #161b38;
+  --kb-key-line: #343c68;
+  --kb-key-shadow: #0a0d20;
+  --tile-bg: rgba(10, 13, 34, .55);
+  --glass-bg: rgba(16, 20, 48, .30);
+  --glass-bg-content: rgba(16, 20, 48, .38);
+  --glass-bg-elevated: rgba(18, 22, 52, .74);
+  --glass-bg-nav: rgba(16, 20, 48, .34);
+  --glass-bg-menu: rgba(14, 17, 42, .48);
+  --glass-bg-pill: rgba(255, 255, 255, .13);
+  --glass-blur: 12px;
+  --glass-saturate: 130%;
+  --glass-sheen-a: .16;
+  --glass-refract-scale: 46;
+  --glass-bezel: 22;
+  --glass-ambient: var(--wall) center / cover no-repeat;
+  color-scheme: dark;
+}
+
+/* shape, type, motion and blur: the same in every theme */
 :root {
   --font: "Source Serif 4 LD", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; /* bundled: ui/assets/fonts */
   --font-display: var(--font);
@@ -989,7 +1041,7 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 .ok-text { color: var(--ok); }
 
 /* ---------------------------------------------------------------- appearance */
-.theme-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.theme-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .theme-mode { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 12px; border-radius: var(--r-lg); background: var(--field); border: 1px solid var(--line); text-align: left; font-weight: 600; color: var(--text); }
 .theme-mode:hover { border-color: var(--line-strong); background: var(--hover); }
 .theme-mode.on, .theme-mode.on:hover { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-subtle); }
@@ -1007,6 +1059,8 @@ body.dragging, body.dragging * { -webkit-user-select: none !important; user-sele
 .tm-prev u.acc { width: 34%; height: 10px; border-radius: 4px; background: var(--accent); margin-top: auto; }
 .tm-dark { --p-bg: radial-gradient(120px 90px at 100% 10%, rgba(165, 92, 38, .35), rgba(95, 58, 35, .12) 55%, #0a0c12 90%), #0a0c12; --p-side: #080a0f; --p-line: #2a2f3c; }
 .tm-oled { --p-bg: #000000; --p-side: #000000; --p-line: #2a2c33; }
+.tm-prev.tm-glass { background: url("assets/glass-wall.webp") center / cover; padding: 7px; gap: 6px; --p-bg: rgba(16, 20, 48, .34); --p-side: rgba(16, 20, 48, .30); --p-line: rgba(255, 255, 255, .42); }
+.tm-glass > :is(b, div) { border: 0; border-radius: 7px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
 .accent-box { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px; background: var(--field); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .accent-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .accent-sw { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 3px solid var(--solid); box-shadow: 0 0 0 1px var(--line-strong); display: grid; place-items: center; font-size: 13px; font-weight: 700; }

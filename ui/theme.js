@@ -1,5 +1,6 @@
 "use strict";
-// LiteDock theme engine: Dark (default) / OLED (true black) + a custom accent colour (steel blue by default).
+// LiteDock theme engine: Dark (default) / OLED (true black) / Liquid Glass ("glass": clear panes over a colourful
+// wallpaper) + a custom accent colour (steel blue by default).
 // Light and System were removed in 0.5.5: a saved "light" or "system" opens as Dark.
 // Loaded synchronously in <head> (before the stylesheet paints), so the saved theme
 // is on the page before the first frame — no flash. Switching only changes the
@@ -7,11 +8,11 @@
 (function () {
   const DEFAULT_ACCENT = "#7389a9";
   const STORE_KEY = "ld-theme";
-  const MODES = ["dark", "oled"];
+  const MODES = ["dark", "oled", "glass"];
   // Panels the accent has to stay readable on (mostly what text and borders sit on): the brightest
   // effective colour of the glass panels in style.css (Liquid Glass over the warm glow in Dark, smoked glass
-  // over the accent-tinted glow in OLED). ui/check-contrast.mjs checks these against the CSS tokens.
-  const PANEL = { dark: "#222222", oled: "#171717" };
+  // over the accent-tinted glow in OLED, clear glass over the wallpaper in Liquid Glass). ui/check-contrast.mjs checks these against the CSS tokens.
+  const PANEL = { dark: "#222222", oled: "#171717", glass: "#17626f" };
   // Dark ink for text on accent fills (the design system's pairing: steel blue with #0B0F17, semibold).
   const INK = [11, 15, 23];
   // The default steel blue uses the design system's exact hover / pressed shades.
@@ -62,7 +63,7 @@
     return rgb ? toHex(rgb) : null;
   }
 
-  const resolve = (mode) => (mode === "oled" ? "oled" : "dark");
+  const resolve = (mode) => (MODES.includes(mode) ? mode : "dark");
 
   /** All accent tokens for one accent colour on one resolved theme. */
   function derive(accentHex, resolved) {
@@ -140,6 +141,7 @@
     resolved = resolve(mode);
     const root = document.documentElement;
     root.setAttribute("data-theme", resolved);
+    syncGlass(); // the Liquid Glass theme brings its own material
     root.setAttribute("data-theme-mode", mode);
     root.style.colorScheme = "dark";
     root.setAttribute("data-mono", mono ? "on" : "off");
@@ -170,9 +172,11 @@
   let osTransparency = !(window.__LD_THEME && window.__LD_THEME.transparency === false);
   const transparencyMedia = window.matchMedia ? window.matchMedia("(prefers-reduced-transparency: reduce)") : null;
   const transparencyReduced = () => !osTransparency || !!(transparencyMedia && transparencyMedia.matches);
+  // The Liquid Glass theme is always Liquid Glass; the chosen material is kept for the other themes.
+  const effective = () => (transparencyReduced() ? "solid" : state.mode === "glass" ? "liquid" : glassChoice);
   function syncGlass() {
     const reduce = transparencyReduced();
-    const eff = reduce ? "solid" : glassChoice;
+    const eff = effective();
     const root = document.documentElement;
     root.setAttribute("data-glass", eff === "solid" ? "off" : eff);
     root.setAttribute("data-glass-choice", glassChoice);
@@ -266,7 +270,7 @@
     setGlass,
     glassStrength: () => strength,
     setGlassStrength,
-    glassEffective: () => (transparencyReduced() ? "solid" : glassChoice),
+    glassEffective: effective,
     transparencyReduced,
     reduceMotionSetting,
     setReduceMotion,

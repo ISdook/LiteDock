@@ -10,7 +10,7 @@ knobs, key lighting and remapping). Rust + Tauri 2, WebView2, plain-JS UI.
   `plugins.rs` (Stream Dock plugin host, needs Node.js), `updater.rs`, `store.rs`, `errlog.rs`, `dragdrop.rs`.
   `icons/` holds the app icon in every size (made by `tools/icons/make-icons.py` from `icons/source.png`).
 - `ui/`: the editor (`index.html`, `app.js`, `style.css` with the tokens and parts, `glass.css` with the floating
-  layout, glass material, menus and OLED look), tray menu (`tray.html`), `theme.js` (Dark / OLED, accent, Mono glass,
+  layout, glass material, menus and OLED look), tray menu (`tray.html`), `theme.js` (Dark / OLED / Liquid Glass, accent, Mono glass,
   material and strength), `liquid-glass.js` (Liquid Glass lens and sheen), `motion.js` (springs, sliding pills, the
   hover lens, draggable switches), `menu.js` (glass menus, also used for every `<select>`), `app-menus.js` (what is in
   each menu, copy / paste / undo), `keyboard.js` (Keyboard view), `assets/fonts/` (Source Serif 4, OFL),
@@ -20,6 +20,7 @@ knobs, key lighting and remapping). Rust + Tauri 2, WebView2, plain-JS UI.
   number is centred in its box, on the drawn pixels). `sample.mjs` opens the UI with a tidy sample setup for
   `readme.mjs` (README pictures), `menus.mjs` (every menu, page and dialog) and `film.mjs` (a smooth video).
   `tools/win-shots/shots.ps1` pictures the real built app on Windows.
+- `tools/wallpaper/make-wallpaper.py` draws the Liquid Glass theme's wallpaper (`ui/assets/glass-wall.webp`).
 - `CHANGELOG.md`: shown in the app's What's new panel and used as the GitHub release notes.
 
 ## Build and test
@@ -34,7 +35,8 @@ knobs, key lighting and remapping). Rust + Tauri 2, WebView2, plain-JS UI.
   only when a release is wanted.
 
 ## Rules the owner has set
-- Only the Dark and OLED themes (Light and System were removed on purpose).
+- Only the Dark, OLED and Liquid Glass themes (Light and System were removed on purpose; Liquid Glass as a theme of
+  its own was asked for in Dec 2026).
 - OLED stays burn-in friendly: true black canvas, only a faint glow close to panels.
 - Settings is a page inside the main window, never a pop-up or separate window.
 - The title bar follows the theme and glass material (pure black in OLED).
@@ -47,7 +49,8 @@ in-window page, themed title bar, window zoom, new app icon, centred numbers) an
 README pictures come from `tools/ui-shots/readme.mjs`.
 
 After 1.0.1 (not released yet): the window was rebuilt as floating Liquid Glass panes with a serif font, spring
-animations and right-click menus, after a template the owner picked.
+animations and right-click menus, after a template the owner picked. Liquid Glass became a third theme (`theme: "glass"`:
+clear panes over a wallpaper, always with the Liquid Glass material).
 
 Still open:
 - At zoom steps between 100% (80, 90, 110, 125%) a few numbers sit up to about one screen pixel off,

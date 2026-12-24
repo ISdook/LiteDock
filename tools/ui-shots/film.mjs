@@ -1,5 +1,5 @@
 // A film of the editor and its animations, from the real UI in Chromium with the stand-in backend.
-//   npm install --no-save playwright && node tools/ui-shots/film.mjs <frames-dir> [oled|dark]
+//   npm install --no-save playwright && node tools/ui-shots/film.mjs <frames-dir> [oled|dark|glass]
 //   ffmpeg -framerate 60 -i <frames-dir>/%05d.jpg -c:v libx264 -crf 18 -pix_fmt yuv420p film.mp4
 // The page's clock is stepped 1/60 s per picture, so the film is smooth however slow the machine is.
 import { mkdirSync, writeFileSync } from "node:fs";

@@ -180,9 +180,9 @@ function mainMenu() {
     onDeck && { label: "Scene", sub: () => [...sceneChoices(), { sep: true }, { label: "Add scene", run: addScene }] },
     onDeck && { label: "Page", sub: () => [...pageChoices(), { sep: true }, { label: "Add page", run: () => addPage() }, { label: "Duplicate this page", run: () => addPage(st.page) }, { label: "Delete this page", danger: true, disabled: scene().pages.length === 1, run: () => deletePage(st.page) }] },
     { sep: true },
-    { label: "Theme", sub: () => [["oled", "OLED"], ["dark", "Dark"]].map(([m, n]) => ({ label: n, radio: true, keep: true, check: () => Theme.get().mode === m, run: () => setTheme(m, Theme.get().accent) })) },
+    { label: "Theme", sub: () => [["glass", "Liquid Glass"], ["oled", "OLED"], ["dark", "Dark"]].map(([m, n]) => ({ label: n, radio: true, keep: true, check: () => Theme.get().mode === m, run: () => setTheme(m, Theme.get().accent) })) },
     { label: "Glass", sub: () => [
-      ...[["liquid", "Liquid Glass"], ["frosted", "Frosted"], ["solid", "Solid"]].map(([m, n]) => ({ label: n, radio: true, keep: true, check: () => Theme.glass() === m, run: () => pickGlass(m) })),
+      ...[["liquid", "Liquid Glass"], ["frosted", "Frosted"], ["solid", "Solid"]].map(([m, n]) => ({ label: n, radio: true, keep: true, disabled: Theme.get().mode === "glass" && m !== "liquid", check: () => (Theme.get().mode === "glass" ? "liquid" : Theme.glass()) === m, run: () => Theme.get().mode !== "glass" && pickGlass(m) })),
       { sep: true },
       { range: { label: "Strength", value: () => Theme.glassStrength(), on: pickStrength } },
       { sep: true },

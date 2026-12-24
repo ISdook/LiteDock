@@ -47,7 +47,7 @@ Start-Sleep -Seconds 15
 Stop-Process $wp -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 
-foreach ($combo in @("dark liquid", "dark frosted", "dark solid", "oled liquid", "oled frosted", "oled solid")) {
+foreach ($combo in @("dark liquid", "dark frosted", "dark solid", "oled liquid", "oled frosted", "oled solid", "glass liquid")) {
   $theme, $glass = $combo.Split(" ")
   $dir = Join-Path $env:RUNNER_TEMP "ld-$theme-$glass"
   Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue

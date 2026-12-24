@@ -1924,6 +1924,7 @@ const ACCENT_PRESETS = [
 const MODE_HINTS = {
   dark: "Deep navy glass with a soft warm glow behind the cards.",
   oled: "True black, with thin outlines between parts. In Liquid Glass the panels stay black with thin lit glass edges. Easiest on OLED screens.",
+  glass: "Clear glass over a colourful backdrop that bends at the edges of every panel.",
 };
 const Theme = window.LiteDockTheme;
 const GLASS_HINTS = {
@@ -1933,9 +1934,11 @@ const GLASS_HINTS = {
 };
 // Settings > Appearance > Material: Liquid Glass / Frosted / Solid.
 function renderGlass() {
-  const m = Theme.glass();
+  const own = Theme.get().mode === "glass"; // the Liquid Glass theme is always Liquid Glass
+  const m = own ? "liquid" : Theme.glass();
   document.querySelectorAll("#set-glass button").forEach((b) => {
     const on = b.dataset.glass === m;
+    b.disabled = own && !on;
     b.classList.toggle("on", on);
     b.setAttribute("aria-checked", String(on));
   });
@@ -1951,12 +1954,12 @@ function renderGlass() {
     : "Used with the Liquid Glass material.";
   $("#set-glass-hint").textContent = Theme.transparencyReduced()
     ? "Transparency effects are off in Windows, so LiteDock shows solid surfaces for now."
-    : GLASS_HINTS[m] || "";
+    : own ? "The Liquid Glass theme always uses Liquid Glass. Dark and OLED can use the others." : GLASS_HINTS[m] || "";
 }
 // Bring the page in line with the saved settings (after start-up, a backup restore…).
 function syncTheme() {
   const s = cfg.settings;
-  Theme.apply({ mode: s.theme === "oled" ? "oled" : "dark", accent: s.accent || Theme.DEFAULT_ACCENT }); // old Light / System open as Dark
+  Theme.apply({ mode: Theme.MODES.includes(s.theme) ? s.theme : "dark", accent: s.accent || Theme.DEFAULT_ACCENT }); // old Light / System open as Dark
   // Material: config.json wins once one has been chosen; before that the old Glass effects switch counts.
   if (Theme.GLASS.includes(s.glass) && s.glass !== Theme.glass()) Theme.setGlass(s.glass);
   if (s.glassStrength != null && s.glassStrength !== Theme.glassStrength()) Theme.setGlassStrength(s.glassStrength);
@@ -1979,6 +1982,7 @@ function renderAppearance() {
   const t = Theme.get();
   document.querySelectorAll("#theme-modes .theme-mode").forEach((b) => b.classList.toggle("on", b.dataset.mode === t.mode));
   $("#theme-mode-hint").textContent = MODE_HINTS[t.mode] || "";
+  renderGlass(); // the Liquid Glass theme fixes the material
   document.querySelectorAll("#accent-presets .accent-sw").forEach((b) => b.classList.toggle("on", !Theme.mono() && b.dataset.hex === t.accent));
   $("#accent-picker").value = t.accent;
   const hex = $("#accent-hex");

@@ -43,6 +43,20 @@
     --ambient: none;
     color-scheme: dark;
   }
+  [data-theme="glass"] {
+    --bg: #0f132e;
+    --card: rgba(255, 255, 255, .06);
+    --card2: rgba(255, 255, 255, .13);
+    --card3: rgba(255, 255, 255, .18);
+    --line: rgba(255, 255, 255, .14);
+    --track: rgba(255, 255, 255, .22);
+    --text: #f3f5fb; --text-strong: #ffffff; --muted: #d3d9e8;
+    --ok: #7fe6bd; --bad: #ffa3a8;
+    --ambient: none;
+    color-scheme: dark;
+  }
+  [data-theme="glass"][data-glass="liquid"] { --ambient: url("assets/glass-wall.webp") 40% center / cover no-repeat; --card: rgba(16, 20, 48, .38); }
+  [data-theme="glass"][data-glass="liquid"] .card { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   /* Motion tokens: the same values as the editor (style.css). */
   :root {
     --dur-instant: 80ms; --dur-fast: 140ms; --dur-standard: 220ms;

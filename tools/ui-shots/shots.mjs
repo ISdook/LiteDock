@@ -58,7 +58,7 @@ async function shot(p, name, opts = {}) {
 }
 const errs = async (p) => p.evaluate(() => window.__errs);
 
-for (const theme of ["dark", "oled"]) {
+for (const theme of ["dark", "oled", "glass"]) {
   // Main view: scenes, page tabs with the sliding pill, deck, key settings, action list.
   let { p, ctx } = await open({ theme });
   report.checks[theme] = {
