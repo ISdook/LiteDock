@@ -52,6 +52,30 @@ jobs:
       - run: npm ci
       - run: npx tauri build
 
+      # Installs silently (as an update does) and checks that the shortcuts show the icon from its own file.
+      - name: Installer refreshes the shortcut icons
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem target/release/bundle/nsis -Filter *-setup.exe | Select-Object -First 1
+          $ws = New-Object -ComObject WScript.Shell
+          $links = @("$([Environment]::GetFolderPath('Desktop'))\LiteDock.lnk", "$([Environment]::GetFolderPath('Programs'))\LiteDock.lnk")
+          # twice: a first install, then an update over shortcuts that show the exe's own icon
+          foreach ($round in 1, 2) {
+            Start-Process $setup.FullName -ArgumentList "/S" -Wait
+            foreach ($l in $links) {
+              $s = $ws.CreateShortcut($l)
+              Write-Host "$l -> $($s.TargetPath) icon $($s.IconLocation)"
+              if ($s.IconLocation -notlike "*app-icon-v2.ico,0") { throw "old icon on $l" }
+              if (-not (Test-Path ($s.IconLocation -replace ',0$', ''))) { throw "icon file missing" }
+              $dir = Split-Path $s.TargetPath
+              $s.IconLocation = "$($s.TargetPath),0"
+              $s.Save()
+            }
+          }
+          Start-Process "$dir\uninstall.exe" -ArgumentList "/S" -Wait
+          Start-Sleep 10
+          if (Test-Path "$dir\app-icon-v2.ico") { throw "icon file left behind after uninstall" }
+
       - name: Portable zip
         shell: pwsh
         run: |

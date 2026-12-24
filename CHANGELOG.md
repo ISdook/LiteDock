@@ -3,6 +3,9 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 1.0.1 — 2026-12-24
+- Fixed: after an update, the desktop, Start menu and taskbar shortcuts could keep showing the old icon. They now switch to the new one.
+
 ## 1.0.0 — 2026-12-24
 - **LiteDock 1.0.** The first full release, with everything below on top of 0.5.5.
 - **Liquid Glass.** A new glass material with light-bending edges. Choose Liquid Glass, Frosted or Solid in **Settings → Appearance & style**, and set how strong the glass is.
