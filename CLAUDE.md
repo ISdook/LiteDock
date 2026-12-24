@@ -28,7 +28,7 @@ knobs, key lighting and remapping). Rust + Tauri 2, WebView2, plain-JS UI.
 - App tests and build (Windows): `cargo test -p litedock`, then `npm ci` and `npx tauri build`
 - CI (`.github/workflows/build.yml`): every push and PR runs the tests and the Windows build.
   Starting it by hand (workflow_dispatch) also runs the picture, stress and centring jobs and a Windows Defender scan
-  of the build (`compare_run` scans an earlier run's build too); the centring check
+  of the build (`compare_run` scans an earlier run's build too, `scan_run` only scans a finished run); the centring check
   only reports and doesn't fail the run.
 - **Releases**: a push to `main` publishes a GitHub release only when the version in `src-tauri/Cargo.toml`
   has no release yet. Users get it through the in-app updater, so bump the version and add a CHANGELOG entry

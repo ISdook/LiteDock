@@ -10,12 +10,17 @@ on:
         description: "Run whose LiteDock-windows build Windows Defender scans too, for comparison"
         required: false
         default: ""
+      scan_run:
+        description: "Only scan this run's build with Windows Defender, without building again"
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
 jobs:
   test:
+    if: inputs.scan_run == '' # empty for a push or pull request
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -192,7 +197,7 @@ jobs:
   # behind WebView2, with a stand-in backend, to check a branch's look before it is merged. Not part of
   # releases.
   ui-shots:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.scan_run == ''
     runs-on: ubuntu-24.04  # Playwright installs its browser on 24.04 (not yet on 26.04)
     steps:
       - uses: actions/checkout@v4
@@ -267,7 +272,7 @@ jobs:
   # Run by hand: scans the built program and installer with Windows Defender, and the last test build it flagged
   # (compare_run) next to them. Only reports; not part of releases.
   defender:
-    if: github.event_name == 'workflow_dispatch'
+    if: always() && github.event_name == 'workflow_dispatch' && (inputs.scan_run != '' || needs.windows.result == 'success')
     needs: windows
     runs-on: windows-2025
     permissions:
@@ -278,6 +283,8 @@ jobs:
         with:
           name: LiteDock-windows
           path: scan/new
+          run-id: ${{ inputs.scan_run || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         if: inputs.compare_run != ''
         continue-on-error: true
@@ -289,12 +296,18 @@ jobs:
       - shell: pwsh
         run: |
           # The runner switches these off; a scan needs them, and cloud protection makes the "!ml" verdicts.
-          Set-Service WinDefend -StartupType Automatic -ErrorAction Continue
-          Start-Service WinDefend -ErrorAction Continue
-          foreach ($p in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $p -ErrorAction Continue }
-          Set-MpPreference -MAPSReporting Advanced -CloudBlockLevel High -DisableRealtimeMonitoring $false -ErrorAction Continue
-          Update-MpSignature -ErrorAction Continue
-          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          $ErrorActionPreference = "Continue"
+          Get-Service WinDefend | Format-List Status, StartType
+          foreach ($p in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $p }
+          Set-MpPreference -MAPSReporting Advanced -CloudBlockLevel High -DisableRealtimeMonitoring $false
+          # the service restarts while its definitions update
+          for ($i = 0; $i -lt 6; $i++) {
+            Update-MpSignature -ErrorAction SilentlyContinue
+            Start-Sleep 10
+            $st = Get-MpComputerStatus -ErrorAction SilentlyContinue
+            if ($st -and $st.RealTimeProtectionEnabled -and $st.AntivirusSignatureLastUpdated -gt (Get-Date).AddDays(-2)) { break }
+          }
+          $st | Format-List AMRunningMode, AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
           Get-MpPreference | Format-List MAPSReporting, CloudBlockLevel, ExclusionPath
           $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
           & $mp -ValidateMapsConnection
