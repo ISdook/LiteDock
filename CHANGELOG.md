@@ -3,6 +3,11 @@
 Shown in LiteDock's "What's new" panel after an update, and used as the GitHub release notes.
 Newest first. Each version: `## x.y.z — date`, then one `- ` line per change.
 
+## 1.1.1 — 2026-12-26
+- **New tray icon.** Six clear keys that show on the taskbar, with a dot: green when the keyboard is connected, red (and grey keys) when it isn't, blue when an update is ready.
+- **Knobs show their level.** Turn a volume or brightness knob and the icon becomes a ring, with a small card showing the number.
+- **Hover card.** Pointing at the icon shows the keyboard, scene and page in your LiteDock style, instead of Windows' plain tooltip.
+
 ## 1.1.0 — 2026-12-24
 - **Three styles: Dark, OLED and Liquid Glass.** Each has its own look. Pick one in **Settings → Appearance & style** or in the ⋯ menu.
 - **Liquid Glass glows in the colours of your keys.** Clear glass floats over a soft light made from the key pictures of the page you're on, and it changes when you switch page. A slider sets how strong the glass is.

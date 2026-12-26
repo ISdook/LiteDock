@@ -7,10 +7,11 @@ knobs, key lighting and remapping). Rust + Tauri 2, WebView2, plain-JS UI.
 - `core/`: platform-free logic (`litedock-core`): config model (`model.rs`), key image rendering
   (`render.rs`), title bar colours per theme (`frame.rs`), engine, importer. Unit tests live here.
 - `src-tauri/`: the Windows app (`litedock`): `main.rs` (commands, windows, tray, zoom, title bar colours),
-  `plugins.rs` (Stream Dock plugin host, needs Node.js), `updater.rs`, `store.rs`, `errlog.rs`, `dragdrop.rs`.
+  `plugins.rs` (Stream Dock plugin host, needs Node.js),
+  `tray.rs` (tray icon state and the card by it; the icon is drawn in `core/src/trayicon.rs`), `updater.rs`, `store.rs`, `errlog.rs`, `dragdrop.rs`.
   `icons/` holds the app icon in every size (made by `tools/icons/make-icons.py` from `icons/source.png`).
 - `ui/`: the editor (`index.html`, `app.js`, `style.css` with the tokens and parts, `glass.css` with the floating
-  layout, menus and Liquid Glass material), tray menu (`tray.html`), `theme.js` (Dark / OLED / Liquid Glass, accent, White
+  layout, menus and Liquid Glass material), tray menu (`tray.html`), tray hover / knob card (`traycard.html`), `theme.js` (Dark / OLED / Liquid Glass, accent, White
   controls, glass strength), `liquid-glass.js` (Liquid Glass lens and sheen), `key-glow.js` (the glow behind it), `motion.js` (springs, sliding pills, the
   hover lens, draggable switches), `menu.js` (glass menus, also used for every `<select>`), `app-menus.js` (what is in
   each menu, copy / paste / undo), `keyboard.js` (Keyboard view), `assets/fonts/` (Source Serif 4, OFL),

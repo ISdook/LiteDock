@@ -32,8 +32,17 @@ pub struct AudioList {
     pub apps: Vec<AudioApp>,
 }
 
+/// How loud a target is now.
+#[derive(Debug, Clone)]
+pub struct Level {
+    pub name: String,
+    pub percent: u8,
+    pub muted: bool,
+}
+
 enum Job {
     Key(AudioTarget, MediaKey, u8),
+    Level(AudioTarget, Sender<Option<Level>>),
     List(Sender<AudioList>),
 }
 
@@ -50,6 +59,9 @@ fn worker() -> &'static Mutex<Sender<Job>> {
                             crate::errlog::warn("audio", &format!("couldn't change the volume of {target:?}: {e}"));
                         }
                     }
+                    Job::Level(target, reply) => {
+                        let _ = reply.send(imp::level(&target));
+                    }
                     Job::List(reply) => {
                         let _ = reply.send(imp::list());
                     }
@@ -63,6 +75,13 @@ fn worker() -> &'static Mutex<Sender<Job>> {
 /// Volume up / down / mute for a target (other than the whole PC, which uses the media keys).
 pub fn run(target: &AudioTarget, key: MediaKey, step: u8) {
     let _ = worker().lock().unwrap().send(Job::Key(target.clone(), key, step));
+}
+
+/// The target's volume, after the changes already queued. `None` if it can't be read (the app is silent, ...).
+pub fn level(target: &AudioTarget) -> Option<Level> {
+    let (tx, rx) = channel();
+    worker().lock().unwrap().send(Job::Level(target.clone(), tx)).ok()?;
+    rx.recv_timeout(std::time::Duration::from_secs(2)).ok().flatten()
 }
 
 /// Output devices and apps that currently have sound.
@@ -117,7 +136,7 @@ pub fn stepped(level: f32, key: MediaKey, step: u8) -> f32 {
 
 #[cfg(windows)]
 mod imp {
-    use super::{friendly, stepped, AudioApp, AudioDevice, AudioList};
+    use super::{friendly, stepped, AudioApp, AudioDevice, AudioList, Level};
     use litedock_core::model::{AudioTarget, MediaKey};
     use windows::core::{Interface, Result, PCWSTR};
     use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
@@ -304,6 +323,37 @@ mod imp {
         }
     }
 
+    pub fn level(target: &AudioTarget) -> Option<Level> {
+        let en = enumerator().ok()?;
+        let percent = |v: f32| (v.clamp(0.0, 1.0) * 100.0).round() as u8;
+        let endpoint_level = |d: Result<IMMDevice>, name: &str| -> Option<Level> {
+            let v = endpoint(&d.ok()?).ok()?;
+            unsafe { Some(Level { name: name.to_string(), percent: percent(v.GetMasterVolumeLevelScalar().ok()?), muted: v.GetMute().ok()?.as_bool() }) }
+        };
+        let app_level = |exe: &str, name: String| -> Option<Level> {
+            let (_, v) = sessions(&en).into_iter().find(|(e, _)| e == exe)?;
+            unsafe { Some(Level { name, percent: percent(v.GetMasterVolume().ok()?), muted: v.GetMute().ok()?.as_bool() }) }
+        };
+        unsafe {
+            match target {
+                AudioTarget::Default => endpoint_level(en.GetDefaultAudioEndpoint(eRender, eMultimedia), "Volume"),
+                AudioTarget::Mic => endpoint_level(en.GetDefaultAudioEndpoint(eCapture, eConsole), "Microphone"),
+                AudioTarget::Device { id, name } => {
+                    let wide: Vec<u16> = id.encode_utf16().chain(Some(0)).collect();
+                    endpoint_level(en.GetDevice(PCWSTR(wide.as_ptr())), name)
+                }
+                AudioTarget::App { exe, .. } => {
+                    let exe = exe.to_lowercase();
+                    app_level(&exe, friendly(&exe))
+                }
+                AudioTarget::Focused => {
+                    let exe = focused_exe()?;
+                    app_level(&exe, friendly(&exe))
+                }
+            }
+        }
+    }
+
     pub fn list() -> AudioList {
         let mut out = AudioList::default();
         let Ok(en) = enumerator() else { return out };
@@ -328,11 +378,14 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
-    use super::AudioList;
+    use super::{AudioList, Level};
     use litedock_core::model::{AudioTarget, MediaKey};
     pub fn init() {}
     pub fn apply(_: &AudioTarget, _: MediaKey, _: u8) -> Result<(), String> {
         Ok(())
+    }
+    pub fn level(_: &AudioTarget) -> Option<Level> {
+        None
     }
     pub fn list() -> AudioList {
         AudioList::default()

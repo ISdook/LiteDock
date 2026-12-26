@@ -7,6 +7,7 @@ mod errlog;
 mod os;
 mod plugins;
 mod store;
+mod tray;
 mod updater;
 
 use base64::Engine as _;
@@ -182,6 +183,7 @@ fn after_move(app: &AppHandle) {
     s.push_page();
     let st = s.engine.lock().unwrap().state.clone();
     let _ = app.emit("location", st);
+    tray::changed(app);
 }
 
 // ---------------------------------------------------------------- theme
@@ -275,6 +277,8 @@ fn apply_window_theme(app: &AppHandle) {
             }
         }
     }
+    // The hover card is built again in the new theme next time.
+    tray::discard_card(app);
     // Not to the editor: it already shows the new theme (and may be mid-drag on the colour picker).
     let _ = app.emit_to(TRAY_LABEL, "theme", theme_payload(app));
 }
@@ -1640,6 +1644,7 @@ fn run_check(app: &AppHandle, manual: bool) -> Result<UpdStatus, String> {
         Ok(info) => {
             *s.update.lock().unwrap() = Some(info.clone());
             let _ = app.emit("update", info.clone());
+            tray::changed(app);
             let mode = s.engine.lock().unwrap().cfg.settings.update_mode().to_string();
             let already = {
                 let u = s.upd.lock().unwrap();
@@ -2146,7 +2151,9 @@ fn main() {
             read_log,
             open_log,
             clear_error_log,
-            crash_seen
+            crash_seen,
+            tray::card_content,
+            tray::card_ready
         ])
         .register_uri_scheme_protocol("plugin", |ctx, req| {
             let app = ctx.app_handle();
@@ -2208,9 +2215,12 @@ fn main() {
                 &sh.paths.data,
             );
             let _ = sh.host.set(host.clone());
+            let h = app.handle().clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(5));
                 host.monitor_tick();
+                // the taskbar's colour or size may have changed
+                tray::refresh_icon(&h);
             });
             os::set_autostart(settings.start_with_windows);
 
@@ -2227,14 +2237,22 @@ fn main() {
                     let _ = h.emit("input", input);
                     return;
                 }
-                let out = s.engine.lock().unwrap().handle_input(input);
+                let (knob, out) = {
+                    let mut e = s.engine.lock().unwrap();
+                    // looked up first: the press or turn itself may switch page
+                    (e.knob_action(&input), e.handle_input(input))
+                };
                 let _ = h.emit("input", input);
                 apply_outcome(&h, out);
+                if let Some((knob, action)) = knob {
+                    tray::knob(&h, knob, &action);
+                }
             });
             let h = app.handle().clone();
             let on_status: device::StatusFn = Arc::new(move |name: Option<String>| {
                 *shared(&h).device_name.lock().unwrap() = name.clone();
                 let _ = h.emit("device", name);
+                tray::changed(&h);
             });
             let h = app.handle().clone();
             let on_kbd: device::KbdFn = Arc::new(move |reply: kbd::KbReply| on_kbd_reply(&h, reply));
@@ -2242,14 +2260,17 @@ fn main() {
 
             // Tray: left click opens the editor, right click opens LiteDock's own menu.
             let mut tray = TrayIconBuilder::with_id("main")
-                .tooltip("LiteDock")
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, ev| match ev {
+                    TrayIconEvent::Enter { .. } | TrayIconEvent::Move { .. } => tray::hover(tray.app_handle()),
+                    TrayIconEvent::Leave { .. } => tray::leave(tray.app_handle()),
                     TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
+                        tray::dismiss(tray.app_handle());
                         hide_tray_menu(tray.app_handle());
                         show_window(tray.app_handle());
                     }
                     TrayIconEvent::Click { button: MouseButton::Right, button_state: MouseButtonState::Up, position, .. } => {
+                        tray::dismiss(tray.app_handle());
                         toggle_tray_menu(tray.app_handle(), position);
                     }
                     _ => {}
@@ -2258,6 +2279,7 @@ fn main() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
+            tray::refresh_icon(app.handle());
 
             let open_editor = shared(app.handle()).engine.lock().unwrap().cfg.settings.open_editor_on_start;
             if updated || (!hidden && open_editor) {

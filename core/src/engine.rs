@@ -141,6 +141,22 @@ impl Engine {
         out
     }
 
+    /// The action a knob turn or press is about to run (not a plugin's dial), with the knob's number.
+    pub fn knob_action(&self, input: &Input) -> Option<(usize, Action)> {
+        let (knob, turn) = match *input {
+            Input::KnobTurn { knob, dir } => (knob, Some(dir)),
+            Input::KnobPress { knob, pressed: true } => (knob, None),
+            _ => return None,
+        };
+        let k = self.page().knobs.get(knob)?.as_ref().filter(|k| k.plugin.is_none())?;
+        let action = match turn {
+            Some(dir) if dir < 0 => &k.left,
+            Some(_) => &k.right,
+            None => &k.press,
+        };
+        Some((knob, action.clone()))
+    }
+
     /// Plugin actions on the page that is showing.
     pub fn instances(&self) -> Vec<Instance> {
         let page = self.page();
@@ -266,6 +282,8 @@ mod tests {
         assert_eq!(e.state.page, 0);
         e.handle_input(Input::KnobTurn { knob: 2, dir: -1 });
         assert_eq!(e.state.page, 1);
+        assert_eq!(e.knob_action(&Input::KnobTurn { knob: 1, dir: -1 }), Some((1, Action::media(MediaKey::VolumeDown))));
+        assert_eq!(e.knob_action(&Input::KnobPress { knob: 1, pressed: false }), None);
         // volume knob produces an OS action
         let o = e.handle_input(Input::KnobTurn { knob: 1, dir: 1 });
         assert_eq!(o.run, Some(Action::media(MediaKey::VolumeUp)));

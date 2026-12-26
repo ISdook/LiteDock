@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>LiteDock</title>
+<!-- The small card by the tray icon (src-tauri/src/tray.rs): status on hover, the level while a knob turns. -->
+<script src="theme.js"></script>
+<style>
+  @font-face { font-family: "Source Serif 4 LD"; font-weight: 400 500; src: url("assets/fonts/SourceSerif4-500.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "Source Serif 4 LD"; font-weight: 600; src: url("assets/fonts/SourceSerif4-600.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "Source Serif 4 LD"; font-weight: 700 900; src: url("assets/fonts/SourceSerif4-700.woff2") format("woff2"); font-display: block; }
+  /* Colour tokens: the same palette as the editor (style.css) and the tray menu. */
+  :root, [data-theme="dark"] {
+    --bg: #0a0c12; --card: rgba(255, 255, 255, .05); --line: rgba(255, 255, 255, .11); --track: rgba(255, 255, 255, .10);
+    --text: #eceff4; --text-strong: #f7f9fc; --muted: #9ba3b4; --ok: #52c99a; --bad: #f07178;
+    --ambient: radial-gradient(260px 160px at 100% 0%, rgba(165, 92, 38, .22), rgba(10, 12, 18, 0) 80%);
+  }
+  [data-theme="oled"] { --bg: #000; --card: #000; --line: rgba(255, 255, 255, .14); --ambient: none; }
+  [data-theme="glass"] {
+    --bg: #0b0d12; --card: rgba(255, 255, 255, .07); --line: rgba(255, 255, 255, .22); --track: rgba(255, 255, 255, .22);
+    --text: #f1f3f7; --text-strong: #fff; --muted: #c3c9d5; --ok: #6fdcaf; --bad: #ff9ba0; --ambient: none;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; overflow: hidden; background: transparent; user-select: none; cursor: default; }
+  body { padding: 6px 12px 12px; color: var(--text); font: 500 13.5px/1.35 "Source Serif 4 LD", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .tip { position: relative; isolation: isolate; overflow: hidden; padding: 12px; border-radius: 18px; border: 1px solid var(--line); background: var(--ambient), var(--bg); box-shadow: 0 4px 12px rgba(0, 0, 0, .45); }
+  .key-glow { display: none; }
+  [data-glass="liquid"] .tip { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .27), 0 4px 12px rgba(0, 0, 0, .45); }
+  [data-glass="liquid"] .key-glow { display: block; position: absolute; inset: 0; z-index: -1; }
+  .key-glow i { position: absolute; inset: 0; background-size: 100% 100%; }
+  .head { display: flex; align-items: center; gap: 10px; }
+  .head img { width: 34px; height: 34px; flex: none; }
+  .who { flex: 1; min-width: 0; }
+  .name { font-weight: 700; font-size: 14.5px; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .sub.on { color: var(--ok); }
+  .sub.off { color: var(--bad); }
+  .sub i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pct { font-size: 20px; font-weight: 600; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+  .inset { margin-top: 10px; padding: 4px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 27px; }
+  .row span { color: var(--muted); font-size: 12px; }
+  .row b { font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row small { color: var(--muted); font-size: inherit; font-weight: 500; }
+  .track { position: relative; height: 6px; margin: 12px 7px 4px; border-radius: 6px; background: var(--track); }
+  .track u { position: absolute; left: 0; top: 0; height: 100%; border-radius: 6px; background: var(--accent); }
+  .track u::after { content: ""; position: absolute; right: -7px; top: -4px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .45); }
+  .muted .track u { opacity: .35; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="tip" id="tip">
+  <div class="key-glow" aria-hidden="true"></div>
+  <div class="head">
+    <img src="assets/icon-64.png" alt="" width="34" height="34" />
+    <div class="who">
+      <div class="name" id="name">LiteDock</div>
+      <div class="sub" id="sub"></div>
+    </div>
+    <div class="pct hidden" id="pct"></div>
+  </div>
+  <div class="inset hidden" id="where">
+    <div class="row"><span>Scene</span><b id="scene"></b></div>
+    <div class="row"><span>Page</span><b id="page"></b></div>
+  </div>
+  <div class="inset hidden" id="update">
+    <div class="row"><span>Update ready</span><b id="version"></b></div>
+  </div>
+  <div class="track hidden" id="track"><u id="fill"></u></div>
+</div>
+<script src="key-glow.js"></script>
+<script>
+"use strict";
+const { invoke } = window.__TAURI__.core;
+const $ = (id) => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+let seq = 0;
+
+async function draw() {
+  const n = ++seq;
+  const c = await invoke("card_content");
+  if (n !== seq) return;
+  const level = c.kind === "level";
+  $("name").textContent = level ? c.title : "LiteDock";
+  const sub = $("sub");
+  sub.className = "sub" + (level ? "" : c.connected ? " on" : " off");
+  sub.textContent = level ? c.sub : c.connected ? "Keyboard connected" : "Keyboard not connected";
+  if (!level) sub.prepend(document.createElement("i"));
+  $("tip").classList.toggle("muted", level && c.muted);
+  $("pct").textContent = level ? c.label : "";
+  show("pct", level);
+  show("track", level);
+  if (level) $("fill").style.width = c.percent + "%";
+  show("where", !level && c.connected);
+  show("update", !level && !!c.update);
+  if (!level) {
+    $("scene").textContent = c.scene;
+    $("page").textContent = c.page + " ";
+    const of = document.createElement("small");
+    of.textContent = "of " + c.pages;
+    $("page").append(of);
+    $("version").textContent = c.update || "";
+  }
+  await document.fonts.ready;
+  if (n === seq) invoke("card_ready", { height: document.body.getBoundingClientRect().height });
+}
+
+window.__TAURI__.event.listen("card", draw);
+draw();
+</script>
+</body>
+</html>
