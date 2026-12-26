@@ -193,6 +193,43 @@ jobs:
           body_path: release-notes.md
           generate_release_notes: false
 
+  card-test:
+    if: github.event_name == 'workflow_dispatch'
+    needs: windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: LiteDock-windows
+          path: dl
+      - shell: pwsh
+        run: |
+          Expand-Archive (Get-ChildItem dl -Filter *-portable.zip -Recurse | Select-Object -First 1).FullName app
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          Add-Type 'using System; using System.Runtime.InteropServices; public class U { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); }'
+          $env:LITEDOCK_CARD_TEST = "1"
+          $p = Start-Process (Get-ChildItem app -Filter LiteDock.exe -Recurse).FullName -ArgumentList "--hidden" -PassThru
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+            $bmp.Save("$pwd\$name.png")
+            $s = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\$name.png"))
+            $n = [math]::Ceiling($s.Length / 8000)
+            for ($i = 0; $i -lt $n; $i++) { "@@FILE $name.png $($i + 1)/$n " + $s.Substring($i * 8000, [math]::Min(8000, $s.Length - $i * 8000)) }
+          }
+          Start-Sleep 5
+          "focus before $([U]::GetForegroundWindow())"
+          Start-Sleep 12
+          "focus with card $([U]::GetForegroundWindow())"
+          Shot "hover"
+          Start-Sleep 14
+          Shot "knob"
+          "running $(-not $p.HasExited)"
+          Get-Content app -Recurse -Include errors.log -ErrorAction SilentlyContinue
+          Get-ChildItem app -Recurse -Filter errors.log | Get-Content
+          Stop-Process $p -Force
+
   # Run by hand (workflow_dispatch) on any branch: renders the editor and tray menu in Chromium, the engine
   # behind WebView2, with a stand-in backend, to check a branch's look before it is merged. Not part of
   # releases.
