@@ -2280,20 +2280,6 @@ fn main() {
             }
             tray.build(app)?;
             tray::refresh_icon(app.handle());
-            if std::env::var("LITEDOCK_CARD_TEST").is_ok() {
-                let h = app.handle().clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_secs(10));
-                    tray::hover(&h);
-                    std::thread::sleep(Duration::from_secs(12));
-                    tray::leave(&h);
-                    std::thread::sleep(Duration::from_secs(3));
-                    for _ in 0..40 {
-                        tray::knob(&h, 1, &Action::Brightness { delta: 0 });
-                        std::thread::sleep(Duration::from_millis(500));
-                    }
-                });
-            }
 
             let open_editor = shared(app.handle()).engine.lock().unwrap().cfg.settings.open_editor_on_start;
             if updated || (!hidden && open_editor) {
